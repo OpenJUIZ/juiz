@@ -1,4 +1,4 @@
-//! juiz_app と同じく qmp ブローカーを組み込み (qmp_broker::register) で使うテスト (issue #63)
+//! juiz_app と同じく qmp ブローカーを組み込み (register_builtin_cabi_broker(qmp_broker::broker_entry)) で使うテスト (issue #63)
 //!
 //! 中身はブローカー共通のスイート (juiz_broker_suite::remote、issue #522)。
 //! - 同じプロセス内: プラグインを読み込まない設定でも qmp のブローカー / ブローカープロキシが使える。

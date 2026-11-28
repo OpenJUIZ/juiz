@@ -569,7 +569,7 @@ impl Env for RealEnv {
                 .flatten()
             }
             #[cfg(feature = "qmp-broker")]
-            Transport::Qmp => qmp_broker::fetch_profile_blocking(host, port),
+            Transport::Qmp => juiz_core::cabi::fetch_profile_blocking_from_entry_fn(qmp_broker::broker_entry, host, port),
             #[cfg(not(feature = "qmp-broker"))]
             Transport::Qmp => None,
         }

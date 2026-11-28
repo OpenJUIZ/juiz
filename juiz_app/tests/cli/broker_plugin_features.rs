@@ -1,9 +1,9 @@
-//! juiz_core の feature が違うブローカーのプラグインを読んでも落ちないことのテスト (issue #450)
+//! 別にビルドしたブローカーのプラグインを読んでも落ちないことのテスト (issue #450)
 //!
-//! ワークスペースの `juiz_core` は `default-features = false` なので、`cargo build -p juiz_qmp_broker` だけで
-//! 作った `libqmp_broker.so` の中の juiz_core は feature なしになる。juiz コマンドは ipc-broker などの
-//! 既定の feature 付きなので、トレイトのメソッドの並び (vtable) が feature で変わると、プラグインが作った
-//! BrokerProxy をホストが呼んだときに違う番地へ飛んで落ちる (0.2.7 までは `topic_push_shared` がそうだった)。
+//! もとは、`cargo build -p juiz_qmp_broker` だけで作った `libqmp_broker.so` の中の juiz_core が feature なしになり、
+//! トレイトのメソッドの並び (vtable) が juiz コマンドと食い違って落ちる (0.2.7 までの `topic_push_shared`) ことの確かめ。
+//! qmp は C ABI のブローカーになり (#660) juiz_core を含まなくなったので、今は別にビルドした cdylib を
+//! `plugins.broker_factories.qmp_broker` で読み、組み込みの qmp より優先して使えることを確かめる。
 //!
 //! scripts/test.sh が `cargo build -p juiz_qmp_broker --target-dir target/qmp-plugin-alone` で作った
 //! プラグインと、../target/debug の increment_process を使う。

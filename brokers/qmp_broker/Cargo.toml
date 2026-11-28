@@ -14,23 +14,28 @@ repository = "https://github.com/OpenJUIZ/juiz"
 name = "qmp_broker"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["plugin"]
+# プラグインとしての入口 (C ABI の broker_factory_cabi、#[no_mangle]、docs/spec/broker-plugin-abi.md §3.1) を置く。
+# juiz_app の feature qmp-broker はこれを切って組み込む (broker_entry を register_builtin_cabi_broker に渡す)。
+# ほかのブローカーも同じ名前の入口を持つので、両方を juiz に入れるとリンクでぶつかるため (#491)
+plugin = []
+
 [dependencies]
-
-juiz_core = { workspace = true }
+# C ABI のブローカーは juiz_sdk のグルーだけで作る。juiz_core には依存しない (docs/spec/broker-plugin-abi.md §2 の 4、#660)
 juiz_sdk = { workspace = true }
-
 serde_json = { workspace = true }
-
+futures = { workspace = true }
+# 非同期の処理はこのブローカーが持つランタイムでする (ホストのランタイムは使わない)
+tokio = { version = "1.40.0", features = ["rt-multi-thread", "time", "net"] }
 
 rustls = { version="0.23", default-features = false, features=[ "ring" ] }
 rcgen = "0.13"
 quinn = "0.11.3"
-ring = "0.17"
-quinn-proto = { version = "0.11.6", default-features = false }
-tracing = { version = "0.1.10", default-features = false, features = ["std"] }
-tracing-futures = { version = "0.2.0", default-features = false, features = ["std-future"] }
 
 [dev-dependencies]
+# テストだけ。プラグイン自身は juiz_core を使わない
+juiz_core = { workspace = true }
 # どのブローカーでも成り立つ確認 (tests/ の中身、issue #522)。版を書かない path だけの dev-dependency は公開のときに外される
 juiz_broker_suite = { path = "../broker_suite" }
 uuid = { workspace = true }

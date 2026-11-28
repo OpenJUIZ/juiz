@@ -1,5 +1,8 @@
 //! qmp ブローカーの待ち受けポートが使用中のときの扱い (docs/spec/app-package.md §16、issue #392)
 //!
+//! qmp は C ABI のブローカーで、使用中を JUIZ_BROKER_ADDR_IN_USE で知らせ、番号の取り直しと
+//! 相手が juiz かの確かめはホスト (juiz_core::cabi) がする (broker-plugin-abi.md §5.3、#660)。
+//!
 //! - 相手が juiz 以外 (UDP を握っているだけ): `next` なら次の番号、`error` なら起動を止める
 //! - 相手が qmp の juiz: `adopt_master: false` なら番号をずらすだけ。`error` なら相手が juiz だと分かる文で止まる
 
@@ -15,7 +18,7 @@ const JUIZ_PORT: i64 = 5066;
 fn setup() {
     let _ = env_logger::try_init();
     static REGISTER: std::sync::Once = std::sync::Once::new();
-    REGISTER.call_once(qmp_broker::register);
+    REGISTER.call_once(|| juiz_core::register_builtin_cabi_broker(qmp_broker::broker_entry));
 }
 
 fn conf(name: &str, port: i64, extra: Value) -> Value {
