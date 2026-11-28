@@ -230,6 +230,7 @@ typedef struct juiz_broker_server_host {
 ```
 
 - `server_start` は、待ち受けを始められた(ポートを開けた)ところで戻る。待ち受けに失敗したら負の値とエラー文を返す。今の qmp・Zenoh のように「log に出して何もしない」はしない(app-package.md §16.4 の、`start_brokers` のエラーに理由を載せる方針と同じ)。
+- 待ち受けるポートが使用中で失敗したときは `JUIZ_BROKER_ADDR_IN_USE`(§7.1)を返してよい(#660)。ホストはこれを受けたときだけ、manifest の `port_fallback`・`adopt_master` に従って(app-package.md §16)`port` と `name` を変えた manifest で `server_start` を呼び直すか、起動を止める。使用中の相手が juiz かは、同じプラグインのクライアント(`client_connect`・`client_request`)で `system/profile` を読んで確かめる(§16.3、1 秒)。`port` が無く `default_port` も無いときは呼び直さない。`JUIZ_BROKER_ADDR_IN_USE` を返さないブローカーには、ホストはポートの扱いをしない(エラーをそのまま返す)。`port_fallback`・`adopt_master` の書き誤りは、使用中でなくても起動を止める。
 - `name` には、実際に待ち受けた住所(`<host>:<port>`、IPv6 は `[<addr>]:<port>`、`0.0.0.0` は `127.0.0.1` に直す)を書く。ホストはそれで `update_broker_name` してから起動済みにする。今の qmp・Zenoh の `on_start` がしていることを、ホストの共通の処理に移す。
 - manifest に `name` が無いとき、ホストは `server_start` を呼ぶ前の仮の名前を `<host>:<port>`(`host` の既定は `0.0.0.0`、`port` の既定は `info` の `default_port`)にする。`default_port` も無ければ `<type_name>` にする。
 - `handle` はプラグインのスレッドから呼ぶ。**同時にいくつ呼んでもよい**(ホストは要求ごとに並行に処理する、#356)。`handle` は Process の実行が終わるまで戻らないので、プラグインは非同期のランタイムのワーカーの中ではなく、ブロックしてよいスレッドから呼ばなければならない。
@@ -322,6 +323,7 @@ juiz_core に、C ABI のブローカーのための `CRUDBrokerProxy` の実装
 | `-1206` | `JUIZ_BROKER_TIMEOUT` | 待ち時間のうちに応答が来なかった | 待った時間 |
 | `-1207` | `JUIZ_BROKER_UNAVAILABLE` | 相手につながらない・接続が切れた | 相手の住所と理由 |
 | `-1208` | `JUIZ_BROKER_SEND_FAILED` | プラグインの `write`・`send`・`read` が負の値を返した(ホストが返す) | 書かない |
+| `-1209` | `JUIZ_BROKER_ADDR_IN_USE` | `server_start` で、待ち受けるポートが使用中だった(§5.3、#660 で足した) | 住所と理由 |
 
 - 戻り値が負のとき、プラグインは `error` の sink(`info` では `out`)に高々 1 回エラー文を書く。書かなくてもよい。
 - ホストは、プラグインの `JUIZ_BROKER_HOST_REFUSED` を受けたら、自分が断った理由(フレームが読めない、上限を超えるなど)をエラーの文にする。
@@ -496,7 +498,7 @@ juiz broker remove <名前> [--version <版>]
 - 無ければ今の Rust ABI の `broker_factory` / `broker_proxy_factory` を、今の検査付きで読む。
 - conf のプラグインの項目に `abi: rust` を書くと、`broker_factory_cabi` があっても Rust ABI で読む。`abi: c`(または書かない)は上の既定、それ以外の値は `InvalidSettingError`(rust-plugin-abi.md §11 と同じ)。
 - 置き場所(§10)からは C ABI だけを読む。
-- 組み込み(qmp・HTTP・IPC)は今までどおり juiz_core の中の Rust のまま。C ABI にするかは後で決める(§13)。
+- 組み込みの HTTP・IPC は今までどおり juiz_core の中の Rust のまま。C ABI にするかは後で決める(§13)。qmp は #660 で C ABI に載せ替えた(§15)。Rust ABI の入口を持たないので、`abi: rust` では読めない。
 - Rust ABI のブローカーの読み込みをいつやめるかは後で決める(別 issue)。
 
 ## 12. .juizapp への同梱
@@ -509,7 +511,7 @@ juiz broker remove <名前> [--version <版>]
 
 ## 13. 範囲外(後で決めること)
 
-- qmp・IPC・HTTP を C ABI のプラグインに移すか。今回は組み込みのまま
+- IPC・HTTP を C ABI のプラグインに移すか。今回は組み込みのまま(qmp は #659 で juiz の外に出す。§15)
 - サーバーから相手へ一方的に送る形(Topic の put / subscribe など)。今は要求・応答だけ。入れるときは表の後ろに項目を足す(版は上げない、§9.1)。(#665 で変更)juiz の外のミドルウェアと Topic をやり取りする口は §16 で足した。juiz 同士の Topic の push を一方的に送る形にすることは、まだ範囲外
 - 第三者のブローカーの登録先(名前の表を juiz の外に置くか、§10.3)
 - C・C++ 向けのヘッダ `juiz_broker.h` を配ること
@@ -531,7 +533,28 @@ juiz broker remove <名前> [--version <版>]
 | 7 リリース | #641 | |
 | ROS 2 ブローカー Step 0・2(Topic の口) | #665・#667 | §16 |
 
+qmp を juiz の外に出す計画(親 #659)の Step。
+
+| Step | issue | この文書の節 |
+|---|---|---|
+| 1 qmp を C ABI に載せ替え | #660 | §5.3 の `JUIZ_BROKER_ADDR_IN_USE`、§7.1、§11、§15 |
+| 2 juiz_qmp_broker へ移す | #661 | §10.3 の名前の表 |
+| 3 juiz から qmp を外す | #662 | §6.4 の案内 |
+| 4 サイト | site#130 | |
+| 5 リリース | #663 | |
+
 ## 15. 計画から変えたこと・細かく決めたこと
+
+qmp の Step 1(#660、qmp を C ABI に載せ替え、親 #659)で決めたこと:
+
+- **qmp は juiz_sdk のグルーだけで作り直した。** `brokers/qmp_broker` は juiz_core に依存しない(テストを除く)。サーバー `src/server.rs`、クライアント `src/client.rs`。`localize_request`・起動済みにすること・名前の付け直し・id の照合・エラー応答はホストの共通の処理(§6)に任せた。QUIC のストリームの終わりがフレームの終わりなので、長さは付けない(読み口の `len` はわからない)。非同期の処理はブローカーが自分で持つ tokio のランタイムでする(サーバーに 1 つ、クライアントは今までどおり BrokerProxy ごとに 1 つ)。
+- **組み込みは `register_builtin_cabi_broker(qmp_broker::broker_entry)`。** juiz_app の feature `qmp-broker` はそのまま(既定オン)で、`default-features = false` でリンクして `broker_factory_cabi` を置かない(Zenoh と同じ、§15 の Step 2)。ワークスペースの `juiz_qmp_broker` に `default-features = false` を付けた。cdylib(`libqmp_broker.so`)は feature `plugin`(既定オン)で `broker_factory_cabi` を持つので、conf の `plugins.broker_factories.qmp_broker` でパスを書いて読む使い方は今までどおりできる(C ABI で読む)。Rust ABI の入口(`broker_factory`・`broker_proxy_factory`・`broker_factory_build_info`)は置かない。`abi: rust` では読めず、rustc・juiz_sdk の版をそろえる必要も無くなった。
+- **ポートが使用中のときの扱い(`port_fallback`・`adopt_master`、app-package.md §16)はホストに置いた。** juiz_sdk に同じ規則を置くと、相手を親にする `reserve_master_broker` が `CRUDBroker` を持つホストにしかできないため。プラグインは使用中を `JUIZ_BROKER_ADDR_IN_USE` で知らせるだけで、ホスト(`juiz_core::cabi`)が `bind_with_policy` で番号を変えて `server_start` を呼び直す(§5.3)。エラーコードを足すだけなので ABI の版は上げない(§9.1)。tcptest・Zenoh のように返さないブローカーの動きは変わらない。文は今までの qmp と同じ(`port 5066 for the qmp broker is in use (by a juiz) …`、`warning: port … is in use; the qmp broker uses …`)。使用中以外の待ち受けの失敗の文だけは `broker plugin (builtin) failed in 'broker_factory_cabi.server_start': can not listen on <住所>. <理由>` になった(今までは `cannot start the qmp broker on …`)。
+- **相手が juiz かの確かめ(app-package.md §16.3)と `juiz run` の事前確認(§15.2)・名前の解決の qmp の問い合わせは `juiz_core::cabi::fetch_profile_blocking` にした。** 種類によらず、そのブローカーのクライアントで `system/profile` を読む。juiz_app は qmp の入口を渡して呼ぶ(`fetch_profile_blocking_from_entry_fn(qmp_broker::broker_entry, …)`)。Step 3(#662)で qmp を外すときは、置き場所の表を渡す形にする。
+- **サーバーは同じ接続の中の要求も並行に処理するようにした。** 今までは 1 つの接続のストリームを 1 つずつ処理していた(同じ BrokerProxy から同時に呼ぶと待たされた)。§5.3 の「`handle` を同時にいくつ呼んでもよい」に合わせた。`server_stop` は新しいストリームを渡すのをやめ、処理中の `handle` がすべて戻ってから endpoint を閉じる。
+- **応答の待ち時間(`timeout_ms`)は入れていない。** 今までの qmp も待ち時間を持たず、接続のアイドルタイムアウト(既定 30 秒)で切れていた。
+- **#450 のテスト(`qmp-plugin-alone`、juiz_app の `broker_plugin_features`)は残した。** juiz_core の feature の違いの確かめとしては意味が無くなったが、`-p juiz_qmp_broker` だけで別にビルドした cdylib を `plugins.broker_factories.qmp_broker` で読み、組み込みより優先して使えることの確かめとして使う。これで juiz の中に Rust ABI のブローカーは無くなり、Rust ABI のブローカーのプラグインを読めることを確かめるテストも無くなった(tcptest の cabi.rs は `abi: rust` で読めないことだけを見る)。Rust ABI のブローカーの読み込みをやめるかは §11 のとおり別に決める。
+- ベンチ(juiz_core の `bench::image_transfer` の qmp、720p・1080p・4K)は載せ替えの前後で揺れの範囲だった(PR に数字)。
 
 Step 5(#640、juiz から Zenoh を外す)で決めたこと:
 

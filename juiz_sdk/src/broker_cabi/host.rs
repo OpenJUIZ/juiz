@@ -269,7 +269,8 @@ impl BrokerEntry {
     }
 
     /// サーバーを始める (§5.3)。待ち受けを始めたところで戻る。handler は要求ごとにプラグインのスレッドから
-    /// (同時にいくつも) 呼ばれる
+    /// (同時にいくつも) 呼ばれる。プラグインが `JUIZ_BROKER_ADDR_IN_USE` を返したら、
+    /// `ErrorKind::AddrInUse` の `io::Error` をエラーにする (ホストがポートの扱いで見分ける)
     pub fn start_server(self: &Arc<Self>, manifest: &Value, handler: Arc<dyn ServerHandler>) -> JuizResult<RunningServer> {
         let json = serde_json::to_vec(manifest)?;
         let ctx: Box<Arc<dyn ServerHandler>> = Box::new(handler);
@@ -289,6 +290,12 @@ impl BrokerEntry {
             name = n;
             code
         });
+        if code == JUIZ_BROKER_ADDR_IN_USE {
+            // ホストがポートの扱いに従って呼び直すので、失敗としては log に出さない (§5.3、issue #660)
+            let m = message_of(code, error);
+            log::debug!("broker plugin ({}) '{ENTRY_SYMBOL}.server_start': {m}", self.plugin);
+            return Err(anyhow::Error::new(std::io::Error::new(std::io::ErrorKind::AddrInUse, m)));
+        }
         if code < 0 {
             return Err(self.call_error("server_start", message_of(code, error)));
         }

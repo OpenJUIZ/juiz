@@ -1,9 +1,9 @@
 //! juiz_core の外で作ったブローカーを、プラグインとして読み込まずに System へ組み込むための登録口。
 //!
 //! juiz_app が QUIC (qmp) ブローカー(クレート juiz_qmp_broker)を組み込むのに使う(issue #63)。
-//! juiz_qmp_broker は juiz_core に依存するので、juiz_core からは直接呼べない。
-//! そこで使う側(juiz_app)が System を作る前にここへ登録し、System::setup() が
-//! HTTP ブローカーと同じ順番でファクトリを作って登録する。
+//! qmp は C ABI のブローカー (#660) なので [`register_builtin_cabi_broker`] で登録する。
+//! juiz_core からはブローカーのクレートを直接呼ばず、使う側(juiz_app)が System を作る前にここへ登録し、
+//! System::setup() が HTTP ブローカーと同じ順番でファクトリを作って登録する。
 
 use std::sync::{Arc, Mutex};
 

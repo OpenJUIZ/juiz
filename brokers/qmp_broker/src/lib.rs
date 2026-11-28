@@ -3,43 +3,92 @@
 //! 要求ごとに双方向ストリームを開き、要求のフレームを 1 つ書いて閉じ、応答のフレームを 1 つ読む。
 //! フレームは IPC ブローカーと同じ生バイトの形式 (docs/spec/large-data.md §3、先頭は "JZF1") で、
 //! 画像は PNG にせず画素をそのまま送る。0.0.x の MessagePack の qmp とは互換が無い。
+//!
+//! ブローカーのプラグインの C ABI (docs/spec/broker-plugin-abi.md、issue #660) で作る。フレームを作る・読む、
+//! 自分宛ての ID の書き換え、`CRUDBroker` への振り分け、エラー応答、id の照合、ポートが使用中のときの扱い
+//! (app-package.md §16) はホスト (juiz_core) がし、ここはフレームのバイト列を QUIC で運ぶことだけをする。
+//! juiz_core には依存しない。ストリームの終わりがフレームの終わりなので、長さは付けない。
+//!
+//! - プラグインとして読ませる: feature `plugin` (既定オン) の cdylib が `broker_factory_cabi` を持つ。
+//! - 組み込みにする: `juiz_core::register_builtin_cabi_broker(qmp_broker::broker_entry)` を
+//!   System の setup() の前に呼ぶ (juiz_app の feature qmp-broker はこれをする)。
 
 use std::io::{self, Read, Write};
-use std::sync::{Arc, Mutex};
+use std::net::IpAddr;
 
-use juiz_core::{
-    anyhow::{self, anyhow},
-    frame::FrameLimits,
-    futures,
-    prelude::*,
-    {create_broker_factory_impl, create_broker_proxy_factory_impl, CRUDBroker, CRUDBrokerHolder},
-};
+use juiz_sdk::broker_cabi::{BrokerError, BrokerPlugin, ServerHost};
+use serde_json::Value;
 
-mod qmp_broker;
-mod qmp_broker_proxy;
+mod client;
+mod server;
 
-/// qmp の CRUD を直接使うとき (list の namespace 絞り込みなど BrokerProxy に無い引数を渡すとき) に使う
-pub use qmp_broker_proxy::QuicBrokerProxy;
-/// qmp の相手の system/profile を読む (juiz run の事前確認、docs/spec/app-package.md §15.2)
-pub use qmp_broker::fetch_profile_blocking;
+/// ブローカーの種類名
+pub const TYPE_NAME: &str = "qmp";
+/// conf にポートを書かないときのポート
+pub const DEFAULT_PORT: u16 = 8080;
 
 /// ストリームを読むときのバッファの大きさ。本体の大きな読み込みはバッファを通さずに直接読む
 pub(crate) const READ_BUFFER_BYTES: usize = 64 * 1024;
 
-/// manifest の max_frame_bytes から、フレームを読むときの上限を求める (docs/spec/large-data.md §3.5)
-pub(crate) fn frame_limits(manifest: &Value) -> FrameLimits {
-    let mut limits = FrameLimits::default();
-    if let Some(max) = manifest.get("max_frame_bytes").and_then(|v| v.as_u64()) {
-        limits.max_frame_bytes = max;
+/// qmp ブローカー。[`BrokerPlugin`] の実装
+pub struct QmpBroker;
+
+impl BrokerPlugin for QmpBroker {
+    const TYPE_NAME: &'static str = TYPE_NAME;
+    const DEFAULT_PORT: Option<u16> = Some(DEFAULT_PORT);
+    type Server = server::Server;
+    type Client = client::Client;
+
+    fn start(manifest: Value, host: ServerHost) -> Result<(server::Server, String), BrokerError> {
+        server::start(&manifest, host)
     }
-    limits
+
+    fn connect(manifest: Value) -> Result<client::Client, BrokerError> {
+        client::Client::connect(&manifest)
+    }
+}
+
+// 入口の表を返す関数。組み込みにするときは register_builtin_cabi_broker にこれを渡す
+juiz_sdk::define_broker_entry!(QmpBroker, pub fn broker_entry);
+
+/// プラグイン (libqmp_broker.so など) として読み込まれたときの入口 (broker-plugin-abi.md §3.1)。
+/// feature plugin (既定オン) のときだけ置く。juiz_app は default-features = false で組み込むので、
+/// ほかのブローカーの同じ名前の入口 (#[no_mangle]) と juiz の中でぶつからない (#491)
+#[cfg(feature = "plugin")]
+#[unsafe(no_mangle)]
+pub extern "C" fn broker_factory_cabi() -> *const juiz_sdk::broker_cabi::JuizBrokerEntry {
+    broker_entry()
+}
+
+/// IPv6 のアドレスは [] で囲む (broker-plugin-abi.md §5.3)
+pub(crate) fn host_port_string(host: &str, port: u16) -> String {
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V6(_)) => format!("[{host}]:{port}"),
+        _ => format!("{host}:{port}"),
+    }
+}
+
+/// manifest の idle_timeout (秒)。書いていなければ None
+pub(crate) fn idle_timeout(manifest: &Value) -> Result<Option<u64>, BrokerError> {
+    match manifest.get("idle_timeout") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| BrokerError::error(format!("idle_timeout must be a non-negative integer ({v})"))),
+    }
+}
+
+/// rustls の暗号の実装を ring にする。2 回目からは何もしない
+pub(crate) fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
 /// quinn の受信ストリームを std::io::Read として使う。
 ///
-/// フレームの読み書き (juiz_core::frame) は同期の Read / Write で書かれているので、非同期の
-/// 読み込みを block_on で待つ。tokio の非同期タスクの中では使わない (spawn_blocking かふつうのスレッドで使う)。
-/// read は受け取ったデータを渡されたバッファへ直接写すので、画像の本体は最終的な領域へ読み込まれる。
+/// ホストは同期の Read / Write でフレームを読み書きするので、非同期の読み込みを block_on で待つ。
+/// tokio の非同期タスクの中では使わない (spawn_blocking かふつうのスレッドで使う)。
+/// read は受け取ったデータを渡されたバッファへ直接写すので、画像の本体はホストの最終的な領域へ読み込まれる。
 pub(crate) struct BlockingRecv(pub quinn::RecvStream);
 
 impl Read for BlockingRecv {
@@ -67,67 +116,37 @@ impl Write for BlockingSend {
 
 impl BlockingSend {
     /// フレームを書き終えたことを相手に伝える
-    pub(crate) fn finish(mut self) -> anyhow::Result<()> {
-        self.0.finish().map_err(|e| anyhow!(e))
+    pub(crate) fn finish(mut self) -> Result<(), BrokerError> {
+        self.0
+            .finish()
+            .map_err(|e| BrokerError::unavailable(format!("finishing the stream failed. {e}")))
     }
 }
 
-pub async fn on_start(broker_manifest: Value, crud_broker: Arc<Mutex<CRUDBroker>>) -> () {
-    qmp_broker::on_start(broker_manifest, crud_broker).await
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
 
-/// qmp ブローカーのファクトリを作る
-pub fn qmp_broker_factory(core_broker: CoreBrokerPtr) -> JuizResult<Arc<Mutex<dyn BrokerFactory>>> {
-    fn create_broker_function(core_broker: CoreBrokerPtr, manifest: Value) -> JuizResult<BrokerPtr> {
-        Ok(BrokerPtr::new(CRUDBrokerHolder::new(
-            "QuinnBroker",
-            "qmp",
-            core_broker,
-            &on_start,
-            manifest.clone(),
-        )?))
+    #[test]
+    fn ipv6_is_bracketed() {
+        assert_eq!(host_port_string("::1", 8080), "[::1]:8080");
+        assert_eq!(host_port_string("127.0.0.1", 8080), "127.0.0.1:8080");
     }
 
-    let manifest = jvalue!({
-        "type_name": "qmp"
-    });
+    #[test]
+    fn idle_timeout_values() {
+        assert_eq!(idle_timeout(&json!({})).unwrap(), None);
+        assert_eq!(idle_timeout(&json!({"idle_timeout": 3})).unwrap(), Some(3));
+        assert!(idle_timeout(&json!({"idle_timeout": "x"})).is_err());
+    }
 
-    create_broker_factory_impl(core_broker, manifest, create_broker_function)
-}
-
-/// qmp ブローカープロキシのファクトリを作る
-pub fn qmp_broker_proxy_factory() -> JuizResult<Arc<Mutex<dyn BrokerProxyFactory>>> {
-    let manifest = jvalue!({
-        "type_name": "qmp"
-    });
-    create_broker_proxy_factory_impl(manifest, qmp_broker_proxy::create_broker_proxy_function)
-}
-
-/// qmp ブローカーを組み込みのブローカーとして登録する。これ以降に setup() する System は、
-/// 設定ファイルの plugins.broker_factories でプラグインを読み込まなくても qmp を使える。
-pub fn register() {
-    juiz_core::register_builtin_broker_factory(qmp_broker_factory, qmp_broker_proxy_factory);
-}
-
-// 以下はプラグイン(libqmp_broker.so など)として読み込まれたときの入口
-
-#[no_mangle]
-pub unsafe extern "Rust" fn broker_factory(
-    core_broker: CoreBrokerPtr,
-) -> JuizResult<Arc<Mutex<dyn BrokerFactory>>> {
-    let _ = juiz_core::env_logger::try_init();
-    qmp_broker_factory(core_broker)
-}
-
-/// プラグインをビルドしたコンパイラと juiz_sdk の版を返す。juiz_core は broker_factory を呼ぶ前に
-/// これを呼び、ホストと食い違えば読み込まない (juiz_sdk::build_info、issue #450)
-#[no_mangle]
-pub extern "C" fn broker_factory_build_info() -> *const std::os::raw::c_char {
-    juiz_sdk::build_info::build_info_ptr()
-}
-
-#[no_mangle]
-pub unsafe extern "Rust" fn broker_proxy_factory() -> JuizResult<Arc<Mutex<dyn BrokerProxyFactory>>>
-{
-    qmp_broker_proxy_factory()
+    #[test]
+    fn entry_has_the_type_name() {
+        let entry = broker_entry();
+        assert!(!entry.is_null());
+        // SAFETY: 表は static
+        let entry = unsafe { &*entry };
+        assert_eq!(entry.abi_version, juiz_sdk::broker_cabi::BROKER_ABI_VERSION);
+    }
 }

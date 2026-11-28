@@ -24,7 +24,8 @@ swagger-ui = ["juiz_core/swagger-ui"]
 # 管理画面を埋め込み、HTTP ブローカーの /ui で配信する(issue #117)。
 webui = ["juiz_core/webui"]
 # QUIC (qmp) ブローカーを組み込む。設定ファイルの brokers / broker_proxies に type_name: qmp を書くだけで使える
-# (plugins.broker_factories でプラグインを読み込む必要が無い)。issue #63
+# (plugins.broker_factories でプラグインを読み込む必要が無い)。issue #63。
+# qmp は C ABI のブローカー (docs/spec/broker-plugin-abi.md、#660) で、juiz_core には依存しない
 qmp-broker = ["dep:juiz_qmp_broker"]
 # LAN の自動発見 (mDNS、docs/spec/naming.md §11、#619)。`juiz name list --lan`・名前の解決で LAN も引き、
 # --advertise で LAN に広告する。既定オフ (CI は test-linux.yml の naming-mdns ジョブ)

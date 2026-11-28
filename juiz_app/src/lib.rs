@@ -810,8 +810,9 @@ where
     T: Into<OsString> + Clone,
 {
     let _ = env_logger::try_init();
+    // qmp は C ABI のブローカー (docs/spec/broker-plugin-abi.md §6.4 の 2、#660)
     #[cfg(feature = "qmp-broker")]
-    qmp_broker::register();
+    juiz_core::register_builtin_cabi_broker(qmp_broker::broker_entry);
     let args = match Args::try_parse_from(args) {
         Ok(args) => args,
         Err(e) => {
