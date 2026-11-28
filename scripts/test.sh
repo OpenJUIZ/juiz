@@ -69,10 +69,9 @@ esac
 RUSTC="$fake_rustc" cargo build --target-dir target/fake-rustc \
     -p increment_process -p example_container -p example_container_increment
 
-# ブローカーのプラグインを juiz_core の feature が違うホストで読むテスト (issue #450) が、
-# feature なしの juiz_core で作った qmp のプラグインを読む。ワークスペースの cargo build では
-# feature がそろってしまうので、-p juiz_qmp_broker だけを別の target-dir でビルドする
-step "juiz_core の feature なしで qmp のプラグインを作る (target/qmp-plugin-alone)"
+# 別にビルドした qmp のプラグイン (C ABI、#660) を読むテスト (juiz_app の broker_plugin_features、issue #450) のため、
+# -p juiz_qmp_broker だけを別の target-dir でビルドする
+step "qmp のプラグインだけを別にビルドする (target/qmp-plugin-alone)"
 cargo build --target-dir target/qmp-plugin-alone -p juiz_qmp_broker
 
 step "C++ の例をビルドする (examples/cpp)"

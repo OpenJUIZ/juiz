@@ -278,7 +278,7 @@ fn serve_for_image_transfer_bench() -> JuizResult<()> {
     };
     crate::common::logger::init();
     let port: i64 = port.parse()?;
-    qmp_broker::register();
+    juiz_core::register_builtin_cabi_broker(qmp_broker::broker_entry);
     System::new(jvalue!({
         "name": "image_transfer_bench_server",
         "option": { "http_broker": { "start": true, "port": port } },
@@ -517,7 +517,7 @@ fn bench_image_transfer() -> JuizResult<()> {
     let server = Server::start(SERVER_PORT)?;
     let mut rows = Vec::new();
     let mut topic = String::new();
-    qmp_broker::register();
+    juiz_core::register_builtin_cabi_broker(qmp_broker::broker_entry);
     System::new(jvalue!({
         "name": "image_transfer_bench_client",
         "option": { "http_broker": { "start": false } },

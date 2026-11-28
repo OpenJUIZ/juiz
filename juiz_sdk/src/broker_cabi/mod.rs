@@ -71,6 +71,9 @@ pub const JUIZ_BROKER_TIMEOUT: i64 = -1206;
 pub const JUIZ_BROKER_UNAVAILABLE: i64 = -1207;
 /// プラグインの write・send・read が負の値を返した (ホストが返す)
 pub const JUIZ_BROKER_SEND_FAILED: i64 = -1208;
+/// server_start で、待ち受けるポートが使用中だった。ホストはポートの扱い (app-package.md §16) に従って
+/// 番号を変えて呼び直すか、起動を止める (§5.3、issue #660)
+pub const JUIZ_BROKER_ADDR_IN_USE: i64 = -1209;
 
 /// エラーコードの名前。知らないコードは "unknown"
 pub fn error_code_name(code: i64) -> &'static str {
@@ -84,6 +87,7 @@ pub fn error_code_name(code: i64) -> &'static str {
         JUIZ_BROKER_TIMEOUT => "JUIZ_BROKER_TIMEOUT",
         JUIZ_BROKER_UNAVAILABLE => "JUIZ_BROKER_UNAVAILABLE",
         JUIZ_BROKER_SEND_FAILED => "JUIZ_BROKER_SEND_FAILED",
+        JUIZ_BROKER_ADDR_IN_USE => "JUIZ_BROKER_ADDR_IN_USE",
         _ => "unknown",
     }
 }
@@ -278,6 +282,13 @@ impl BrokerError {
     /// JUIZ_BROKER_UNAVAILABLE。文には相手の住所と理由を入れる
     pub fn unavailable(message: impl Into<String>) -> Self {
         Self::with_code(JUIZ_BROKER_UNAVAILABLE, message)
+    }
+
+    /// JUIZ_BROKER_ADDR_IN_USE。server_start で待ち受けるポートが使用中のとき。文には住所と理由を入れる。
+    /// これを返すと、ホストが conf の `port_fallback`・`adopt_master` に従って番号を変えて server_start を
+    /// 呼び直す (§5.3)。返さないブローカーには、ホストはポートの扱いをしない
+    pub fn addr_in_use(message: impl Into<String>) -> Self {
+        Self::with_code(JUIZ_BROKER_ADDR_IN_USE, message)
     }
 
     /// JUIZ_BROKER_FRAME_ERROR

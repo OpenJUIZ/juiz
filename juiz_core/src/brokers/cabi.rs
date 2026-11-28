@@ -21,6 +21,7 @@ use juiz_sdk::broker_cabi::host::{Client, PluginReader, PluginSender, RunningSer
 use juiz_sdk::broker_cabi::{JuizBrokerEntryFn, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED, JUIZ_OK};
 use juiz_sdk::frame::{read_frame, FrameLimits, FrameReadError, IncomingFrame, OutgoingFrame};
 
+use crate::brokers::port_policy::{bind_with_policy, juiz_profile, probe_host, Occupant, PortPolicy, PROBE_TIMEOUT};
 use crate::brokers::{
     localize_request, Broker, BrokerFactory, BrokerProxy, BrokerProxyFactory, BrokerPtr, CRUDBroker,
     CRUDBrokerProxy, CRUDBrokerProxyHolder, CoreBrokerPtr,
@@ -166,7 +167,7 @@ impl Broker for CabiBroker {
         // server_start は待ち受けを始めるまでブロックするので、別のスレッドで呼ぶ (§6.1)
         let t = std::thread::Builder::new()
             .name(format!("{type_name}_broker_start"))
-            .spawn(move || match entry.start_server(&manifest, handler) {
+            .spawn(move || match start_with_port_policy(&entry, &manifest, handler, &crud) {
                 Ok(running) => {
                     let name = normalize_name(running.name());
                     match server.lock() {
@@ -232,6 +233,110 @@ impl Broker for CabiBroker {
     fn profile(&self) -> BrokerProfile {
         self.crud.lock().unwrap().profile()
     }
+}
+
+/// server_start を呼ぶ。プラグインがポートの使用中 (`JUIZ_BROKER_ADDR_IN_USE`) を返したときだけ、
+/// conf の `port_fallback`・`adopt_master` に従って番号を変えて呼び直す (app-package.md §16、
+/// broker-plugin-abi.md §5.3、issue #660)。使用中の相手が juiz かは、同じプラグインのクライアントで
+/// `system/profile` を読んで確かめる
+fn start_with_port_policy(
+    entry: &Arc<BrokerEntry>,
+    manifest: &Value,
+    handler: Arc<CabiServerHandler>,
+    crud: &Arc<Mutex<CRUDBroker>>,
+) -> JuizResult<RunningServer> {
+    // 書き誤りは使用中でなくても知らせる (HTTP と同じ)。書いていなければ既定
+    let policy = PortPolicy::from_manifest(manifest)?;
+    let first = match entry.start_server(manifest, handler.clone()) {
+        Err(e) if is_addr_in_use(&e) => e,
+        r => return r,
+    };
+    let type_name = entry.type_name().to_owned();
+    let host = manifest.get("host").and_then(|v| v.as_str()).unwrap_or("0.0.0.0").to_owned();
+    let Some(start_port) = manifest
+        .get("port")
+        .and_then(|v| v.as_i64())
+        .or(entry.info().default_port.map(i64::from))
+    else {
+        // 番号を知らないので取り直せない
+        return Err(first);
+    };
+    let label = format!("{type_name} broker");
+    let probe = probe_host(&host).to_owned();
+    let mut started: Option<RunningServer> = None;
+    let bound = futures::executor::block_on(bind_with_policy(
+        &label,
+        &type_name,
+        &host,
+        start_port,
+        policy,
+        crud,
+        |address| {
+            let port = address.rsplit_once(':').and_then(|(_, p)| p.parse::<i64>().ok()).unwrap_or(start_port);
+            let mut m = manifest.clone();
+            m["port"] = jvalue!(port);
+            m["name"] = jvalue!(format!("{host}:{port}"));
+            let r = match entry.start_server(&m, handler.clone()) {
+                Ok(running) => {
+                    started = Some(running);
+                    Ok(())
+                }
+                Err(e) if is_addr_in_use(&e) => Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, format!("{e:#}"))),
+                Err(e) => Err(std::io::Error::other(format!("{e:#}"))),
+            };
+            std::future::ready(r)
+        },
+        |port| std::future::ready(occupant(entry, &probe, port)),
+    ));
+    match (bound, started) {
+        (Ok(_), Some(running)) => Ok(running),
+        (Err(reason), _) => Err(anyhow!(reason)),
+        (Ok(_), None) => Err(anyhow!("{label}: server_start did not return a server")),
+    }
+}
+
+fn is_addr_in_use(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<std::io::Error>()
+        .map(|io| io.kind() == std::io::ErrorKind::AddrInUse)
+        .unwrap_or(false)
+}
+
+/// 使用中のポートの相手が juiz か (app-package.md §16.3)
+fn occupant(entry: &Arc<BrokerEntry>, host: &str, port: i64) -> Occupant {
+    match fetch_profile_blocking(entry, host, port) {
+        Some(_) => Occupant::Juiz,
+        None => Occupant::Other,
+    }
+}
+
+/// C ABI のブローカーで相手の `system/profile` を読む (app-package.md §16.3・§15.2)。juiz の形でなければ None。
+///
+/// そのブローカーのクライアントでつなぎ、`system/profile` が `system_store.uuid` を持てば juiz とみなす。
+/// つながらないと長く待つ通り道 (QUIC など) があるので、別スレッドで試して [`PROBE_TIMEOUT`] で見切る
+pub fn fetch_profile_blocking(entry: &Arc<BrokerEntry>, host: &str, port: i64) -> Option<Value> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let entry = entry.clone();
+    let name = format!("{host}:{port}");
+    std::thread::spawn(move || {
+        let result = (|| -> JuizResult<Value> {
+            let manifest = jvalue!({ "name": name });
+            let proxy = CabiBrokerProxy::new(&entry, &manifest)?;
+            let holder = CRUDBrokerProxyHolder::new("CabiBrokerProxy", entry.type_name(), &name, Box::new(proxy))?;
+            let profile = juiz_borrow(&holder)?.system_profile();
+            profile
+        })();
+        let _ = tx.send(result);
+    });
+    match rx.recv_timeout(PROBE_TIMEOUT) {
+        Ok(Ok(v)) => juiz_profile(v),
+        _ => None,
+    }
+}
+
+/// [`fetch_profile_blocking`] を入口の関数から (組み込みのブローカー、juiz_app の qmp など)
+pub fn fetch_profile_blocking_from_entry_fn(entry_fn: JuizBrokerEntryFn, host: &str, port: i64) -> Option<Value> {
+    let entry = load_builtin_entry(entry_fn).ok()?;
+    fetch_profile_blocking(&entry, host, port)
 }
 
 impl Drop for CabiBroker {

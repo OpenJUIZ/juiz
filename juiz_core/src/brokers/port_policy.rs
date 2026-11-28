@@ -3,7 +3,8 @@
 //! - `port_fallback`: `next`(既定)なら +1 ずつ元の番号 + 100 まで取り直す。`error` なら起動を止める
 //! - `adopt_master`: `true`(既定)なら使用中の相手が juiz のとき、その System を `mastersystem` とする
 //!
-//! HTTP ブローカーと qmp ブローカーが [`bind_with_policy`] を使う。
+//! HTTP ブローカーと、C ABI のブローカーのホスト (juiz_core::cabi、qmp など) が [`bind_with_policy`] を使う。
+//! C ABI のブローカーは、プラグインが使用中 (JUIZ_BROKER_ADDR_IN_USE) を返したときだけ (broker-plugin-abi.md §5.3、#660)。
 
 use std::future::Future;
 use std::io::ErrorKind;

@@ -81,7 +81,7 @@ impl ProfileProbe for AppProbe {
             else {
                 return Probe::Unsupported;
             };
-            return match qmp_broker::fetch_profile_blocking(&host, port)
+            return match juiz_core::cabi::fetch_profile_blocking_from_entry_fn(qmp_broker::broker_entry, &host, port)
                 .as_ref()
                 .and_then(|v| {
                     v.get("system_store")?

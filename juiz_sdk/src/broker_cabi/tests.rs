@@ -28,6 +28,9 @@ impl BrokerPlugin for MemBroker {
         if manifest.get("fail").is_some() {
             return Err(BrokerError::error("can not listen on mem:fail"));
         }
+        if manifest.get("in_use").is_some() {
+            return Err(BrokerError::addr_in_use("mem:in_use is in use"));
+        }
         if manifest.get("panic").is_some() {
             panic!("start panicked");
         }
@@ -144,6 +147,12 @@ fn server_start_errors() {
     assert!(s.contains("can not listen on mem:fail"), "{s}");
     let err = e.start_server(&jvalue!({"panic": true}), Arc::new(EchoHandler::default())).unwrap_err();
     assert!(format!("{err}").contains("panicked: start panicked"), "{err}");
+    // 使用中は io::Error (AddrInUse) にする。ホストがポートの扱いで見分ける (§5.3、#660)
+    let err = e.start_server(&jvalue!({"in_use": true}), Arc::new(EchoHandler::default())).unwrap_err();
+    let io = err.downcast_ref::<std::io::Error>().expect("an io::Error");
+    assert_eq!(io.kind(), std::io::ErrorKind::AddrInUse);
+    assert!(io.to_string().contains("mem:in_use is in use"), "{io}");
+    assert_eq!(error_code_name(JUIZ_BROKER_ADDR_IN_USE), "JUIZ_BROKER_ADDR_IN_USE");
 }
 
 /// ホストの処理: 受け取ったものを数え、決まった応答を返す。"refuse" なら読まずに断る

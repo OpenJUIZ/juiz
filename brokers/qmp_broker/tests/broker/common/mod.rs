@@ -7,10 +7,21 @@
 pub use juiz_broker_suite::fixture::target_dir;
 pub use juiz_broker_suite::remote::{self, RemoteBroker};
 
+/// 組み込みにする (rlib としてリンクした入口を登録する、docs/spec/broker-plugin-abi.md §6.4 の 2)。
+/// juiz_app の feature qmp-broker と同じ
+pub fn register() {
+    juiz_core::register_builtin_cabi_broker(qmp_broker::broker_entry);
+}
+
 pub const QMP: RemoteBroker = RemoteBroker {
     type_name: "qmp",
     plugin_name: "qmp_broker",
     port_offset: 0,
-    register: qmp_broker::register,
-    new_crud_proxy: |manifest| Ok(Box::new(qmp_broker::QuicBrokerProxy::new(manifest)?)),
+    register,
+    new_crud_proxy: |manifest| {
+        Ok(Box::new(juiz_core::cabi::CabiBrokerProxy::from_entry_fn(
+            qmp_broker::broker_entry,
+            manifest,
+        )?))
+    },
 };
