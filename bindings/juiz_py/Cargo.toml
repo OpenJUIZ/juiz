@@ -19,7 +19,7 @@ crate-type = ["cdylib"]
 naming-mdns = ["juiz_app/naming-mdns"]
 
 [dependencies]
-juiz_app = { path = "../../juiz_app", default-features = false, features = ["python-entry", "qmp-broker", "ipc-broker"] }
+juiz_app = { path = "../../juiz_app", default-features = false, features = ["python-entry", "ipc-broker"] }
 # libpython にはリンクせず、juiz を起動した Python プロセスの中で動く
 juiz_core = { path = "../../juiz_core", default-features = false, features = ["extension-module", "swagger-ui", "webui"] }
 # abi3: Python 3.10 以降の各版で同じ wheel を使う

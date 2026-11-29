@@ -167,7 +167,7 @@ UTF-8 の JSON のオブジェクト 1 つ。
    - 応答したが `uuid` が違えば、pid が使い回されたか、ポートを別の juiz が取った。死んでいるとみなしてファイルを消す。
    - 応答が無ければ(つながらない、タイムアウト)、次の種類のブローカーで同じことをする。どれも応答しなければ、**候補から外すが、ファイルは消さない**(pid は生きているので、一時的に詰まっているだけかもしれない)。
 3. つなげる種類のブローカーが 1 つも無ければ、候補から外す(ファイルは消さない)。
-   - つなげるが、引く側が `system/profile` を問い合わせる手段を持たない種類(Step 1 では zenoh)だけを持つ登録は、1 の pid の確かめだけで生きているとみなす。問い合わせられるのは、juiz_core だけなら ipc(feature `ipc-broker`)と http、juiz コマンドはこれに qmp(feature `qmp-broker`)を足したもの。
+   - つなげるが、引く側が `system/profile` を問い合わせる手段を持たない種類(Step 1 では zenoh)だけを持つ登録は、1 の pid の確かめだけで生きているとみなす。問い合わせられるのは、juiz_core だけなら ipc(feature `ipc-broker`)と http、juiz コマンドはこれに qmp(feature `qmp-broker`)を足したもの。(#662 で変更)feature `qmp-broker` は無くなり、juiz コマンドは `juiz broker install qmp` で入れた qmp で問い合わせる。入れていなければ qmp には問い合わせられない(1 の pid だけで確かめる)。
 
 - 心拍は持たない(#303 で「一時的な不通で消えるのを避ける」と決めたのと同じ考え)。確かめるのは引くときだけ。
 - `juiz name list`(§9)は 2 を省いてよい(`--check` で確かめる)。1 の pid の確かめは必ずする。
@@ -305,7 +305,7 @@ name://mobile_sim/process/inc0::increment
 - 解決は `CoreWorker::broker_proxy`(と、conf の `subsystems`・`mastersystem`・CLI の `-s` が通る `SystemStorePtr::create_broker_proxy`)で行う。Process・Container・ContainerProcess・EC の Proxy を ID から作るときは、ID のブローカーの部分を解決した後の実際の URL に書き換えてから作る(一覧や profile に `name://` が出ない)。
 - ID のブローカーの部分にクエリ(`?`)があればエラー `name://<…> can not have a query in an ID. …`。
 - 同じ System の中の使い回し: 解決結果を `name://` の後ろの文字列ごとに覚え、次に使うときに相手の pid が生きていれば使う。死んでいれば引き直す(「つながらなくなったら」の判定を pid で行う。問い合わせを毎回しないため)。
-- 死活の確かめ方とつなげる種類は、System の `set_naming_probe` で決めたもの(juiz コマンドは ipc・http・qmp と、feature があれば zenoh)。(#640 で変更)feature `zenoh-broker` は無くなり、juiz コマンドは ipc・http・qmp と、置き場所に入れた種類(`juiz broker install zenoh` など、broker-plugin-abi.md §10 の `used` の版がある種類)につなげる。
+- 死活の確かめ方とつなげる種類は、System の `set_naming_probe` で決めたもの(juiz コマンドは ipc・http・qmp と、feature があれば zenoh)。(#640 で変更)feature `zenoh-broker` は無くなり、juiz コマンドは ipc・http・qmp と、置き場所に入れた種類(`juiz broker install zenoh` など、broker-plugin-abi.md §10 の `used` の版がある種類)につなげる。(#662 で変更)qmp も juiz から外したので、juiz コマンドは ipc・http と、置き場所に入れた種類(zenoh・qmp など)につなげる。§7.3 の順は変えず、つなげない種類は飛ばすので、qmp も zenoh も入れていなければ別の機械へは http でつなぐ。種類を指定してつなげないときは `this juiz can not connect to a qmp broker. Install it with 'juiz broker install qmp'.` と出す(broker-plugin-abi.md §15 の qmp の Step 3)。
 - CLI の `-s` は、サブコマンドがあるときだけ解決する。候補が複数で対話できるときは `juiz name resolve` と同じく選ばせる。解決したら `<-s の値> is resolved to <URL>` をログ(`info`)に出す。`name://` で書いた `-s` も CLI で解決する。
 - API: `naming/list` は `?check=true` で §6 の 2 も確かめる(`juiz name list --check` と同じ)。`naming/resolve` の各要素は `naming/list` の要素と同じ形(`alive: true`)。どちらも IPC など CRUD のブローカーでも呼べる。
 - pyjuiz: `juiz.proxy.connect(<名前>)`、`ProcessProxy(name, host=<登録名>, protocol='name')`(ContainerProxy も同じ)、`juiz.resolve_name`・`juiz.name_list`(モジュール `juiz.naming`)。つなげる種類は ipc → http の順。死んだ登録は飛ばすが、ファイルは消さない(消すのは juiz)。候補が 0 なら `NameNotRegisteredError`、複数なら `NameAmbiguousError`(文は §7.2 と同じ。対話はしない)。

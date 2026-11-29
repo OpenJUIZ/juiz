@@ -83,8 +83,5 @@ widestring = { version = "1", optional = true }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Console", "Win32_System_IO", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [dev-dependencies]
-# ベンチ (tests/integration/image_transfer_bench.rs) で qmp ブローカーも測るため。
-# 版を書かない path だけの dev-dependency は、crates.io に公開するときに外される
-juiz_qmp_broker = { path = "../brokers/qmp_broker" }
 # どのブローカーでも成り立つ確認 (tests/integration/brokers の中身、issue #522)。公開のときに外される
 juiz_broker_suite = { path = "../brokers/broker_suite" }

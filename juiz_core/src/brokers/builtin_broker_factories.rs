@@ -1,8 +1,9 @@
 //! juiz_core の外で作ったブローカーを、プラグインとして読み込まずに System へ組み込むための登録口。
 //!
-//! juiz_app が QUIC (qmp) ブローカー(クレート juiz_qmp_broker)を組み込むのに使う(issue #63)。
-//! qmp は C ABI のブローカー (#660) なので [`register_builtin_cabi_broker`] で登録する。
-//! juiz_core からはブローカーのクレートを直接呼ばず、使う側(juiz_app)が System を作る前にここへ登録し、
+//! もとは juiz_app が QUIC (qmp) ブローカーを組み込むのに使っていた(issue #63)が、qmp は juiz の外
+//! (OpenJUIZ/juiz_qmp_broker) に出した (#662) ので、今の juiz_app は何も登録しない。
+//! テストやベンチのように、ブローカーのクレートを rlib としてリンクする側が使う。
+//! juiz_core からはブローカーのクレートを直接呼ばず、使う側が System を作る前にここへ登録し、
 //! System::setup() が HTTP ブローカーと同じ順番でファクトリを作って登録する。
 
 use std::sync::{Arc, Mutex};
@@ -68,15 +69,8 @@ pub(crate) fn builtin_broker_factories() -> Vec<(BrokerFactoryFunction, BrokerPr
 pub const INSTALLABLE_BROKER_TYPES: &[&str] = &["zenoh", "qmp"];
 
 /// ブローカーの種類が見つからないときの案内 (broker-plugin-abi.md §6.4)。
-/// qmp は juiz_app の feature (既定でオン) でも組み込めるので、`juiz broker install qmp` (#661) と並べて
-/// その案内も付ける (juiz から qmp を外したら install だけにする、#662)
+/// qmp も juiz の外に出した (#662) ので、zenoh と同じく `juiz broker install qmp` だけを案内する
 fn broker_factory_hint(type_name: &str) -> String {
-    if type_name == "qmp" {
-        return "The qmp broker is not built into this juiz or installed. \
-             Install it with 'juiz broker install qmp', \
-             or build juiz with the feature `qmp-broker` (on by default)."
-            .to_owned();
-    }
     if INSTALLABLE_BROKER_TYPES.contains(&type_name) {
         format!("The broker type '{type_name}' is not installed. Install it with 'juiz broker install {type_name}'.")
     } else {
@@ -129,7 +123,10 @@ mod tests {
         assert!(s.contains("'juiz broker install foo --from <URL>'"), "{s}");
         let qmp = broker_factory_not_found("qmp", JuizError::FactoryCanNotFoundError { type_name: "qmp".to_owned() })
             .to_string();
-        assert!(qmp.contains("'juiz broker install qmp'"), "{qmp}");
-        assert!(qmp.contains("qmp-broker"), "{qmp}");
+        assert!(
+            qmp.contains("The broker type 'qmp' is not installed. Install it with 'juiz broker install qmp'."),
+            "{qmp}"
+        );
+        assert!(!qmp.contains("qmp-broker"), "{qmp}");
     }
 }

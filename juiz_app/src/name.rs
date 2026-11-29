@@ -65,13 +65,11 @@ pub(crate) enum NameSubCommands {
     },
 }
 
-/// juiz コマンドが問い合わせられる種類 (juiz_core の ipc・http に、組み込んだ qmp を足す)
+/// juiz コマンドが問い合わせられる種類 (juiz_core の ipc・http に、置き場所に入れた qmp を足す、#662)
 pub(crate) struct AppProbe;
 
 impl ProfileProbe for AppProbe {
-    #[allow(unused_variables)]
     fn probe(&self, broker: &RegisteredBroker, url: &str) -> Probe {
-        #[cfg(feature = "qmp-broker")]
         if broker.type_name == "qmp" {
             let Some((host, port)) = url
                 .strip_prefix("qmp://")
@@ -81,7 +79,14 @@ impl ProfileProbe for AppProbe {
             else {
                 return Probe::Unsupported;
             };
-            return match juiz_core::cabi::fetch_profile_blocking_from_entry_fn(qmp_broker::broker_entry, &host, port)
+            // `juiz broker install qmp` していなければ問い合わせられない
+            if juiz_core::installed::broker_home()
+                .and_then(|home| juiz_core::installed::select_installed(&home, "qmp"))
+                .is_none()
+            {
+                return Probe::Unsupported;
+            }
+            return match juiz_core::cabi::fetch_installed_profile_blocking("qmp", &host, port)
                 .as_ref()
                 .and_then(|v| {
                     v.get("system_store")?
@@ -99,11 +104,9 @@ impl ProfileProbe for AppProbe {
 
 /// juiz コマンドがつなげる種類
 pub(crate) fn app_kinds() -> Vec<String> {
-    #[allow(unused_mut)]
     let mut v = core_kinds();
-    #[cfg(feature = "qmp-broker")]
-    v.push("qmp".to_owned());
-    // 置き場所に入れたブローカー (`juiz broker install zenoh` など、broker-plugin-abi.md §10) にもつなげる (#640)
+    // 置き場所に入れたブローカー (`juiz broker install zenoh`・`juiz broker install qmp` など、
+    // broker-plugin-abi.md §10) にもつなげる (#640・#662)
     if let Some(home) = juiz_core::installed::broker_home() {
         for b in juiz_core::installed::list_installed(&home) {
             if b.status == juiz_core::installed::InstalledStatus::Used && !v.contains(&b.type_name) {

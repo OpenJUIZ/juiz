@@ -736,7 +736,7 @@ my_patrol:                 # アプリのパッケージ名
 #394 の実装で決めた細部:
 
 - 確認は `System::setup` の前に `juiz run` の中で行う(§10.2 の `subsystem_check` は setup の中にそのまま残り、もう一度確かめる)。選び直した先は `--depend <名前>=<URL>` を渡したのと同じ扱いで、§10.2 から conf を作り直す。そのため §10.4 の ID の書き換えと、つなぎ返しのためのブローカー(ipc の名前・HTTP)も選び直した先に合う。
-- 起動前に確かめるのは `ipc`・`http`・`qmp` のつなぎ先だけ。他の種類は setup の確認に任せる。`--no-http` と http での接続が両立しないエラー(§7.1)は、この確認より前に、`--depend` と conf で決まる先で出す。
+- 起動前に確かめるのは `ipc`・`http`・`qmp` のつなぎ先だけ。他の種類は setup の確認に任せる。(#662 から)qmp は `juiz broker install qmp` で入れたもので確かめ、入れていなければ応答が無いものとして扱う。`--no-http` と http での接続が両立しないエラー(§7.1)は、この確認より前に、`--depend` と conf で決まる先で出す。
 - つながったが §10.3 の下 3 行に当たるときは、その文を出した後、選択の問いを `my_patrol depends on robot_base >=1.2, <2.` にする。
 - 1) は今のつなぎ先でつながるのを待つ。起動して `robot_base did not start in 10 s.` になったとき、または相手が §10.3 の確認に通らないときは同じ選択に戻る。1) でつながった先は覚えない。
 - 2) は今のつなぎ先を除いて並べる。並べた中から選ぶ問いは `running robot_base:`。
@@ -797,7 +797,7 @@ brokers:
 ポートが使用中のとき、相手が juiz かを次で確かめる。
 
 - HTTP: `GET http://127.0.0.1:<port>/api/system/profile` を 1 秒のタイムアウトで呼び、200 で JSON のオブジェクトが返り、`system_store.uuid` を持てば juiz とみなす。
-- qmp: そのポートへ qmp の BrokerProxy でつなぎ、`system/profile` を同じ規則で確かめる(1 秒)。qmp は C ABI のブローカー(#660)なので、確かめるのはホスト(juiz_core)で、C ABI のブローカーなら種類によらず同じ(broker-plugin-abi.md §5.3)。
+- qmp: そのポートへ qmp の BrokerProxy でつなぎ、`system/profile` を同じ規則で確かめる(1 秒)。qmp は C ABI のブローカー(#660)なので、確かめるのはホスト(juiz_core)で、C ABI のブローカーなら種類によらず同じ(broker-plugin-abi.md §5.3)。#662 からは juiz に組み込まないので、`juiz broker install qmp` で入れた qmp で確かめる。
 - それ以外(つながらない、タイムアウト、形が違う)は juiz 以外とみなす。juiz 以外は親にしない(`port_fallback: next` なら番号を取り直すだけ)。
 - 0.2.11 までの `check_server_is_juiz` は常に真を返す仮実装で、無関係なサーバーを親とみなしていた。#392 でこの規則に置き換えた。
 - HTTP で `system/profile` が 404 なら、0.2.10 までの juiz として `system/profile_full` で同じ規則を確かめる(#508)。

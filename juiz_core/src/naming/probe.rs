@@ -7,7 +7,7 @@ use super::record::{RegisteredBroker, Registration};
 /// `system/profile` を待つ時間 (§6 の 2)
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// 同じ機械の登録から、つなぐブローカーを選ぶ順 (§7.3)
+/// 同じ機械の登録から、つなぐブローカーを選ぶ順 (§7.3)。REMOTE_ORDER と同じく、つなげる種類だけを見る
 pub const LOCAL_ORDER: [&str; 4] = ["ipc", "zenoh", "qmp", "http"];
 
 /// ブローカーに `system/profile` を問い合わせた結果

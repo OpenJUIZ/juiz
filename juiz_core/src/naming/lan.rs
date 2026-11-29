@@ -24,7 +24,8 @@ pub const BROWSE_WAIT: Duration = Duration::from_millis(1500);
 /// TXT の 1 項目 (`<キー>=<値>`) の長さの上限 (RFC 6763 §6.1)
 pub const TXT_ITEM_MAX: usize = 255;
 
-/// LAN から引く登録に付ける、他の機械のブローカーを選ぶ順 (§7.3)
+/// LAN から引く登録に付ける、他の機械のブローカーを選ぶ順 (§7.3)。この juiz がつなげる種類
+/// (zenoh・qmp は `juiz broker install` で入れたときだけ、#640・#662) だけを見るので、入れていなければ http になる
 pub const REMOTE_ORDER: [&str; 3] = ["zenoh", "qmp", "http"];
 
 /// 広告に載せない (他の機械からつなげない) ブローカーの種類

@@ -27,8 +27,6 @@ juiz_std_types = {version="0.4.0", path="juiz_std_types"}
 # 既定の feature(embed-python)は使う側で選ぶ(juiz_app/Cargo.toml を参照)
 juiz_core = {version="0.4.0", path="juiz_core", default-features = false}
 juiz_app= {version="0.4.0", path="juiz_app"}
-# 組み込み (juiz_app) ではプラグインの入口 (feature plugin) を切る (#660)
-juiz_qmp_broker = {version="0.4.0", path="brokers/qmp_broker", default-features = false}
 juiz_webui = {version="0.4.0", path="juiz_webui"}
 
 anyhow = "1.0.89"
@@ -60,7 +58,7 @@ pyo3 = {version = "0.30"}
 
 quote = "1.0.37"
 regex = "1.10.6"
-# TLS は rustls を使う(qmp_broker の quinn と ring を共有し、OpenSSL のビルドを省く)
+# TLS は rustls を使う(OpenSSL のビルドを省く)
 reqwest = {version="0.12.8", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots", "charset", "http2", "system-proxy"]}
 serde = {version = "1.0.209", features = ["derive"]}
 serde_json="1.0.127"
@@ -109,7 +107,6 @@ members = [
     "examples/rust/container/example_container_stack_get",
     "examples/rust/component/juiz_opencv",
     "examples/rust/component/example_component", 
-    "brokers/qmp_broker",
     # どのブローカーでも成り立つ確認をまとめたテスト用のクレート (公開しない、issue #522)
     "brokers/broker_suite",
     # ブローカーのプラグインの C ABI を確かめる試験用の TCP ブローカー (公開しない、issue #636)
@@ -170,7 +167,6 @@ default-members = [
     #"examples/rust/component/example_component",
     #"examples/rust/container/example_container_stack",
     #"examples/rust/container/example_container_stack_get",
-    "brokers/qmp_broker",
     "brokers/tcp_test_broker",
 
 

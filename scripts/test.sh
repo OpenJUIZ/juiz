@@ -69,11 +69,6 @@ esac
 RUSTC="$fake_rustc" cargo build --target-dir target/fake-rustc \
     -p increment_process -p example_container -p example_container_increment
 
-# 別にビルドした qmp のプラグイン (C ABI、#660) を読むテスト (juiz_app の broker_plugin_features、issue #450) のため、
-# -p juiz_qmp_broker だけを別の target-dir でビルドする
-step "qmp のプラグインだけを別にビルドする (target/qmp-plugin-alone)"
-cargo build --target-dir target/qmp-plugin-alone -p juiz_qmp_broker
-
 step "C++ の例をビルドする (examples/cpp)"
 if ! command -v cmake >/dev/null 2>&1; then
     echo "error: cmake が見つかりません。C++ の例のビルドに cmake と C++ コンパイラが必要です。" >&2

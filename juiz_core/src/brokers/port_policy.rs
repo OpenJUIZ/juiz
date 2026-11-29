@@ -20,7 +20,8 @@ pub const PORT_FALLBACK_RANGE: i64 = 100;
 /// 相手が juiz かを確かめるときの待ち時間 (§16.3)
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// ポートが使用中のときの扱いを指定できるブローカーの種類
+/// ポートが使用中のときの扱いを指定できるブローカーの種類。qmp は juiz の外のブローカー (#662) だが、
+/// `juiz broker install qmp` で入れたものが -1209 を返すとホスト (juiz_core::cabi) がこの扱いで取り直す
 pub const PORT_POLICY_BROKER_TYPES: [&str; 2] = ["http", "qmp"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

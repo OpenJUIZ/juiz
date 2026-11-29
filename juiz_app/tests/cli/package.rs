@@ -905,7 +905,7 @@ fn run_finds_base_in_name_list() {
         &dir,
         &base,
         &format!("version: 1.0.0\nkind: base\nbase:\n  http_port: {port}\n"),
-        "name: naming_base_system\nbrokers:\n  - type_name: qmp\n    name: qmp0\n    port: 8634\n",
+        "name: naming_base_system\n",
     );
     let app_pkg = pack_conf_only(
         &dir,
@@ -947,21 +947,8 @@ fn run_finds_base_in_name_list() {
     app.wait_log("HTTP broker: http://127.0.0.1:");
     app.stop();
 
-    // qmp を選ぶと、つなぎ返し用の qmp ブローカーをアプリに足して、基礎の subsystem になる
-    let mut cmd = run(&[
-        path_str(&app_pkg),
-        "--depend",
-        &format!("{base}=qmp"),
-        "--no-prompt",
-    ]);
-    cmd.env("RUST_LOG", "info");
-    let mut app = Daemon::spawn_command(cmd, dir.join("app_qmp.log"));
-    app.wait_log(&format!(
-        "using {base} at qmp://127.0.0.1:8634 (found in the name list)"
-    ));
-    app.wait_log("Added subsystem(");
-    app.wait_log("qmp broker: qmp://127.0.0.1:");
-    app.stop();
+    // qmp・zenoh を選んだときにつなぎ返し用のブローカーを足すことは depends.rs の単体テストで確かめる
+    // (qmp は juiz の外に出したので、ここでは立てられない、#662)
 
     // --depend <名前>=<URL> は登録より勝つ(つながらないのでエラー)
     let o = run(&[

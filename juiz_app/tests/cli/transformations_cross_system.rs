@@ -3,7 +3,8 @@
 //!
 //! - 例 A (HTTP): S1 に `map`、S2 に `odom → base0`。S2 の conf の `map → odom` の始点は S1 の `map`
 //!   (`http://…/container/map::static_anchor`)。S2 で `base0` を `map` から読み、S1 からも S2 の `base0` を読む。
-//! - 例 A (QUIC): S3 の conf の始点を qmp の ID にして同じ確認。
+//! - 例 A (C ABI のブローカー): S3 の conf の始点を試験用の tcptest ブローカー (brokers/tcp_test_broker) の ID にして
+//!   同じ確認。もとは qmp で確かめていたが、qmp は juiz の外に出した (#662)。
 //! - 例 B: S2 と S3 がどちらも `map` の写しを持つので、それぞれの `map` から見た位置を合成できる。
 //! - 親側からの作成: S2 は S1 をマスターシステムにしている。S1 で終点を S2 の Container にして作ると S2 にでき、
 //!   S1 から ID で読む・消すこともできる (§19.2 の 5・7)。
@@ -13,14 +14,14 @@
 //!
 //! 数値は §3.5 の例 (map → odom は (1, 0, 0) と z 軸まわり 90°、odom → base0 は (0.1, 0, 0.3)、
 //! map から見た base0 は (1, 0.1, 0.3))。
-//! プラグイン (example_container) は scripts/test.sh で ../target/debug にビルドされている前提。
+//! プラグイン (example_container, tcp_test_broker) は scripts/test.sh で ../target/debug にビルドされている前提。
 
 use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const S1_HTTP: u16 = 8091;
-const S1_QMP: u16 = 5031;
+const S1_TCPTEST: u16 = 5031;
 const S2_HTTP: u16 = 8092;
 const S3_HTTP: u16 = 8093;
 const S4_HTTP: u16 = 8094;
@@ -42,18 +43,23 @@ fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-/// 地図の System (Anchor `map` だけ)。http と qmp で受ける
+/// 地図の System (Anchor `map` だけ)。http と tcptest で受ける
 fn s1_conf() -> String {
+    let p = plugin_dir_str();
     format!(
         r#"name: s1
 option:
   http_broker:
     start: true
     port: {S1_HTTP}
+plugins:
+  broker_factories:
+    tcp_test_broker:
+      path: "{p}"
 brokers:
-  - type_name: qmp
-    name: qmp0
-    port: {S1_QMP}
+  - type_name: tcptest
+    name: tcptest0
+    port: {S1_TCPTEST}
 containers:
   - {{ type_name: static_anchor, name: map }}
 "#
@@ -70,6 +76,9 @@ option:
     start: true
     port: {port}
 plugins:
+  broker_factories:
+    tcp_test_broker:
+      path: "{p}"
   container_factories:
     example_container:
       path: "{p}"
@@ -152,7 +161,7 @@ fn transforms_across_processes() {
     let mut s1 = start(&s1_conf, dir.join("s1.log"));
     client.wait_for(S1_HTTP, &["anchor", "list"], |o| o.contains("map::static_anchor"));
 
-    // S2 は http で、S3 は qmp で S1 の map を取り込む。S2 は S1 をマスターシステムにする (親側からの作成に使う)
+    // S2 は http で、S3 は tcptest で S1 の map を取り込む。S2 は S1 をマスターシステムにする (親側からの作成に使う)
     let s2_conf = write(
         &dir,
         "s2.conf",
@@ -169,7 +178,7 @@ fn transforms_across_processes() {
         &robot_conf(
             "s3",
             S3_HTTP,
-            &format!("qmp://127.0.0.1:{S1_QMP}/container/map::static_anchor"),
+            &format!("tcptest://127.0.0.1:{S1_TCPTEST}/container/map::static_anchor"),
             "",
         ),
     );
@@ -178,7 +187,7 @@ fn transforms_across_processes() {
 
     // 例 A: 子の System で、親の map から見た base0 を読む (名前 map は写しに解決する、§19.5)
     let read_base0 = ["container", "pose", "base0", "--reference", "map"];
-    for (port, prefix) in [(S2_HTTP, "http"), (S3_HTTP, "qmp")] {
+    for (port, prefix) in [(S2_HTTP, "http"), (S3_HTTP, "tcptest")] {
         let out = client.wait_for(port, &read_base0, |o| o.trim_start().starts_with('{'));
         let p = json_of(&out);
         assert!(position_is(&p, 1.0, 0.1, 0.3), "{prefix}: {p}");
@@ -299,6 +308,9 @@ option:
     start: true
     port: {S4_HTTP}
 plugins:
+  broker_factories:
+    tcp_test_broker:
+      path: "{p}"
   container_factories:
     example_container:
       path: "{p}"
