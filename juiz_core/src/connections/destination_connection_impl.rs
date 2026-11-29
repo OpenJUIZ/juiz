@@ -6,6 +6,7 @@ use juiz_sdk::{
 
 use core::fmt::Debug;
 use std::clone::Clone;
+use std::sync::OnceLock;
 
 use juiz_sdk::connections::{Connection, DestinationConnection};
 
@@ -13,6 +14,10 @@ use juiz_sdk::connections::{Connection, DestinationConnection};
 pub struct DestinationConnectionImpl {
     profile: ConnectionProfile,
     destination_process: ProcessPtr,
+    /// 受け手の引数が省略可能 (`U?`) か (docs/spec/conditional-dataflow.md §4.2)。
+    /// 最初に値なしを送るときに受け手の profile から決めて覚える。接続を作るときは送り手を
+    /// 書き込みロックしているので、自分自身への接続で受け手をロックできないため
+    receiver_optional: OnceLock<bool>,
 }
 
 impl DestinationConnectionImpl {
@@ -23,6 +28,30 @@ impl DestinationConnectionImpl {
         DestinationConnectionImpl {
             profile: connection_manifest.into(),
             destination_process,
+            receiver_optional: OnceLock::new(),
+        }
+    }
+
+    /// 受け手の引数が省略可能か。profile を取れなければ省略可能でないとみなし、覚えない
+    fn receiver_optional(&self) -> bool {
+        if let Some(v) = self.receiver_optional.get() {
+            return *v;
+        }
+        let arg_name = self.profile.arg_name.as_str();
+        match self.destination_process.lock().and_then(|p| p.profile()) {
+            Ok(profile) => {
+                let v = crate::types::is_optional_schema(crate::types::argument_schema(
+                    &profile, arg_name,
+                ));
+                *self.receiver_optional.get_or_init(|| v)
+            }
+            Err(e) => {
+                log::warn!(
+                    "DestinationConnection({}): 受け手の profile を取れませんでした ({e})",
+                    self.identifier()
+                );
+                false
+            }
         }
     }
 }
@@ -49,6 +78,17 @@ impl DestinationConnection for DestinationConnectionImpl {
 
     fn push(&self, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         log::trace!("DestinationConnectionImpl::push() called");
+        // 値なし (docs/spec/conditional-dataflow.md §4.2) は送らない。受け手の引数が省略可能なら、
+        // 印のない null を送る (§4.6)
+        let value = if value.is_none_marked() {
+            if self.connection_type() == ConnectionType::Pull || !self.receiver_optional() {
+                log::trace!("DestinationConnectionImpl::push(): 値なしなので送りません");
+                return Ok(value);
+            }
+            CapsulePtr::from(Value::Null)
+        } else {
+            value
+        };
         match self.connection_type() {
             ConnectionType::Push => self
                 .destination_process

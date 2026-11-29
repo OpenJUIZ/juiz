@@ -189,7 +189,10 @@ pub fn check_connectable(
 
 /// Process の manifest から、引数 `arg_name` の型参照を取り出す (なければ型なし)。
 /// profile しか無いときは `&profile` をそのまま渡せる (Deref で manifest になる)
-pub fn argument_schema<'a>(manifest: &'a ProcessManifest, arg_name: &str) -> Option<&'a TypeSchema> {
+pub fn argument_schema<'a>(
+    manifest: &'a ProcessManifest,
+    arg_name: &str,
+) -> Option<&'a TypeSchema> {
     manifest
         .arguments
         .iter()
@@ -230,4 +233,60 @@ pub fn check_call_arguments(manifest: &ProcessManifest, args: &CapsuleMap) -> Ju
         check_argument_value(manifest, name, value)?;
     }
     Ok(())
+}
+
+/// 型参照が省略可能 (`T?`、Avro の `["null", T]`) か (docs/spec/conditional-dataflow.md §2)。
+/// 型なし (`None`)・`void` (`null`)・読めない型参照は省略可能でない
+pub fn is_optional_schema(schema: Option<&TypeSchema>) -> bool {
+    schema
+        .and_then(|s| s.data_type().ok())
+        .map(|t| matches!(t, DataType::Optional { .. }))
+        .unwrap_or(false)
+}
+
+/// 接続 (push・pull・apply) の型検査で使う writer の型参照 (docs/spec/conditional-dataflow.md §4.7)。
+///
+/// 値なしは送られず短絡されるので、writer が `T?` なら `T` として比べる。Topic・Composite の検査には使わない
+pub fn connection_writer_schema(writer: Option<&TypeSchema>) -> Option<TypeSchema> {
+    let w = writer?;
+    match w.data_type() {
+        Ok(DataType::Optional { inner, .. }) => TypeSchema::from_data_type(&inner)
+            .ok()
+            .or_else(|| Some(w.clone())),
+        _ => Some(w.clone()),
+    }
+}
+
+/// manifest の型参照のうち、`avro` だけで `fingerprint` の無いもの (pyjuiz の `T | None`) に、
+/// 表示名と指紋を avro から埋める (docs/spec/conditional-dataflow.md §8)。
+///
+/// 見るのは `output_schema` と `arguments[].schema`。avro が読めなければそのままにし、後の検査でエラーにする
+pub fn complete_type_schemas(mut manifest: Value) -> Value {
+    fn complete(schema: &mut Value) {
+        let Some(obj) = schema.as_object() else {
+            return;
+        };
+        if obj.contains_key("fingerprint") {
+            return;
+        }
+        let Some(avro) = obj.get("avro") else {
+            return;
+        };
+        if let Ok(full) = TypeSchema::from_avro(avro) {
+            if let Ok(v) = serde_json::to_value(full) {
+                *schema = v;
+            }
+        }
+    }
+    if let Some(s) = manifest.get_mut("output_schema") {
+        complete(s);
+    }
+    if let Some(args) = manifest.get_mut("arguments").and_then(|a| a.as_array_mut()) {
+        for arg in args.iter_mut() {
+            if let Some(s) = arg.get_mut("schema") {
+                complete(s);
+            }
+        }
+    }
+    manifest
 }

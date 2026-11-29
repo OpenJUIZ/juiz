@@ -40,7 +40,7 @@ juiz のコード・API・文書では「manifest」と「profile」が混ざっ
 
 | オブジェクト | Manifest(Rust の型) | Manifest に入る主なもの | Profile に足す実行時の状態 | 載せていないもの | profile の API |
 | --- | --- | --- | --- | --- | --- |
-| Process | `ProcessManifest` | 名前・ネームスペース・型名・引数(型・既定値・schema)・出力の型・`use_memo`・言語・publish / subscribe・`composition`(Composite) | 引数ごとの `value`(拘束値か push で届いた値、#112。値型でないとき・まだ無いときは出さない) | 接続(`connection/list` で取る)、束ねている EC、出力の値 | `process/profile` |
+| Process | `ProcessManifest` | 名前・ネームスペース・型名・引数(型・既定値・schema)・出力の型・`use_memo`・言語・publish / subscribe・`composition`(Composite) | 引数ごとの `value`(拘束値か push で届いた値、#112。値型でないとき・まだ無いときは出さない)、`last_output_none`(直近の結果が値なしのときだけ `true` で出す、conditional-dataflow.md §6、#646) | 接続(`connection/list` で取る)、束ねている EC、出力の値 | `process/profile` |
 | ContainerProcess | `ProcessManifest`(conf の書き方は `ContainerProcessManifest`) | Process と同じ + `container_name`・`container_type`・`readonly` | Process と同じ | Process と同じ | `container_process/profile` |
 | Container | `ContainerManifest` | 名前・ネームスペース・型名・引数・`args`・親・持つ ContainerProcess の manifest・`model` の宣言 | `remote_children`(写しを取りに来ている System、transformations.md §19.10)、`model`(ファイルから読み直したモデル情報、container-model.md §7)、`processes` の各要素の Process の状態 | 中身(利用者のデータ)、位置姿勢(`container/pose` で取る) | `container/profile` |
 | CompositeContainer | conf の `composite_containers` の 1 項目(Factory は `CompositeManifest`) | Container と同じ + スロット名と参照先の名前 | Container と同じ + `slots`(スロット → 解決した Container の ID) | — | `container/profile` |
@@ -105,12 +105,12 @@ juiz のコード・API・文書では「manifest」と「profile」が混ざっ
 | 型 | Manifest | 状態のフィールド | JSON の作り方 |
 | --- | --- | --- | --- |
 | `ArgumentProfile` | `manifest: ArgumentManifest` | `value: Option<Value>` | `#[serde(flatten)]` |
-| `ProcessProfile` | `manifest: ProcessManifest` | `argument_values: BTreeMap<String, Value>`(引数名 → 今の値) | 手書き(下の 1) |
+| `ProcessProfile` | `manifest: ProcessManifest` | `argument_values: BTreeMap<String, Value>`(引数名 → 今の値)・`last_output_none: bool` | 手書き(下の 1) |
 | `ContainerProfile` | `manifest: ContainerManifest` | `processes: Vec<ProcessProfile>`・`slots`・`anchor`・`remote_children`・`model` | 手書き(下の 2) |
 | `BrokerProfile` | `manifest: BrokerManifest` | なし | `#[serde(flatten)]` |
 | `TopicProfile` | `manifest: TopicManifest` | なし | `#[serde(flatten)]` |
 
-1. `ProcessProfile` の状態(引数の今の値)は JSON では `arguments` の各要素の `value` に入るので、`#[serde(flatten)]` だけでは書けない。Manifest を JSON にしてから各引数に `value` を差し込む直列化を手で書いた。読むときは `value` を抜き出して `argument_values` に入れ、残りを Manifest として読む(`value: null` は値なしとして扱う。今までの `Option<Value>` と同じ)。
+1. `ProcessProfile` の状態(引数の今の値)は JSON では `arguments` の各要素の `value` に入るので、`#[serde(flatten)]` だけでは書けない。Manifest を JSON にしてから各引数に `value` を差し込む直列化を手で書いた。読むときは `value` を抜き出して `argument_values` に入れ、残りを Manifest として読む(`value: null` は値なしとして扱う。今までの `Option<Value>` と同じ)。`last_output_none` は true のときだけトップに出し、読むときは抜き出してから残りを Manifest として読む。
 2. `ContainerProfile` の `processes` と `model` は、Manifest にも同じ名前の項目(conf に書いた ContainerProcess の宣言、3D モデルの宣言)がある。JSON には状態の方(今ある ContainerProcess の profile、読み直したモデル情報)を出す。読むときは状態の項目を抜き出し、Manifest の `processes` には読んだ ContainerProcess の manifest を入れる。Rust では構造体のフィールドが `Deref` より先に見えるので、`profile.processes`・`profile.model` は状態、Manifest の宣言は `profile.manifest.processes` で読む。
 3. **Manifest にあって今の profile の JSON に無い項目は出さない**(§3 の 4)。Process の `trace`、Container の `broker_type_name`・`broker_name`・`rate`。出すかどうかは別の issue で決める。
 4. JSON が変わらないことは、HTTP は juiz_core の `core::profile_json`、qmp は juiz_qmp_broker の `profile_json` で確かめる。どちらも Step 1 の前(main d758bd9)の応答を写した golden の JSON と、キーと値が全部同じであることを見る。

@@ -2,6 +2,7 @@ use juiz_sdk::anyhow;
 use juiz_sdk::connection_identifier::ConnectionIdentifier;
 use juiz_sdk::manifests::ProcessProfile;
 use juiz_sdk::process_identifier::ProcessIdentifier;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::connections::{ConnectionFactory, ConnectionFactoryImpl};
@@ -30,6 +31,10 @@ pub struct ProcessImpl {
     outlet: Outlet,
     inlets: Vec<Inlet>,
     connection_factory: Box<dyn ConnectionFactory + 'static>,
+    /// 戻り値が省略可能 (`T?`) か。null を返したら値なしにする (docs/spec/conditional-dataflow.md §4.1)
+    output_optional: bool,
+    /// 直近の結果が値なしだったか (§4.4)。読み出しロックのまま書くので AtomicBool
+    last_output_none: AtomicBool,
 }
 
 impl std::fmt::Debug for ProcessImpl {
@@ -108,6 +113,8 @@ impl ProcessImpl {
             identifier: manifest.identifier()?, //identifier_from_manifest("core", "core", "Process", &manifest)?,
             outlet: Outlet::new(manifest.name.as_ref().unwrap().as_str(), manifest.use_memo),
             inlets: Self::create_inlets(&manifest),
+            output_optional: crate::types::is_optional_schema(manifest.output_schema.as_ref()),
+            last_output_none: AtomicBool::new(false),
             manifest,
             connection_factory,
         })
@@ -176,7 +183,13 @@ impl ProcessImpl {
         manifest
             .arguments
             .iter()
-            .map(|v| Inlet::new(v.name.as_str(), v.default.clone()))
+            .map(|v| {
+                Inlet::new_with_optional(
+                    v.name.as_str(),
+                    v.default.clone(),
+                    crate::types::is_optional_schema(v.schema.as_ref()),
+                )
+            })
             .collect::<Vec<Inlet>>()
     }
 
@@ -203,43 +216,65 @@ impl ProcessImpl {
             })
     }
 
-    fn collect_values(&self) -> CapsuleMap {
-        log::trace!("【呼出】ProcessImpl({}).collect_values()", &self.identifier);
-        let v = self
-            .inlets
-            .iter()
-            .map(|inlet| (inlet.name().clone(), inlet.collect_value()))
-            .collect::<Vec<(String, CapsulePtr)>>()
-            .into();
-        log::trace!("【完了】ProcessImpl({}).collect_values()", &self.identifier);
-        v
+    /// invoke のときに inlet から入力データを集める。
+    ///
+    /// `exclude` の引数は集めずに、渡した値を使う (後段の source_connection から push されたとき)。
+    /// 短絡するとき (docs/spec/conditional-dataflow.md §4.3) は、集めるときに下ろした updated フラグを
+    /// 戻して None を返す
+    fn collect_inputs(&self, exclude: Option<(&str, &CapsulePtr)>) -> Option<CapsuleMap> {
+        log::trace!("【呼出】ProcessImpl({}).collect_inputs()", &self.identifier);
+        let mut values: Vec<(String, CapsulePtr)> = Vec::with_capacity(self.inlets.len());
+        let mut lowered: Vec<&Inlet> = Vec::new();
+        let mut short_circuit = false;
+        for inlet in self.inlets.iter() {
+            if let Some((arg_name, arg_value)) = exclude {
+                if inlet.name() == arg_name {
+                    values.push((arg_name.to_owned(), arg_value.clone()));
+                    continue;
+                }
+            }
+            let c = inlet.collect();
+            if c.was_updated {
+                lowered.push(inlet);
+            }
+            short_circuit |= c.short_circuit;
+            values.push((inlet.name().clone(), c.value));
+        }
+        if short_circuit {
+            log::debug!(
+                "ProcessImpl({}): 上流が値なしなので短絡します",
+                &self.identifier
+            );
+            // apply・p_apply で届いた値はまだ使っていないので「新しい」ままにする
+            for inlet in lowered {
+                inlet.restore_updated();
+            }
+            return None;
+        }
+        log::trace!("【完了】ProcessImpl({}).collect_inputs()", &self.identifier);
+        Some(values.into())
     }
 
-    /// invokeが起こった時にinletから入力データを収集する関数。
-    fn collect_values_exclude(&self, arg_name: &str, arg_value: CapsulePtr) -> CapsuleMap {
-        log::trace!(
-            "【呼出】ProcessImpl({}).collect_values_exclude(arg_name={})",
-            &self.identifier,
-            arg_name
-        );
-        // excludeされるべきarg_nameでないinletにはcollect_valueをそれぞれ呼び出す。
-        let v = self
-            .inlets
-            .iter()
-            .map(|inlet| {
-                if inlet.name() == arg_name {
-                    return (arg_name.to_owned(), arg_value.clone());
-                }
-                return (inlet.name().clone(), inlet.collect_value());
-            })
-            .collect::<Vec<(String, CapsulePtr)>>()
-            .into();
-        log::trace!(
-            "【完了】ProcessImpl({}).collect_values_exclude(arg_name={})",
-            &self.identifier,
-            arg_name
-        );
-        v
+    /// 集めた入力で本体を呼び、結果を outlet の memo に書く。
+    ///
+    /// 短絡したとき (入力が None) と、省略可能な戻り値の本体が null を返したときは値なしを返し、
+    /// memo は書き換えない (docs/spec/conditional-dataflow.md §4.1・§4.4)
+    fn run(&self, inputs: Option<CapsuleMap>) -> JuizResult<CapsulePtr> {
+        let Some(args) = inputs else {
+            self.last_output_none.store(true, Ordering::Release);
+            return Ok(CapsulePtr::none_marked());
+        };
+        let output = self.call(args)?;
+        if self.output_optional && output.is_null() {
+            log::debug!(
+                "ProcessImpl({}): 戻り値が null なので値なしにします",
+                &self.identifier
+            );
+            self.last_output_none.store(true, Ordering::Release);
+            return Ok(CapsulePtr::none_marked());
+        }
+        self.last_output_none.store(false, Ordering::Release);
+        Ok(self.outlet.set_value(output))
     }
 }
 
@@ -250,6 +285,7 @@ impl Process for ProcessImpl {
         for inlet in self.inlets.iter() {
             profile.set_argument_value(inlet.name(), inlet.current_value());
         }
+        profile.last_output_none = self.last_output_none.load(Ordering::Acquire);
         Ok(profile)
     }
 
@@ -299,7 +335,11 @@ impl Process for ProcessImpl {
 
     fn is_updated(&self) -> JuizResult<bool> {
         log::trace!("【呼出】ProcessImpl({})::is_updated()", self.identifier());
-        if self.outlet.memo().is_empty()? {
+        // 一度も値を出していない Process が値なしを返し続けても、毎回 updated にならないようにする。
+        // use_memo: false なら memo はいつも空なので、今のとおり毎回 updated (conditional-dataflow.md §4.4)
+        if self.outlet.memo().is_empty()?
+            && (!self.manifest.use_memo || !self.last_output_none.load(Ordering::Acquire))
+        {
             log::trace!("メモが空です。アップデートが必須です。");
             return Ok(true);
         }
@@ -321,24 +361,26 @@ impl Process for ProcessImpl {
     /// inletから入力を受け取ってcallをして、出力を得る。無事に出力が得られたらmemoに書き込む。
     fn invoke<'b>(&'b self) -> JuizResult<ResponsePtr> {
         log::trace!("【呼出】Processimpl({})::invoke()", self.identifier());
-        if self.outlet.memo().is_empty()? || self.is_updated()? {
+        if self.is_updated()? {
             log::debug!(
                 "【invoke】memoが空か、updatedフラグが立ったので、コネクタからデータ収集します。"
             );
-            Ok(self.outlet.set_value(
-                self.call(self.collect_values())
-                    .and_then(|v| {
-                        log::trace!("【完了】Processimpl({})::invoke()", self.identifier());
-                        Ok(v)
-                    })
-                    .or_else(|e| {
-                        log::error!(
-                            "【失敗】ProcessImpl({})::invoke()。エラーは({e})",
-                            self.identifier()
-                        );
-                        Err(e)
-                    })?,
-            ))
+            self.run(self.collect_inputs(None))
+                .and_then(|v| {
+                    log::trace!("【完了】Processimpl({})::invoke()", self.identifier());
+                    Ok(v)
+                })
+                .or_else(|e| {
+                    log::error!(
+                        "【失敗】ProcessImpl({})::invoke()。エラーは({e})",
+                        self.identifier()
+                    );
+                    Err(e)
+                })
+        } else if self.last_output_none.load(Ordering::Acquire) {
+            // 前の値を「今回の値」として下流に渡さない (conditional-dataflow.md §4.4)
+            log::debug!("【invoke】直近の結果が値なしなので、値なしを返します。");
+            Ok(CapsulePtr::none_marked())
         } else {
             log::debug!("【invoke】memoが有効です。memoを使います。");
             log::trace!("【完了】Processimpl({})::invoke()", self.identifier());
@@ -377,9 +419,7 @@ impl Process for ProcessImpl {
     fn push_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】ProcessImpl::push_by({}) called", self.identifier());
         self.inlet(arg_name)?.store(value.clone());
-        let v = self
-            .outlet
-            .set_value(self.call(self.collect_values_exclude(arg_name, value))?);
+        let v = self.run(self.collect_inputs(Some((arg_name, &value))))?;
         self.outlet.push(v)
     }
 
@@ -464,7 +504,10 @@ impl Process for ProcessImpl {
     }
 
     fn apply_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
-        log::trace!("【呼出】ProcessImpl({})::apply_by({arg_name})", self.identifier());
+        log::trace!(
+            "【呼出】ProcessImpl({})::apply_by({arg_name})",
+            self.identifier()
+        );
         self.inlet(arg_name)?.bind(value)
     }
 

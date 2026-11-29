@@ -99,6 +99,18 @@ fn echo_value(v: Value) -> JuizResult<Value> {
     Ok(v)
 }
 
+/// 戻り値が省略可能 (`Pose2D?`)。None は値なし (docs/spec/conditional-dataflow.md §8)
+#[juiz_component_process]
+fn maybe_pose(x: f64) -> JuizResult<Option<Pose2D>> {
+    if x < 0.0 {
+        return Ok(None);
+    }
+    Ok(Some(Pose2D {
+        position: Point2D { x, y: 0.0 },
+        theta: 0.0,
+    }))
+}
+
 #[juiz_component_process]
 fn nothing(pose: Pose2D) -> JuizResult<()> {
     let _ = pose;
@@ -189,6 +201,13 @@ fn manifest_has_schemas() {
         nothing_manifest().output_schema.as_ref().unwrap().name,
         "null"
     );
+    // Option<T> の戻り値は T? (conditional-dataflow.md §8)。None は null になる
+    assert_eq!(
+        maybe_pose_manifest().output_schema.as_ref().unwrap().name,
+        "robot.geometry.Pose2D?"
+    );
+    let none = maybe_pose(args(vec![("x", jvalue!(-1.0).into())])).unwrap();
+    assert_eq!(none.as_value(), Some(&Value::Null));
 }
 
 #[test]
@@ -406,7 +425,12 @@ fn native_values_pass_through_c_abi_entries() -> JuizResult<()> {
     let call = |args: FrameArgs| -> JuizRustNative {
         let mut r = FrameResult::accepting_natives();
         let out = r.frame_out();
-        assert_eq!((entry.call.unwrap())(&args.frame_in(), &out), JUIZ_OK, "{:?}", r.error());
+        assert_eq!(
+            (entry.call.unwrap())(&args.frame_in(), &out),
+            JUIZ_OK,
+            "{:?}",
+            r.error()
+        );
         assert_eq!(r.natives().len(), 1, "the result is passed as a handle");
         let tag: Value = serde_json::from_slice(&r.native_type_tags()[0]).unwrap();
         assert_eq!(tag["name"], "robot.geometry.Pose2D");
@@ -422,15 +446,30 @@ fn native_values_pass_through_c_abi_entries() -> JuizResult<()> {
 
     // owned = 1: 移すので clone しない
     let before = clones();
-    let b = call(FrameArgs::with_natives(&dx(1.0), vec![("pose", JuizRustNative { owned: 1, ..a })])?);
+    let b = call(FrameArgs::with_natives(
+        &dx(1.0),
+        vec![("pose", JuizRustNative { owned: 1, ..a })],
+    )?);
     assert_eq!(clones(), before);
-    assert_eq!(encode_native(&b)?.extract_value()?, pose_value(3.0, 0.0, 0.0));
+    assert_eq!(
+        encode_native(&b)?.extract_value()?,
+        pose_value(3.0, 0.0, 0.0)
+    );
 
     // owned = 0: ホストが持ち続けるので clone 1 回
-    let c = call(FrameArgs::with_natives(&dx(1.0), vec![("pose", JuizRustNative { owned: 0, ..b })])?);
+    let c = call(FrameArgs::with_natives(
+        &dx(1.0),
+        vec![("pose", JuizRustNative { owned: 0, ..b })],
+    )?);
     assert_eq!(clones(), before + 1);
-    assert_eq!(encode_native(&b)?.extract_value()?, pose_value(3.0, 0.0, 0.0));
-    assert_eq!(encode_native(&c)?.extract_value()?, pose_value(4.0, 0.0, 0.0));
+    assert_eq!(
+        encode_native(&b)?.extract_value()?,
+        pose_value(3.0, 0.0, 0.0)
+    );
+    assert_eq!(
+        encode_native(&c)?.extract_value()?,
+        pose_value(4.0, 0.0, 0.0)
+    );
     destroy_native(&b);
     destroy_native(&c);
     Ok(())

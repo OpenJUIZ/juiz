@@ -460,6 +460,16 @@
   opacity: 0.9;
 }
 
+/* 直近の実行が値なしの出力は薄く、破線で描く(#646) */
+.reticle-port.output.none path {
+  opacity: 0.35;
+  stroke-dasharray: 3 3;
+}
+
+.reticle-port.output.none text {
+  fill: var(--text-dim);
+}
+
 .reticle-port text {
   fill: var(--text);
   font-size: 12px;

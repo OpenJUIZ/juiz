@@ -154,10 +154,48 @@ def _add_typed_arg_manifest(manifest, param):
     manifest.add_typed_arg(param.name, "", default, datatype.type_schema(cls), _typed_type_name(cls))
 
 
+class _OptionalType(object):
+    """`T | None` の引数・戻り値 (docs/spec/conditional-dataflow.md §8)。None はそのまま、ほかは T として読む"""
+
+    _TYPE_NAMES = {int: 'Int', float: 'Float', bool: 'Bool', str: 'String'}
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.schema = datatype.optional_type_schema(inner)
+        if datatype.is_juiz_type(inner):
+            self.type_name = _typed_type_name(inner)
+        else:
+            self.type_name = self._TYPE_NAMES[inner]
+
+    def coerce(self, v, path=''):
+        if v is None:
+            return None
+        if datatype.is_juiz_type(self.inner):
+            return datatype.coerce(self.inner, v, path)
+        return v
+
+    def default_value(self, default, path):
+        if default is inspect.Parameter.empty or default is None:
+            return None
+        if datatype.is_juiz_type(self.inner):
+            return datatype.converter_of(self.inner).to_value(default, path)
+        return default
+
+
+def _optional_type(annotation):
+    inner = datatype.optional_inner(annotation)
+    return None if inner is None else _OptionalType(inner)
+
+
 def _add_arg_manifest(manifest, function_name, param):
     """ 型注釈を必須として、引数の情報を manifest に追加する。
-    juiz-idl が生成した型ならその型 (呼び出し時に辞書から変換する)、それ以外は None を返す。"""
+    juiz-idl が生成した型ならその型 (呼び出し時に辞書から変換する)、`T | None` なら _OptionalType、
+    それ以外は None を返す。"""
     _require_arg_annotation(function_name, param)
+    optional = _optional_type(param.annotation)
+    if optional is not None:
+        manifest.add_typed_arg(param.name, "", optional.default_value(param.default, param.name), optional.schema, optional.type_name)
+        return optional
     if datatype.is_juiz_type(param.annotation):
         _add_typed_arg_manifest(manifest, param)
         return param.annotation
@@ -223,6 +261,11 @@ def _set_returns(manifest, function_name, signature):
     """
     _require_return_annotation(function_name, signature)
     returns = signature.return_annotation
+    optional = _optional_type(returns)
+    if optional is not None:
+        # `T | None`。None を返すと値なし (docs/spec/conditional-dataflow.md §4.1)
+        manifest.set_output_schema(optional.schema, optional.type_name)
+        return False, optional
     if datatype.is_juiz_type(returns):
         manifest.set_output_schema(datatype.type_schema(returns), _typed_type_name(returns))
         return False, returns
@@ -236,16 +279,24 @@ def _convert_args(names, arg_types, args, kwargs):
     同じ型の値 (Python の Process が返したネイティブ値) はそのまま、辞書 (ほかの言語・ブローカーから) は
     仕様 §4 の規則で読む (juiz.datatype.coerce)。
     """
-    args = [a if t is None else datatype.coerce(t, a, n) for a, n, t in zip(args, names, arg_types)] + list(args[len(arg_types):])
+    args = [_coerce_arg(t, a, n) for a, n, t in zip(args, names, arg_types)] + list(args[len(arg_types):])
     for k, v in list(kwargs.items()):
         if k in names:
-            t = arg_types[names.index(k)]
-            if t is not None:
-                kwargs[k] = datatype.coerce(t, v, k)
+            kwargs[k] = _coerce_arg(arg_types[names.index(k)], v, k)
     return args, kwargs
 
 
+def _coerce_arg(t, a, n):
+    if t is None:
+        return a
+    if isinstance(t, _OptionalType):
+        return t.coerce(a, n)
+    return datatype.coerce(t, a, n)
+
+
 def _convert_result(returns_is_dataclass, returns_type, result):
+    if isinstance(returns_type, _OptionalType):
+        return returns_type.coerce(result)
     if returns_type is not None:
         # 生成した型の値はそのまま返す (Python 同士ではネイティブ値のまま渡り、ほかが読むときに to_value で辞書になる)
         return datatype.coerce(returns_type, result)

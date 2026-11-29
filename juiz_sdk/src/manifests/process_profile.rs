@@ -1,9 +1,5 @@
 use super::{ArgumentProfile, TopicManifest};
-use crate::{
-    manifests::OutputManifest,
-    prelude::*,
-    process_identifier::ProcessIdentifier,
-};
+use crate::{manifests::OutputManifest, prelude::*, process_identifier::ProcessIdentifier};
 use anyhow::anyhow;
 use serde::{de, ser, Deserialize, Deserializer, Serialize, Serializer};
 use std::{
@@ -28,6 +24,9 @@ pub struct ProcessProfile {
     pub manifest: ProcessManifest,
     /// 引数名 → 次の実行で使われる値。値が無い引数は入れない
     pub argument_values: BTreeMap<String, Value>,
+    /// 直近の結果が値なしだったか (docs/spec/conditional-dataflow.md §4.4・§6)。
+    /// JSON には true のときだけ `last_output_none` で出す
+    pub last_output_none: bool,
 }
 
 impl Deref for ProcessProfile {
@@ -59,6 +58,7 @@ impl TryFrom<ProcessManifest> for ProcessProfile {
         Ok(Self {
             manifest: value,
             argument_values: BTreeMap::new(),
+            last_output_none: false,
         })
     }
 }
@@ -95,6 +95,11 @@ impl Serialize for ProcessProfile {
                 }
             }
         }
+        if self.last_output_none {
+            if let Some(map) = value.as_object_mut() {
+                map.insert("last_output_none".to_owned(), Value::Bool(true));
+            }
+        }
         value.serialize(serializer)
     }
 }
@@ -102,6 +107,11 @@ impl Serialize for ProcessProfile {
 impl<'de> Deserialize<'de> for ProcessProfile {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut value = Value::deserialize(deserializer)?;
+        let last_output_none = value
+            .as_object_mut()
+            .and_then(|m| m.remove("last_output_none"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let mut argument_values = BTreeMap::new();
         if let Some(args) = value.get_mut("arguments").and_then(|a| a.as_array_mut()) {
             for arg in args.iter_mut() {
@@ -129,6 +139,7 @@ impl<'de> Deserialize<'de> for ProcessProfile {
         Ok(Self {
             manifest,
             argument_values,
+            last_output_none,
         })
     }
 }
@@ -180,6 +191,7 @@ impl ProcessProfile {
         Self {
             manifest: ProcessManifest::new(type_name).name(name),
             argument_values: BTreeMap::new(),
+            last_output_none: false,
         }
     }
 
@@ -360,5 +372,4 @@ impl ProcessProfile {
         self.manifest.outputs = outputs;
         self
     }
-
 }

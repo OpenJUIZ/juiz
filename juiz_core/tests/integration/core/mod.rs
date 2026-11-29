@@ -7,6 +7,7 @@ mod connection;
 mod ec_bind;
 mod lazy_eval;
 mod namespace;
+mod none_value;
 mod process;
 mod profile_json;
 mod subsystem;

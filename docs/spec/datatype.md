@@ -220,7 +220,7 @@ Avro 1.11 のスキーマ解決(Schema Resolution)の規則のうち、§4 の�
    - W が `T`、R が `U?` → `T` と `U` が互換なら互換。
    - W が `T?`、R が `U?` → `T` と `U` が互換なら互換。
    - W が `T?`、R が `U`(省略不可) → **互換でない**(`null` が来たら読めないため)。
-     - ただし push・pull・apply の接続を作るときは、`T` と `U` が互換なら互換にする(値なしの `null` は送られず、短絡されるため。[conditional-dataflow.md](conditional-dataflow.md) §4.7、実装は条件付きデータフロー Step 2 #646)。Topic と Composite の定義時の検査は互換でないまま。
+     - ただし push・pull・apply の接続を作るときは、`T` と `U` が互換なら互換にする(値なしの `null` は送られず、短絡されるため。[conditional-dataflow.md](conditional-dataflow.md) §4.7、条件付きデータフロー Step 2 #646 で実装した)。Topic と Composite の定義時の検査は互換でないまま。
    - W が `null`、R が `U?` → 互換。
 8. **レコード**: 次をすべて満たすとき互換。
    - R の完全名が W の完全名と同じか、R の `aliases` に W の完全名がある。
@@ -255,7 +255,7 @@ Avro 1.11 のスキーマ解決(Schema Resolution)の規則のうち、§4 の�
 | 時機 | 内容 | 既定 |
 |---|---|---|
 | manifest を作るとき | 型付きの引数の `default` を §4 で検査する。スキーマが §3 に従わなければエラー | 常に行う |
-| 接続時 | Connection を作るとき、source の `output_schema`(W)と destination の引数の `schema`(R)を §7 で比べる。互換でなければ接続しないでエラー | 常に行う |
+| 接続時 | Connection を作るとき、source の `output_schema`(W)と destination の引数の `schema`(R)を §7 で比べる。互換でなければ接続しないでエラー。W が `T?` なら `T` として比べる(値なしは送られず短絡されるため、[conditional-dataflow.md](conditional-dataflow.md) §4.7、#646) | 常に行う |
 | Topic | Process が publish / subscribe を始めるとき、その Topic の既存の相手それぞれと比べる(publish 側が W、subscribe 側が R)。互換でない組ができるならエラーにして、始めない | 常に行う |
 | Composite の定義時 | 子の戻り値(W)と親の引数(R)を比べる(C8 #172)。`const` と `expose` の `default` は §4 で検査する | 常に行う |
 | 呼び出し時 | ブローカー越しの `call` / `execute` の入口で、引数の辞書を §4 の規則で引数の型と照らし合わせ、合わなければ関数を呼ばずにエラー | **オフ**。conf の `option.type_check.on_call` で入れる(§19.3) |
@@ -648,6 +648,7 @@ core の実装は `juiz_core::types` にある。
 - 引数: manifest の引数に `schema` を載せ、`type_name` は §6 の表(record は `Object`、enum は `String`)。既定値は Python の既定値を `to_value` した辞書の表し方。既定値がなければ `default` を出さない(「既定値なし」、§6)。
 - 呼び出し時、型付きの引数は `coerce` で生成した型の値にしてから関数に渡す。Python の Process が返した同じ型の値(遅延評価 L1 のネイティブ値)はそのまま渡り、辞書(ほかの言語・ブローカー・CLI から)は `from_value` で読む。読めなければ `ValueDoesNotMatchTypeError`(Process の呼び出しのエラーになる)。
 - 戻り値: manifest に `output_schema` と、古いクライアント向けの `outputs`(`type_name` だけ)を載せる。関数が返した値は `coerce` で生成した型の値にし(辞書を返してもよい)、**辞書にしないで**返す。Python の値は遅延評価 L1 のとおり `Native(python)` に包まれ、Python 同士では変換せずに渡る。Python 以外が読むとき(Rust の Process、ブローカーの応答、profile)は、埋め込み Python 側(`python_plugin.rs` の `pyany_to_value`)が `__juiz_type__` を持つクラスの値を `to_value()` で辞書にする。
+- `T | None`・`typing.Optional[T]`(T は生成した型か `int`・`float`・`bool`・`str`)は `T?` の型付きにする(条件付きデータフロー Step 2 #646。型参照の出し方は [conditional-dataflow.md](conditional-dataflow.md) §8)。
 - 型注釈が文字列(`from __future__ import annotations`)でも、`inspect.signature(eval_str=True)` で型にして判定する。
 - 生成していない dataclass の戻り値は今のとおり `dataclasses.asdict` で辞書にする。
 

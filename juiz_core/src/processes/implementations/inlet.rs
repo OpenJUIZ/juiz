@@ -20,6 +20,19 @@ pub struct Inlet {
     buffer: Mutex<Option<CapsulePtr>>,
     /// bind (p_apply) で値が設定されてから、まだ collect_value で読まれていないとき true
     updated: AtomicBool,
+    /// 引数が省略可能 (`U?`) か。省略可能なら値なしを null として受け取り、短絡しない
+    /// (docs/spec/conditional-dataflow.md §4.2・§4.3)
+    optional: bool,
+}
+
+/// [`Inlet::collect`] の結果
+pub(crate) struct Collected {
+    /// 本体関数に渡す値
+    pub value: CapsulePtr,
+    /// 集める前に updated フラグが立っていたか (短絡したときに戻すため、§4.3)
+    pub was_updated: bool,
+    /// Pull の接続がエラーでないものすべてで値なしを返し、引数が省略可能でないので短絡するか (§4.3)
+    pub short_circuit: bool,
 }
 
 impl std::fmt::Debug for Inlet {
@@ -33,13 +46,15 @@ impl std::fmt::Debug for Inlet {
 }
 
 impl Inlet {
-    pub fn new(name: &str, default_value: Value) -> Inlet {
+    /// 省略可能な引数 (`U?`) かを指定して作る (docs/spec/conditional-dataflow.md §4.2)
+    pub fn new_with_optional(name: &str, default_value: Value, optional: bool) -> Inlet {
         Inlet {
             name: name.to_owned(),
             default_value: default_value.into(),
             source_connections: Vec::new(),
             buffer: Mutex::new(None),
             updated: AtomicBool::new(false),
+            optional,
         }
     }
 
@@ -121,17 +136,34 @@ impl Inlet {
     /// 接続が無いか、全ての接続がPull型ではないか、もしくはPull型接続をpullしてもエラーがあった場合、
     /// self.bufferを確認する。bufferがNoneならばデフォルトの値を出力する。
     /// bufferにデータが残っていればそれを返す。
-    pub fn collect_value(&self) -> CapsulePtr {
-        log::trace!("Inlet({})::collect_value() called", self.name());
-        self.updated.store(false, Ordering::Release);
+    ///
+    /// 上流が値なし (docs/spec/conditional-dataflow.md §4) を返したときは、バッファを書き換えない。
+    /// 引数が省略可能なら、印を外した null をふつうの値としてバッファに書く。
+    /// エラーでない Pull の接続がすべて値なしで、引数が省略可能でなければ `short_circuit` を立てる (§4.3)
+    pub(crate) fn collect(&self) -> Collected {
+        log::trace!("Inlet({})::collect() called", self.name());
+        let was_updated = self.updated.swap(false, Ordering::AcqRel);
+        let mut pulled_value = false;
+        let mut pulled_none = false;
         for sc in self.source_connections.iter() {
             // Push・Apply の接続は送り手が値を届けるので、ここでは何もしない
             if sc.connection_type() == ConnectionType::Pull {
                 match sc.pull() {
                     Err(e) => {
-                        log::error!("Pull data via Connection({}) in Inlet({})::collect_value() failed. Error: {:}", sc.identifier(), self.name(), e);
+                        log::error!("Pull data via Connection({}) in Inlet({})::collect() failed. Error: {:}", sc.identifier(), self.name(), e);
+                    }
+                    Ok(output) if output.is_none_marked() && !self.optional => {
+                        // 値なし。バッファは前の値のまま
+                        pulled_none = true;
                     }
                     Ok(output) => {
+                        // 省略可能な引数には、値なしを印のない null として渡す (§4.6)
+                        let output = if output.is_none_marked() {
+                            CapsulePtr::from(Value::Null)
+                        } else {
+                            output
+                        };
+                        pulled_value = true;
                         // pull の間は buffer のロックを持たない (上流の実行は時間がかかることがある)
                         *self.lock_buffer() = Some(output);
                     }
@@ -139,9 +171,20 @@ impl Inlet {
             }
         }
         // 一度のロックで読む (確かめてから読むまでの間に別スレッドが書いても食い違わない)
-        self.lock_buffer()
+        let value = self
+            .lock_buffer()
             .clone()
-            .unwrap_or_else(|| self.default_value.clone())
+            .unwrap_or_else(|| self.default_value.clone());
+        Collected {
+            value,
+            was_updated,
+            short_circuit: pulled_none && !pulled_value,
+        }
+    }
+
+    /// 短絡したときに、collect で下ろした updated フラグを戻す (§4.3)
+    pub(crate) fn restore_updated(&self) {
+        self.updated.store(true, Ordering::Release);
     }
 
     pub(crate) fn insert(&mut self, con: Box<dyn SourceConnection + 'static>) {
