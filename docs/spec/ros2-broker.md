@@ -542,6 +542,7 @@ ROS 2 一般の部分。rustorb-dds の小さなクレート(案 `rustorb-dds-ro
 7. **DynamicData と名前付きの木の値の行き来。** フィールド名で読み書きでき、数の幅・配列の長さが合わなければエラーになる API(juiz の値への変換、§7.3)。今の DynamicData の API で足りれば、それでよい。
 8. **ROS 2 の型記述サービスの client**(REP-2016、`type_description_interfaces/srv/GetTypeDescription`)。Step 6 で使う。後回しでよい。
 9. 1〜5 を ROS 2 Jazzy の Fast DDS・Cyclone DDS と両向きで確かめる試験(今の interop/ros2.sh の広げ)。Linux・macOS・Windows でビルドできること。
+10. **service の endpoint をノードに数えること**(Step 8 で足した、#673)。DDS-RPC の Replier・Requester の読み手・書き手を `Node` の endpoint として `ros_discovery_info` に載せる口(`ros2 node info` に service が並ぶように)。まだ無い(§17.3)。
 
 DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今の `RpcConfig::with_topics` でできる(rustorb-dds の docs/rpc.md)。
 
@@ -711,7 +712,7 @@ ros2:                            # §6 の brokers[] の ros2: の中
 - 型が組めない(§17.4)Process は出さず、warn のログに理由を出す。`typed` で選んだ Process が組めないときは debug のログ(数が多くなるため)。
 - 要求が来たら、ブローカーは Request を §7.3 の規則で引数の辞書にして Process を呼び(broker-plugin-abi.md §17.4 の `call`)、戻り値を Response にして応答を返す。サービスごとに 1 つのスレッドで、要求を順に処理する(rclcpp・rclpy の single threaded executor と同じ)。
 - Process の呼び出しが失敗したとき、戻り値が Response にできないときは、応答を返さない(rclpy の server が例外のときと同じ。呼んだ側は待ち時間切れになる)。サービスごとに最初の 1 回は warn、以後は debug のログ。
-- ブローカーのノードの service として `ros_discovery_info` に載せる(`ros2 service list`・`ros2 node info` に出る)。QoS は ROS 2 の services の既定(RELIABLE・VOLATILE・KEEP_LAST 10)。
+- `ros2 service list` に出る(DDS の topic `rq/<name>Request`・`rr/<name>Reply` から)。ブローカーのノードの `ros_discovery_info` には載せない(`ros2 node info` のノードの service に並ばない。型記述サービス §7.7 と同じ。rustorb-dds-ros2 の `Node` に、自分で作った Replier の endpoint を足す口が無いため、§13 の 10)。QoS は ROS 2 の services の既定(RELIABLE・VOLATILE・KEEP_LAST 10)。
 
 ### 17.4 出すときのサービスの型
 
@@ -730,5 +731,5 @@ ros2:                            # §6 の brokers[] の ros2: の中
 
 ### 17.6 試験
 
-- 本体の CI(ROS 2 を使わない): `tests/broker/ros_service.rs`。ブローカーの出した service を rustorb-dds の Requester から呼ぶ、rustorb-dds の Replier を conf の `from_ros` で取り込んで juiz から呼ぶ、2 つの System の間で片方が出しもう片方が取り込む、の 3 つ。
+- 本体の CI(ROS 2 を使わない): `tests/broker/ros_service.rs`。ブローカーの出した service を rustorb-dds の Requester から呼ぶ、rustorb-dds の Replier を conf の `from_ros` で取り込んで juiz から呼ぶ、同じブローカーが出した service を別の名前で `from_ros` で取り込んで呼ぶ、の 3 つ(ポート 8709〜8711)。
 - ROS 2 の CI(ros:jazzy、Fast DDS と Cyclone DDS): demo_nodes_cpp の `add_two_ints_server` を取り込んで juiz から呼ぶ、juiz の Process を `example_interfaces/srv/AddTwoInts` で出して `add_two_ints_client` と `ros2 service call` から呼ぶ、独自の service(`juiz idl export-ros2 --services` で書いた .srv を colcon でビルドしたもの)を `ros2 service call` で呼ぶ。Cyclone DDS の要求のヘッダ(Fast DDS と違う形の要求の印)は rustorb-dds の DDS-RPC が両方読む(§13)。
