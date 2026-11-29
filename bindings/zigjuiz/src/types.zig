@@ -105,7 +105,7 @@ pub fn readArg(comptime T: type, allocator: std.mem.Allocator, cp: ?*c.capsule_p
             var p: [*c]u8 = null;
             var len: usize = 0;
             if (c.capsule_ptr_get_string_with_len(cp, &p, &len) == c.JUIZ_OK and len > 0) {
-                if (value.nonFiniteOf(p[0..len])) |f| return @floatCast(f);
+                if (value.nonFiniteOf(p[0..len])) |nf| return @floatCast(nf);
             }
             return error.TypeMismatch;
         },
