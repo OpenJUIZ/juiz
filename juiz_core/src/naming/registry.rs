@@ -289,6 +289,12 @@ impl Candidate {
                     )
                 })?;
             if !kinds.iter().any(|k| k == kind) {
+                // qmp・zenoh は juiz の外のブローカー (#640・#662)。入れ方を案内する
+                if crate::brokers::builtin_broker_factories::INSTALLABLE_BROKER_TYPES.contains(&kind) {
+                    return Err(anyhow!(
+                        "this juiz can not connect to a {kind} broker. Install it with 'juiz broker install {kind}'."
+                    ));
+                }
                 return Err(anyhow!("this juiz can not connect to a {kind} broker"));
             }
             return Ok((b.clone(), b.local_url()));

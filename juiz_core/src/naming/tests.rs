@@ -404,6 +404,12 @@ fn select_broker_order_and_kind() {
         c.select_broker(Some("qmp"), &all).unwrap_err().to_string(),
         "mobile_sim has no qmp broker (it has: http, zenoh, ipc)"
     );
+    // 持っているが、この juiz に入れていない (#662)
+    let only_http: Vec<String> = vec!["http".into()];
+    assert_eq!(
+        c.select_broker(Some("zenoh"), &only_http).unwrap_err().to_string(),
+        "this juiz can not connect to a zenoh broker. Install it with 'juiz broker install zenoh'."
+    );
 }
 
 #[test]

@@ -31,14 +31,12 @@ OpenAPI 定義は `/api-docs/openapi.json` で取得できます。
 Swagger UI が要らない場合は `--no-default-features` を付け、必要な feature（`embed-python` など）だけを指定してビルドします。
 
 ```terminal
-cargo install --path juiz_app --no-default-features --features embed-python,qmp-broker
+cargo install --path juiz_app --no-default-features --features embed-python
 ```
 
 ### QUIC (qmp) ブローカー
 
-QUIC (qmp) ブローカー(`brokers/qmp_broker`、クレート `juiz_qmp_broker`)は juiz_app の feature `qmp-broker`(既定でオン)で `juiz` コマンドに組み込まれます(issue #63)。設定ファイルの `brokers` / `broker_proxies` に `type_name: qmp` を書くだけで使え、`plugins.broker_factories` でプラグインを読み込む必要はありません。
-プラグインとしてビルドした `libqmp_broker.so` などを `plugins.broker_factories.qmp_broker` で読み込んだ場合は、そちらが優先されます。ブローカーのプラグインは Rust ABI で読み込むので、読み込む juiz と同じ rustc・同じ版の juiz_sdk でビルドしてください(食い違うと読み込み時にエラーになります)。juiz_core の feature はそろえなくてかまいません(issue #450 で、feature によってトレイトの並びが変わらないようにしました)。`path` は他のプラグインと同じく設定ファイルのあるディレクトリからの相対で書きます(0.0.27 まではブローカーと EC のプラグインだけカレントディレクトリからの相対でした、issue #284)。
-自分で `System` を作るアプリケーションでは、`setup()` の前に `qmp_broker::register()` を呼ぶと組み込みで使えます。
+QUIC (qmp) ブローカーも Zenoh と同じく C ABI のブローカーとして別のリポジトリ [OpenJUIZ/juiz_qmp_broker](https://github.com/OpenJUIZ/juiz_qmp_broker) に移しました(issue #661・#662)。juiz には組み込まず、使うときは `juiz broker install qmp` で入れます([docs/spec/broker-plugin-abi.md](docs/spec/broker-plugin-abi.md) §10・§15)。入れていなければ、名前の解決で別の機械につなぐ既定の経路は http になります。テストとベンチもそちらのリポジトリにあります。juiz_qmp_broker も juiz_sdk・juiz_core・`brokers/broker_suite` を git の依存(`rev` 固定)で使うので、ブローカー共通のスイートや C ABI のグルーを変えたときは `rev` を上げて CI を確かめてください。
 
 ### Zenoh ブローカー
 
@@ -64,10 +62,10 @@ Python の Process などを読み込む機能は、juiz_core の feature で切
 | `extension-module` | juiz を Python の拡張モジュールとして Python プロセスの中で動かす(pip で入れる juiz 向け、issue #88)。libpython にはリンクしない。`default-features = false` と一緒に使う |
 | `python` | Python プラグインの読み込みだけを有効にする(上の2つが内部で使う) |
 
-Python を使わないなら、次のように既定の feature を外すと libpython なしで起動するバイナリになります。このとき Python のプラグインを読み込もうとするとエラーになります（`--features swagger-ui,qmp-broker` は Swagger UI と QUIC ブローカーを残すためのものです）。
+Python を使わないなら、次のように既定の feature を外すと libpython なしで起動するバイナリになります。このとき Python のプラグインを読み込もうとするとエラーになります（`--features swagger-ui` は Swagger UI を残すためのものです）。
 
 ```terminal
-cargo install --path juiz_app --no-default-features --features swagger-ui,qmp-broker
+cargo install --path juiz_app --no-default-features --features swagger-ui
 ```
 
 Python で機能要素を書く場合は pyjuiz パッケージをインストールするか、`bindings/pyjuiz` に PYTHONPATH を通してください。
@@ -88,7 +86,7 @@ pip install target/wheels/juiz_cli-*.whl
 python tests/smoke_test.py                          # juiz_examples_python のディレクトリを渡すとサンプルも動かす
 ```
 
-CI では `.github/workflows/juiz-wheels.yml` が Linux(x86_64・aarch64、manylinux)、macOS(arm64・x86_64)、Windows(x86_64)の wheel をビルドし、それぞれでスモークテストと [juiz_examples_python](https://github.com/OpenJUIZ/juiz_examples_python) のサンプルを動かします。wheel には常に feature `naming-mdns`(LAN の自動発見、docs/spec/naming.md §11.6)を入れます。Zenoh は入れません(使う人は `juiz broker install zenoh`、issue #640)。
+CI では `.github/workflows/juiz-wheels.yml` が Linux(x86_64・aarch64、manylinux)、macOS(arm64・x86_64)、Windows(x86_64)の wheel をビルドし、それぞれでスモークテストと [juiz_examples_python](https://github.com/OpenJUIZ/juiz_examples_python) のサンプルを動かします。wheel には常に feature `naming-mdns`(LAN の自動発見、docs/spec/naming.md §11.6)を入れます。qmp・Zenoh は入れません(使う人は `juiz broker install qmp`・`juiz broker install zenoh`、issue #640・#662)。
 v* タグを打つと `.github/workflows/pypi-publish.yml` が pyjuiz を公開したあと、これらの wheel を PyPI の `juiz-cli` として公開します。そのため版上げでは、`bindings/juiz_py/pyproject.toml` の `version` と `pyjuiz==` の版、`bindings/juiz_py/Cargo.toml` の `version` もタグに揃えてください(揃っていないと公開しません)。
 
 C++ のサンプルは CMake でビルドします。
@@ -216,27 +214,26 @@ juiz_core/tests/integration/
 | juiz_core | `integration` | `juiz_core/tests/integration/` |
 | juiz_app | `cli` | `juiz_app/tests/cli/`。feature python-entry のテストだけは埋め込み Python を使うので別の `python_entry_test` |
 | juiz_sdk | `api` | `juiz_sdk/tests/api/` |
-| juiz_qmp_broker | `broker` | `brokers/qmp_broker/tests/broker/`(ベンチは `bench/`) |
 | juiz_tcp_test_broker | `broker` | `brokers/tcp_test_broker/tests/broker/`(C ABI のブローカーの確認、公開しない) |
 
-ブローカーの組み込みの登録(`qmp_broker::register` など)や `#[global_allocator]`、`#[no_mangle]` の関数は 1 つのバイナリの中のすべてのテストに効きます。足すときは、同じバイナリのほかのテストに影響しないかを確かめてください。テストで使う conf やプラグインのソース、golden ファイルは `tests/` の下の別ディレクトリ(`confs/`、`python/`、`golden/` など)に置きます。
+ブローカーの組み込みの登録(`register_builtin_cabi_broker` など)や `#[global_allocator]`、`#[no_mangle]` の関数は 1 つのバイナリの中のすべてのテストに効きます。足すときは、同じバイナリのほかのテストに影響しないかを確かめてください。テストで使う conf やプラグインのソース、golden ファイルは `tests/` の下の別ディレクトリ(`confs/`、`python/`、`golden/` など)に置きます。
 
 ### ブローカー共通のスイート
 
-どのブローカーでも同じになるべき確認は、公開しないクレート `brokers/broker_suite`(`juiz_broker_suite`)に置き、各ブローカーのテストから呼びます。juiz_core・juiz_qmp_broker・juiz_tcp_test_broker は版を書かない path の dev-dependency で使います(crates.io に公開するときには外されます)。juiz の外の OpenJUIZ/juiz_zenoh_broker・OpenJUIZ/juiz_qmp_broker(#661)は git の依存で使います。
+どのブローカーでも同じになるべき確認は、公開しないクレート `brokers/broker_suite`(`juiz_broker_suite`)に置き、各ブローカーのテストから呼びます。juiz_core・juiz_tcp_test_broker は版を書かない path の dev-dependency で使います(crates.io に公開するときには外されます)。juiz の外の OpenJUIZ/juiz_zenoh_broker・OpenJUIZ/juiz_qmp_broker(#661・#662)は git の依存で使います。
 
 C ABI のブローカー(docs/spec/broker-plugin-abi.md)は、フレームの処理を juiz_core の共通の処理(`juiz_core::cabi`)に任せるので、試験用の小さな TCP ブローカー `brokers/tcp_test_broker`(種類名 `tcptest`、juiz_core に依存しない)でスイートを走らせて、その共通の処理を確かめます。
 
 | モジュール | 中身 | 走らせるブローカー |
 |---|---|---|
-| `api` | BrokerProxy の API を一通り呼ぶ確認(`check_all` と個々の `check_*`)。相手の System の中身は `Fixture` で渡す | core・local・HTTP・IPC(`juiz_core/tests/integration/brokers/*_api.rs`)、qmp・Zenoh(juiz_zenoh_broker) |
-| `data` | 画像・数の配列・Topic の push をフレームで送る確認と、そのための Process | IPC・qmp・Zenoh(juiz_zenoh_broker) |
-| `remote` | 別の System のブローカーに繋ぐテストの本体(API・組み込み・ネームスペース・Composite・型・Transformations・モデル)。ブローカーの違いは `RemoteBroker`(型名・プラグイン名・ポートのずらし・組み込みの登録)で渡す | qmp・tcptest・Zenoh(juiz_zenoh_broker)(各 `tests/broker/*.rs` は `#[test]` から呼ぶだけ) |
+| `api` | BrokerProxy の API を一通り呼ぶ確認(`check_all` と個々の `check_*`)。相手の System の中身は `Fixture` で渡す | core・local・HTTP・IPC(`juiz_core/tests/integration/brokers/*_api.rs`)、qmp・Zenoh(juiz_qmp_broker・juiz_zenoh_broker) |
+| `data` | 画像・数の配列・Topic の push をフレームで送る確認と、そのための Process | IPC・qmp・Zenoh(juiz_qmp_broker・juiz_zenoh_broker) |
+| `remote` | 別の System のブローカーに繋ぐテストの本体(API・組み込み・ネームスペース・Composite・型・Transformations・モデル)。ブローカーの違いは `RemoteBroker`(型名・プラグイン名・ポートのずらし・組み込みの登録)で渡す | tcptest・qmp・Zenoh(juiz_qmp_broker・juiz_zenoh_broker)(各 `tests/broker/*.rs` は `#[test]` から呼ぶだけ) |
 | `fixture` / `support` | Rust の例だけを読んだ System の設定(`RUST_ONLY`)と、小さな部品(`int_of`・`find_process` など) | |
 
 - ブローカーを足すときは、`api::check_all` と(フレームで送るなら)`data` の確認を走らせるテストを書き、そのブローカーだけの確認(HTTP の自分宛ての識別子、qmp の切断、Zenoh の共有メモリ、IPC のソケットの片付けなど)はそのブローカーのテストに置きます。
 - ブローカーによって応答の形が違うもの(EC の値が `__value__` で包まれるかどうかなど)は、スイートの側で両方を受け付けます(`support::unwrap_value`)。違いをそろえるのは別の issue で扱います。
-- 確認を足すときは、すべてのブローカーで通ることを確かめます(Zenoh は juiz_zenoh_broker の `scripts/test.sh` に `JUIZ_SRC` で手元の juiz を渡す)。
+- 確認を足すときは、すべてのブローカーで通ることを確かめます(qmp・Zenoh は juiz_qmp_broker・juiz_zenoh_broker の `scripts/test.sh` に `JUIZ_SRC` で手元の juiz を渡す)。
 
 ### 名前
 
@@ -317,9 +314,9 @@ cargo test --release -p juiz_core --test integration -- bench::image_transfer --
 PYTHONPATH=bindings/pyjuiz cargo test --release -p juiz_core --test integration -- bench::composite --ignored --nocapture --test-threads=1
 ```
 
-Zenoh ブローカーのベンチは OpenJUIZ/juiz_zenoh_broker のリポジトリにあります。
+qmp・Zenoh ブローカーのベンチは OpenJUIZ/juiz_qmp_broker・OpenJUIZ/juiz_zenoh_broker のリポジトリにあります。
 
-`bench::image_transfer` は、テストバイナリ自身を別プロセスの juiz として起動し(HTTP はポート 8050、qmp は 8051、IPC は名前 image_transfer_bench)、そこへ HTTP・IPC・qmp で画像を渡します。プラグインは使わないので、事前の準備は要りません。
+`bench::image_transfer` は、テストバイナリ自身を別プロセスの juiz として起動し(HTTP はポート 8050、IPC は名前 image_transfer_bench)、そこへ HTTP・IPC で画像を渡します。プラグインは使わないので、事前の準備は要りません。
 
 ## リリース
 
@@ -327,14 +324,14 @@ Zenoh ブローカーのベンチは OpenJUIZ/juiz_zenoh_broker のリポジト�
 
 | ワークフロー | 公開先 | 公開するもの | 認証 |
 |---|---|---|---|
-| `publish.yml` | crates.io | juiz_types / juiz_idl / juiz_pkg / juiz_macro / juiz_sdk / juiz_std_types / juiz_webui / juiz_core / juiz_qmp_broker / juiz_app | シークレット `CARGO_REGISTRY_TOKEN` |
+| `publish.yml` | crates.io | juiz_types / juiz_idl / juiz_pkg / juiz_macro / juiz_sdk / juiz_std_types / juiz_webui / juiz_core / juiz_app | シークレット `CARGO_REGISTRY_TOKEN` |
 | `pypi-publish.yml` | PyPI | pyjuiz、juiz-cli | Trusted Publishing(環境 `pypi`) |
 | `sdk-release.yml` | GitHub Releases | libjuiz_sdk とヘッダのアーカイブ `juiz_sdk-<版>-<ターゲット名>.tar.gz`(Linux x86_64・aarch64、macOS arm64・x86_64)と `.zip`(Windows x86_64)、Zig の zigjuiz のアーカイブ `zigjuiz-<版>.tar.gz` | `GITHUB_TOKEN` |
 | `hackage-publish.yml` | Hackage | hsjuiz(パッケージとドキュメント) | シークレット `HACKAGE_TOKEN` |
 
 版上げでは次のファイルの版をそろえます。
 
-- `Cargo.toml`(`[workspace.dependencies]`)、`Cargo.lock`、`juiz_types` / `juiz_idl` / `juiz_pkg` / `juiz_macro` / `juiz_sdk` / `juiz_std_types` / `juiz_webui` / `juiz_core` / `juiz_app` / `brokers/qmp_broker` の `Cargo.toml`
+- `Cargo.toml`(`[workspace.dependencies]`)、`Cargo.lock`、`juiz_types` / `juiz_idl` / `juiz_pkg` / `juiz_macro` / `juiz_sdk` / `juiz_std_types` / `juiz_webui` / `juiz_core` / `juiz_app` の `Cargo.toml`
 - `bindings/pyjuiz/setup.py`、`bindings/juiz_py/pyproject.toml`(`version` と `pyjuiz==`)、`bindings/juiz_py/Cargo.toml`、`bindings/juiz_py/Cargo.lock`
 - `bindings/hsjuiz/hsjuiz.cabal` の `version`(と `bindings/hsjuiz/CHANGELOG.md`)
 - `bindings/zigjuiz/build.zig.zon` の `version`(`scripts/package-zigjuiz.sh` は juiz_sdk の版と違うと止まります)
@@ -376,7 +373,7 @@ Hackage への公開には、Hackage のアカウント(アップロード権限
 | `juiz_std_types` | 標準の型 `juiz_std` の Rust のクレート (組み込みの JIDL から作る)。`juiz_std_types/test_package` は `extern_path` のテスト |
 | `juiz_core` | 機能要素を実体化・管理するコア (CoreBroker, Broker など) |
 | `juiz_app` | `juiz` コマンド |
-| `brokers` | 追加のブローカー実装 (QUIC の `juiz_qmp_broker`、C ABI の試験用の `juiz_tcp_test_broker`、共通のテスト `juiz_broker_suite`。Zenoh は OpenJUIZ/juiz_zenoh_broker) |
+| `brokers` | 追加のブローカー実装 (C ABI の試験用の `juiz_tcp_test_broker`、共通のテスト `juiz_broker_suite`。qmp・Zenoh は OpenJUIZ/juiz_qmp_broker・OpenJUIZ/juiz_zenoh_broker) |
 | `ecs` | 実行コンテキスト (TimerEC, OneShotEC, MainLoopEC) |
 | `bindings` | C (`cjuiz`: libjuiz_sdk の C の関数の宣言 `juiz_sdk.h`)、C++ (`cppjuiz`)、Haskell (`hsjuiz`)、Zig (`zigjuiz`)、Python (`pyjuiz`、pip で入れる `juiz` コマンドの `juiz_py`)、JavaScript 向けバインディング |
 | `examples` | Rust / C++ / Python / Haskell / Zig のサンプル |

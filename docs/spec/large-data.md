@@ -5,6 +5,7 @@
 - 関連: IPC ブローカーの仕様 [ipc-broker.md](ipc-broker.md)、データ型の仕様 [datatype.md](datatype.md) §3.3・§4、遅延評価の仕様 [lazy-evaluation.md](lazy-evaluation.md)
 - この文書は #233(IPC の作り直しと A)、#234(qmp に A)、#235(共有メモリ B)、#236(pyjuiz の IPC クライアント)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
+- (#662 で変更)qmp の実装は juiz から [OpenJUIZ/juiz_qmp_broker](https://github.com/OpenJUIZ/juiz_qmp_broker) に移った(#661)。§4 の qmp の決めごと(フレームの送り方)はそのまま。使うときは `juiz broker install qmp` で入れる。juiz_core の `bench::image_transfer` から qmp の段は外し、qmp のベンチは juiz_qmp_broker の `bench::image_transfer` にある(broker-plugin-abi.md §15)
 
 ## 1. 目的と用語
 

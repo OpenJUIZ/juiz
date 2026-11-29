@@ -370,9 +370,16 @@ pub fn fetch_profile_blocking(entry: &Arc<BrokerEntry>, host: &str, port: i64) -
     }
 }
 
-/// [`fetch_profile_blocking`] を入口の関数から (組み込みのブローカー、juiz_app の qmp など)
+/// [`fetch_profile_blocking`] を入口の関数から (rlib としてリンクした組み込みのブローカー)
 pub fn fetch_profile_blocking_from_entry_fn(entry_fn: JuizBrokerEntryFn, host: &str, port: i64) -> Option<Value> {
     let entry = load_builtin_entry(entry_fn).ok()?;
+    fetch_profile_blocking(&entry, host, port)
+}
+
+/// [`fetch_profile_blocking`] を置き場所に入れたブローカー (`juiz broker install qmp` など、§10) で。
+/// 置き場所に type_name の used の版が無い、読み込めないときは None (#662)
+pub fn fetch_installed_profile_blocking(type_name: &str, host: &str, port: i64) -> Option<Value> {
+    let entry = crate::brokers::installed::load_installed_broker(type_name).ok()??;
     fetch_profile_blocking(&entry, host, port)
 }
 

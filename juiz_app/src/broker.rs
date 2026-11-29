@@ -33,7 +33,7 @@ const BASE_URL_ENV: &str = "JUIZ_BROKER_BASE_URL";
 /// 種類名から取得先のリポジトリ (owner/repo) への表 (§10.3)
 const NAME_TABLE: &[(&str, &str)] = &[
     ("zenoh", "OpenJUIZ/juiz_zenoh_broker"),
-    // juiz の外に出した qmp (#661)。juiz に組み込んだ qmp があるうちは組み込みが先に使われる (§6.4)
+    // juiz の外に出した qmp (#661・#662)
     ("qmp", "OpenJUIZ/juiz_qmp_broker"),
     // ROS 2 ブローカー (#668、docs/spec/ros2-broker.md §11)
     ("ros2", "OpenJUIZ/juiz_ros2_broker"),
@@ -161,8 +161,6 @@ fn builtin_types() -> Vec<&'static str> {
     let mut v = vec!["http"];
     #[cfg(feature = "ipc-broker")]
     v.push("ipc");
-    #[cfg(feature = "qmp-broker")]
-    v.push("qmp");
     v
 }
 

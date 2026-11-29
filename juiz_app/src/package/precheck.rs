@@ -568,10 +568,8 @@ impl Env for RealEnv {
                 .ok()
                 .flatten()
             }
-            #[cfg(feature = "qmp-broker")]
-            Transport::Qmp => juiz_core::cabi::fetch_profile_blocking_from_entry_fn(qmp_broker::broker_entry, host, port),
-            #[cfg(not(feature = "qmp-broker"))]
-            Transport::Qmp => None,
+            // qmp は `juiz broker install qmp` で入れたもので確かめる (#662)。入れていなければ None
+            Transport::Qmp => juiz_core::cabi::fetch_installed_profile_blocking("qmp", host, port),
         }
     }
 

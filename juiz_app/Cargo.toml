@@ -15,7 +15,7 @@ name = "juiz"
 path = "src/bin/juiz/main.rs"
 
 [features]
-default = ["embed-python", "swagger-ui", "qmp-broker", "webui", "ipc-broker"]
+default = ["embed-python", "swagger-ui", "webui", "ipc-broker"]
 # Python の Process などを読み込む。Python を使わないなら
 # cargo install juiz_app --no-default-features で libpython なしのバイナリになる。
 embed-python = ["juiz_core/embed-python"]
@@ -23,10 +23,6 @@ embed-python = ["juiz_core/embed-python"]
 swagger-ui = ["juiz_core/swagger-ui"]
 # 管理画面を埋め込み、HTTP ブローカーの /ui で配信する(issue #117)。
 webui = ["juiz_core/webui"]
-# QUIC (qmp) ブローカーを組み込む。設定ファイルの brokers / broker_proxies に type_name: qmp を書くだけで使える
-# (plugins.broker_factories でプラグインを読み込む必要が無い)。issue #63。
-# qmp は C ABI のブローカー (docs/spec/broker-plugin-abi.md、#660) で、juiz_core には依存しない
-qmp-broker = ["dep:juiz_qmp_broker"]
 # LAN の自動発見 (mDNS、docs/spec/naming.md §11、#619)。`juiz name list --lan`・名前の解決で LAN も引き、
 # --advertise で LAN に広告する。既定オフ (CI は test-linux.yml の naming-mdns ジョブ)
 naming-mdns = ["juiz_core/naming-mdns"]
@@ -44,7 +40,6 @@ juiz_core = { workspace = true, default-features = false }
 juiz_idl = { workspace = true }
 juiz_pkg = { workspace = true }
 juiz_sdk = { workspace = true }
-juiz_qmp_broker = { workspace = true, optional = true }
 pyo3 = { workspace = true, optional = true }
 # juiz pack / juiz run (.juizapp、docs/spec/app-package.md、#285)
 globset = "0.4"

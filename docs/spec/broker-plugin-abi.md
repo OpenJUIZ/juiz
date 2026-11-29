@@ -300,14 +300,14 @@ juiz_core に、C ABI のブローカーのための `CRUDBrokerProxy` の実装
 ホストは、ある `type_name` のブローカーを次の順で探し、最初に見つかったものを使う。
 
 1. conf の `plugins.broker_factories` で読み込んだプラグイン(C ABI でも Rust ABI でも、§11)
-2. 組み込み(`register_builtin_broker_factory`、juiz_app の qmp など。#640 までは feature の Zenoh も。C ABI のブローカーを rlib としてリンクしたものは `register_builtin_cabi_broker(<クレート>::broker_factory_cabi)` で登録する)
+2. 組み込み(`register_builtin_broker_factory`。#640 までは feature の Zenoh、#662 までは juiz_app の qmp も。C ABI のブローカーを rlib としてリンクしたものは `register_builtin_cabi_broker(<クレート>::broker_factory_cabi)` で登録する)
 3. 置き場所(§10)にあるもの
 
 - 1 が 2 より先なのは今と同じ(conf でプラグインを書いたら組み込みより優先する、builtin_broker_factories.rs)。
 - 3 は、conf の `brokers`・`broker_proxies`・`mastersystem.broker_type`、または ID の頭(`zenoh://…`)で、1・2 に無い種類が要るようになったときにだけ見る(System を作るときに置き場所のすべてを読み込みはしない)。一度読み込んだら、その System の種類として登録する。
 - どこにも無ければ、`BrokerFactoryNotFound` 系のエラーに次の案内を付ける(今の `broker_factory_hint` を置き換える、Step 3)。
   - §10.3 の名前の表にある種類: `The broker type 'zenoh' is not installed. Install it with 'juiz broker install zenoh'.`
-  - qmp(#661 から #662 まで): `The qmp broker is not built into this juiz or installed. Install it with 'juiz broker install qmp', or build juiz with the feature `qmp-broker` (on by default).`(§15 の qmp の Step 2)
+  - qmp も #662 から上の表の種類の文になる(#661 から #662 までは `The qmp broker is not built into this juiz or installed. Install it with 'juiz broker install qmp', or build juiz with the feature `qmp-broker` (on by default).`、§15 の qmp の Step 2・3)
   - 無い種類: `The broker type '<名前>' is not built in or installed. Load its plugin with plugins.broker_factories in the conf, or install it with 'juiz broker install <名前> --from <URL>'.`
 
 ## 7. エラーと panic
@@ -466,7 +466,7 @@ juiz は、種類名から取得先のリポジトリへの小さな表を持つ
 | 名前 | 取得先 |
 |---|---|
 | `zenoh` | `https://github.com/OpenJUIZ/juiz_zenoh_broker` |
-| `qmp` | `https://github.com/OpenJUIZ/juiz_qmp_broker`(#661。juiz に組み込んだ qmp があるうちは、§6.4 のとおり組み込みが先に使われる) |
+| `qmp` | `https://github.com/OpenJUIZ/juiz_qmp_broker`(#661。#662 で juiz の組み込みを外した) |
 | `ros2` | `https://github.com/OpenJUIZ/juiz_ros2_broker`(#668、ros2-broker.md) |
 
 表に無い種類は `--from` で入れる。第三者のブローカーの登録先(表を外に置くか)は後で決める(§13)。
@@ -492,7 +492,7 @@ juiz broker remove <名前> [--version <版>]
 4. `<名前>/<版>/` へ名前を変えて移す。すでにあれば `already installed (use --force to install it again)` と出して何もしない。`--force` なら入れ替える。
 5. `installed zenoh broker 0.1.0 (juiz_zenoh_broker, broker ABI 1) to <パス>` と、使い方の 1 行(`Use it with 'type_name: zenoh' in the conf, or IDs like zenoh://<host>:<port>/…`)を出す。
 
-**list** は、組み込みの種類(`http`・`ipc`・`qmp`、feature の `zenoh` など、`builtin` と出す)と置き場所の全部を並べる。置き場所のものは版・ABI の版・使われるか(`used` / `older` / `ABI 2 is not supported by this juiz` / `invalid`)を出す。
+**list** は、組み込みの種類(`http`・`ipc`。#662 までは `qmp`、#640 までは feature の `zenoh` も。`builtin` と出す)と置き場所の全部を並べる。置き場所のものは版・ABI の版・使われるか(`used` / `older` / `ABI 2 is not supported by this juiz` / `invalid`)を出す。
 
 **path** は、その種類で読み込みに使われる版(§10.1)のディレクトリを出す。`--version` ならその版。無ければエラー(終了コード 1)。
 
@@ -545,11 +545,23 @@ qmp を juiz の外に出す計画(親 #659)の Step。
 |---|---|---|
 | 1 qmp を C ABI に載せ替え | #660 | §5.3 の `JUIZ_BROKER_ADDR_IN_USE`、§7.1、§11、§15 |
 | 2 juiz_qmp_broker へ移す | #661 | §10.3 の名前の表 |
-| 3 juiz から qmp を外す | #662 | §6.4 の案内 |
+| 3 juiz から qmp を外す | #662 | §6.4 の案内、§15 |
 | 4 サイト | site#130 | |
 | 5 リリース | #663 | |
 
 ## 15. 計画から変えたこと・細かく決めたこと
+
+qmp の Step 3(#662、juiz から qmp を外す、親 #659)で決めたこと:
+
+- **juiz から qmp の組み込みを全部外した。** `brokers/qmp_broker`、juiz_app・juiz_py の feature `qmp-broker` と `main_with_args` の組み込みの登録、ワークスペースの `juiz_qmp_broker`、juiz_core の dev-dependency とベンチ(`bench::image_transfer`)の qmp、publish.yml の juiz_qmp_broker(公開クレートは 9 個に)と qmp-plugin-alone のビルド、`scripts/test.sh` の同じビルドを消した。`juiz broker list` の builtin は `http`・`ipc` だけになる。qmp のベンチは OpenJUIZ/juiz_qmp_broker の `bench::image_transfer` で測る(Step 2)。
+- **案内の文(§6.4)は qmp も名前の表から出す。** `The broker type 'qmp' is not installed. Install it with 'juiz broker install qmp'.`(`INSTALLABLE_BROKER_TYPES` の種類の文)。
+- **名前の解決(naming.md §7.3)の順はそのまま、つなげる種類で絞る。** `LOCAL_ORDER`(ipc → zenoh → qmp → http)と `REMOTE_ORDER`(zenoh → qmp → http)は変えず、`juiz_app::name::app_kinds` に入っている種類だけを見る。qmp は Zenoh と同じく、置き場所で `used` の版があるときだけ入る。入れていない人の別の機械への既定の経路は http になる。種類を指定した(`?type=qmp`、`--depend <名前>=qmp`)のにこの juiz がつなげないときは、`this juiz can not connect to a qmp broker. Install it with 'juiz broker install qmp'.` と出す(zenoh も同じ)。
+- **qmp の問い合わせ(`system/profile`)は置き場所の qmp で続ける。** 名前の死活の確かめ(naming.md §6)、`juiz run` の事前確認(app-package.md §15.2)、`--depend` の相手の確かめは、`juiz_core::cabi::fetch_installed_profile_blocking("qmp", …)` で置き場所の qmp を読んで問い合わせる。入れていなければ、名前の確かめは「問い合わせられない種類」(§6 の 1、pid で確かめる)、事前確認は「juiz の応答が無い」として扱う。
+- **ポートの扱い(`port_policy`、app-package.md §16)の対象に qmp を残す。** 置き場所の qmp は使用中を `JUIZ_BROKER_ADDR_IN_USE` で返すので(Step 1)、ホストが今までどおり `port_fallback`・`adopt_master` で取り直す。`PORT_POLICY_BROKER_TYPES` は http・qmp のまま。
+- **.juizapp の `depends` で qmp を選んだときに、つなぎ返し用の `qmp0` を足す処理(`ensure_brokers`)は残す。** qmp を入れていなければ、その `qmp0` を作るところで上の案内の文のエラーになる。
+- **#450 のテスト(juiz_app の `broker_plugin_features`)は消した。** 別にビルドした cdylib を `plugins.broker_factories` で読む確かめは、`plugin_path`(tcptest のプラグインを conf の隣から読む)に任せる。juiz の cli のテストで qmp を使っていたところは、試験用の tcptest に替えた(`transformations_cross_system` の例 A、`plugin_path`)か、qmp を立てない形にした(`package::run_finds_base_in_name_list`。つなぎ返しのブローカーを足すことは depends.rs の単体テストで見る)。
+- **OpenJUIZ/juiz_qmp_broker の `JUIZ_NO_BUILTIN_QMP=1`(Step 2)は、juiz の rev をこの Step の後に上げるときに消す。**
+- **リリースノートに書くこと(#663):** 「qmp(QUIC)ブローカーは juiz(cargo の juiz_app、pip の juiz-cli)に組み込まなくなった。使うときは `juiz broker install qmp` で入れる(OpenJUIZ/juiz_qmp_broker、0.5.0 から)。conf と `qmp://` の書き方は同じ。入れていなければ、別の機械への名前の解決の既定の経路は http になる。conf の `plugins.broker_factories.qmp_broker` で juiz の中のプラグインを読んでいた人は、`juiz broker install qmp` に替える(パスで読むならライブラリの名前は `juiz_qmp_broker`)。crates.io の juiz_qmp_broker と juiz_app の feature `qmp-broker` は 0.4.x で終わり」。
 
 qmp の Step 2(#661、OpenJUIZ/juiz_qmp_broker へ移す、親 #659)で決めたこと:
 
