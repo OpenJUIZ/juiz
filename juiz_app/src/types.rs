@@ -447,6 +447,7 @@ mod tests {
             pkg_version: "0.1.0".into(),
             maintainer: "juiz <nobody@example.com>".into(),
             license: "TODO".into(),
+            services: false,
         };
         run_export_ros2_files(&args).unwrap();
         let status = std::fs::read_to_string(out.join("acme_robot_msgs/msg/Status.msg")).unwrap();
