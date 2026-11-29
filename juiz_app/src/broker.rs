@@ -31,7 +31,11 @@ use crate::sdk::{extract, fetch, verify_sha256};
 const BASE_URL_ENV: &str = "JUIZ_BROKER_BASE_URL";
 
 /// 種類名から取得先のリポジトリ (owner/repo) への表 (§10.3)
-const NAME_TABLE: &[(&str, &str)] = &[("zenoh", "OpenJUIZ/juiz_zenoh_broker")];
+const NAME_TABLE: &[(&str, &str)] = &[
+    ("zenoh", "OpenJUIZ/juiz_zenoh_broker"),
+    // juiz の外に出した qmp (#661)。juiz に組み込んだ qmp があるうちは組み込みが先に使われる (§6.4)
+    ("qmp", "OpenJUIZ/juiz_qmp_broker"),
+];
 
 #[derive(Debug, Subcommand, Clone)]
 pub(crate) enum BrokerSubCommands {
@@ -851,6 +855,7 @@ pub(crate) mod tests {
             "juiz_broker-zenoh-0.1.0-abi1-x86_64-pc-windows-msvc.zip"
         );
         assert_eq!(repo_of("zenoh"), Some("OpenJUIZ/juiz_zenoh_broker"));
+        assert_eq!(repo_of("qmp"), Some("OpenJUIZ/juiz_qmp_broker"));
         assert!(not_in_table("foo").to_string().contains("--from <URL>"));
     }
 

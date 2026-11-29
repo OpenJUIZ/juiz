@@ -65,15 +65,16 @@ pub(crate) fn builtin_broker_factories() -> Vec<(BrokerFactoryFunction, BrokerPr
 
 /// `juiz broker install <名前>` で入れられる種類 (docs/spec/broker-plugin-abi.md §10.3 の名前の表)。
 /// 表そのもの (取得先のリポジトリ) は juiz_app が持つ。ここは案内の文を選ぶためだけに使う
-pub const INSTALLABLE_BROKER_TYPES: &[&str] = &["zenoh"];
+pub const INSTALLABLE_BROKER_TYPES: &[&str] = &["zenoh", "qmp"];
 
 /// ブローカーの種類が見つからないときの案内 (broker-plugin-abi.md §6.4)。
-/// qmp は juiz_app の feature (既定でオン) で組み込む種類なので、その案内を付ける
+/// qmp は juiz_app の feature (既定でオン) でも組み込めるので、`juiz broker install qmp` (#661) と並べて
+/// その案内も付ける (juiz から qmp を外したら install だけにする、#662)
 fn broker_factory_hint(type_name: &str) -> String {
     if type_name == "qmp" {
-        return "The qmp broker is not built into this juiz. \
-             Build juiz with the feature `qmp-broker` (on by default), \
-             or load the plugin with `plugins.broker_factories.qmp_broker` in the conf."
+        return "The qmp broker is not built into this juiz or installed. \
+             Install it with 'juiz broker install qmp', \
+             or build juiz with the feature `qmp-broker` (on by default)."
             .to_owned();
     }
     if INSTALLABLE_BROKER_TYPES.contains(&type_name) {
@@ -126,8 +127,9 @@ mod tests {
         let s = e.to_string();
         assert!(s.contains("plugins.broker_factories"), "{s}");
         assert!(s.contains("'juiz broker install foo --from <URL>'"), "{s}");
-        assert!(broker_factory_not_found("qmp", JuizError::FactoryCanNotFoundError { type_name: "qmp".to_owned() })
-            .to_string()
-            .contains("qmp-broker"));
+        let qmp = broker_factory_not_found("qmp", JuizError::FactoryCanNotFoundError { type_name: "qmp".to_owned() })
+            .to_string();
+        assert!(qmp.contains("'juiz broker install qmp'"), "{qmp}");
+        assert!(qmp.contains("qmp-broker"), "{qmp}");
     }
 }
