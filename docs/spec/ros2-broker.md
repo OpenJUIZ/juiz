@@ -42,7 +42,7 @@ conf にブローカーを 1 つ足すだけで、今ある juiz のアプリの
 
 - ブローカーの ID は `ros2://<instance>:<domain_id>`(例 `ros2://robot1:0`)。オブジェクトの ID は `ros2://robot1:0/process/<ns>/<name>::<type>` の形になる。
 - ブローカーの名前(`name`)は `<instance>:<domain_id>`。`instance` は英数字・`_`・`-` で 1〜64 字(DDS の topic 名に入れるため、§4.1)。`domain_id` は 0〜232 の整数(DDS の既定のポートの割り当てで使える範囲)。`:<domain_id>` を省いた `ros2://robot1` は `domain_id` 0 とする。
-- conf の `name` が無いとき、サーバーは `instance` を `juiz_<ホスト名>_<pid>`(ホスト名の使えない字は `_` に直す)にして、実際の名前として返す(broker-plugin-abi.md §5.3 の `name`)。ほかの juiz から ID で呼ぶ相手は、`name` を書いておくこと(ガイドに書く)。
+- conf の `name` が無いとき、サーバーは `instance` を `juiz_<ホスト名>_<pid>`(ホスト名の使えない字は `_` に直す)にして、実際の名前として返す(broker-plugin-abi.md §5.3 の `name`)。長さが 64 字を超えるときはホスト名のほうを詰める。conf に `name` が無いとき、ホストは仮の名前の `ros2`(下の `info` の項)を manifest に入れて渡すので、サーバーは `ros2` だけの名前も「書いていない」として扱う(`ros2:0` と書けば instance `ros2` になる)。ほかの juiz から ID で呼ぶ相手は、`name` を書いておくこと(ガイドに書く)。
 - `info` に `default_port` は書かない。broker-plugin-abi.md §5.3 の仮の名前は `ros2` になる。
 - サーバーは要求の `identifier` が自分を指す `ros2://<自分の名前>/…` なら `core://core/…` に書き換える。これはホストの共通の処理(broker-plugin-abi.md §6.3)がするので、プラグインはしない。
 - DDS の要求からは相手の IP アドレスが取れないので、`peer_addr` は長さ 0 にする(`requesting_host_addr` は付かない。Zenoh・IPC と同じ)。
@@ -76,7 +76,9 @@ conf にブローカーを 1 つ足すだけで、今ある juiz のアプリの
 ### 4.4 DomainParticipant
 
 - プラグインは、ドメインごとに DomainParticipant を 1 つだけ作り、そのドメインのサーバー・クライアント・Topic の層で共有する(発見の通信を増やさないため)。最後の使い手が閉じたら消す。
-- 参加者の名前(ENTITY_NAME)は `juiz_ros2_broker`。ROS 2 のノードとしての告知は §5.5。
+- participant は rustorb-dds-ros2 の `RosParticipant` で作る(USER_DATA に `enclave=/;`、`ros_discovery_info` の書き手を持つ)。juiz 同士の通り道だけではノードを作らないので、ROS 2 の道具にはノードとして出ない。ROS 2 のノードとしての告知は §5.5。
+- 参加者の名前(ENTITY_NAME)は付けない(rustorb-dds に付ける口が無いため。Step 3 で変えた、§16)。
+- 発見の範囲は ROS 2 と同じ環境変数で決める。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`(Jazzy 以降)か `ROS_LOCALHOST_ONLY=1`(Humble。`ROS_AUTOMATIC_DISCOVERY_RANGE` があればそちらが先)のとき、ループバックのインタフェースだけを使う。そのほかは rustorb-dds の既定(すべてのインタフェース)。participant はドメインごとに共有するので、conf のキーにはしない(プロセスの全体で 1 つに決まる)。
 
 ### 4.5 Topic の push
 
@@ -367,9 +369,9 @@ juiz の Topic は、サブシステム・主系の間を juiz の仕組み(topi
 ## 11. 配布とテスト
 
 - `juiz broker install ros2` で入れる(broker-plugin-abi.md §10)。§10.3 の名前の表に `ros2` → `https://github.com/OpenJUIZ/juiz_ros2_broker` を足す(Step 3)。
-- juiz_ros2_broker は crates.io に出さない。juiz_sdk・テストの juiz_core・broker_suite は juiz の git の依存(Zenoh と同じ、broker-plugin-abi.md §15 の Step 4)。juiz_idl は crates.io の版でよい(型の変換だけに使い、ABI の境界を越えないため)。rustorb-dds は crates.io の版。
+- juiz_ros2_broker は crates.io に出さない。juiz_sdk・テストの juiz_core・broker_suite は juiz の git の依存(Zenoh と同じ、broker-plugin-abi.md §15 の Step 4)。juiz_idl は crates.io の版でよい(型の変換だけに使い、ABI の境界を越えないため)。rustorb-dds と rustorb-dds-ros2 は、rustorb-dds-ros2 が crates.io に出るまで同じ rev の git の依存にする(出たら版の指定に替える)。
 - テスト:
-  - juiz 同士: broker_suite(Step 3)。
+  - juiz 同士: broker_suite(Step 3)。broker_suite の `RemoteBroker::address` で、テストのポートから `t<ポート>:77` の名前を作る(ドメイン 77)。発見はループバックだけにする(`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、§4.4)。
   - ROS 2 の Topic の層: ROS 2 を使わない、rustorb-dds の読み手・書き手を相手にした単体テスト(名前、型、値の変換、輪と二重配送の規則)を本体の CI で、ros:jazzy の docker イメージの別ジョブで `ros2 topic echo`・`ros2 topic pub`・demo の talker / listener との両向きを、Fast DDS と Cyclone DDS で(Step 4)。ROS 2 のジョブは時間がかかるので、PR では変更のあったときだけ走らせてよい。
   - `juiz_idl::ros2::export` の RIHS01 が ROS 2 でビルドした .msg と一致すること(Step 5、同じ docker のジョブ)。
 - 対応する OS は `juiz broker install` の 5 つのターゲット(broker-plugin-abi.md §10.1)。ROS 2 と通じることの確認は Linux だけ。
@@ -431,6 +433,15 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 10 サンプルとリリース | #674 | – |
 
 ## 16. 計画から変えたこと・細かく決めたこと
+
+Step 3(#668)で変えたこと・決めたこと:
+
+- **rustorb-dds は git の依存にする**(§11)。Step 0 では crates.io の版としていたが、ROS 2 層(rustorb-dds-ros2、#666)と、それが使う rustorb-dds 本体の追加(発見した書き手の USER_DATA を引く口)がまだ crates.io に無い。participant を Step 3 から `RosParticipant` で作り(§4.4)、Step 4 で同じ participant に Topic の層を載せるため、両方を同じ rev にそろえる。
+- **ENTITY_NAME は付けない**(§4.4)。rustorb-dds の `ParticipantConfig` に参加者の名前の口が無い。要るときは rustorb-dds に頼む。
+- **発見の範囲は ROS 2 の環境変数**(§4.4)。テストと CI(とくに macOS のランナー)ではループバックだけにしないと発見が通らないことがある(rustorb-dds の試験と同じ)。conf のキーにしなかったのは、participant をドメインごとに共有するため。
+- **`ros2` だけの名前は自動の名前にする**(§3)。conf に `name` が無いとき、ホストは `default_port` の無いブローカーに仮の名前 `ros2` を入れて `server_start` を呼ぶので、プラグインからは「書いていない」と見分けられない。
+- **クライアントは要求のたびに相手が見えているかを見る**(§4.3)。見えていなければ `connect_timeout_ms` まで待つ。最初の要求だけでなく、サーバーが起動し直したときも、見える前に書いた要求は(VOLATILE なので)届かないため。
+- **2 つ目の応答は、最初の応答を受け取った時点で来ていたものだけを見る**(§4.3)。後から来たものは rustorb-dds の Requester に残る(同じ instance のサーバーが 2 つあるのは誤りなので、警告で知らせることを優先した)。
 
 Step 2(#667)で変えたこと:
 
