@@ -384,6 +384,64 @@ pub fn import_message(type_name: &str, options: &Ros2ImportOptions) -> Result<Da
     im.named_type(package, name, type_name)
 }
 
+/// 取り込んだ ROS 2 のメッセージの juiz の型 (名前空間 `ros2.<package>.msg` のレコード) を、`juiz idl import-ros2` が
+/// .msg から書くのと同じ .jidl のファイルにする (`juiz idl import-ros2 --from-system`、ros2-broker.md §7.7、#671)。
+///
+/// .msg の手元に無い型 (ROS 2 ブローカーが型記述サービスから作った型) を .jidl にするために使う。
+/// `types` の中で参照されている `ros2.*.msg` の型も書く。juiz_std の型 (標準メッセージの置き換え) は書かない。
+/// `ros2.*.msg` でないレコードは警告にして飛ばす
+pub fn import_ros2_types(types: &[DataType]) -> Result<Ros2Import, IdlError> {
+    let mut im = Importer::default();
+    let mut named = Vec::new();
+    for t in types {
+        crate::model::collect_named(t, &mut named);
+    }
+    let prefix = format!("{ROS2_NAMESPACE}.");
+    for t in named {
+        let DataType::Record(r) = &t else { continue };
+        let package = r
+            .namespace
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.strip_suffix(".msg"))
+            .filter(|p| !p.is_empty() && !p.contains('.'));
+        let Some(package) = package else {
+            if !r.namespace.starts_with("juiz_std") {
+                im.warnings.push(format!(
+                    "{}.{} is not written because it is not a ROS 2 message type ({prefix}<package>.msg)",
+                    r.namespace, r.name
+                ));
+            }
+            continue;
+        };
+        let key = (package.to_owned(), r.name.clone());
+        match im.types.get(&key) {
+            Some(known) if known.fingerprint() != t.fingerprint() => {
+                return Err(IdlError::Generate {
+                    message: format!(
+                        "{package}/msg/{} has two different types ({} and {})",
+                        r.name,
+                        known.fingerprint(),
+                        t.fingerprint()
+                    ),
+                })
+            }
+            Some(_) => {}
+            None => {
+                im.types.insert(key.clone(), t.clone());
+                im.order.push(key);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for key in im.order.clone().iter() {
+        files.push(im.message_file(key)?);
+    }
+    Ok(Ros2Import {
+        files,
+        warnings: im.warnings,
+    })
+}
+
 fn io_error(path: &Path, e: impl std::fmt::Display) -> IdlError {
     IdlError::Io {
         path: path.display().to_string(),

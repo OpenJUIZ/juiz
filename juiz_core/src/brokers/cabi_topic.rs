@@ -6,9 +6,11 @@
 //!   [`ExternalTopicWriter`] として Topic に足す。Topic の関数が値を受けるたびに `topic_write` で渡す
 //! - 取り込む: 起動の後に `topic_imports` を 1 回呼び、一覧の Topic を作り、ブローカーを publish 側として登録し、
 //!   `topic_subscribe` で渡した sink の `deliver` から Topic に push する
+//! - 読み直す: プラグインが一覧の変わったことを知らせたら (§16.10)、別のスレッドで `topic_imports` を読み直し、
+//!   まだ見ていない名前の Topic だけを取り込む ([`ImportsWatch`])
 //! - 止める: ハンドルをすべて閉じてから `server_stop` (CabiBroker::stop)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -35,6 +37,8 @@ struct PortState {
     subscribers: Vec<TopicSubscriberHandle>,
     /// 取り込んだ Topic とその型
     imports: Vec<(String, Option<TypeSchema>)>,
+    /// topic_imports の一覧で見た名前 (取り込めなかったものも)。読み直しでは、これに無い名前だけを取り込む (§16.10)
+    seen: HashSet<String>,
 }
 
 /// C ABI のブローカーの Topic の口。CabiBroker が起動したときに作り、CoreStore の topic_ports に登録する
@@ -43,6 +47,8 @@ pub struct CabiTopicPort {
     server: Arc<Mutex<Option<RunningServer>>>,
     closed: Arc<AtomicBool>,
     state: Mutex<PortState>,
+    /// 読み直しを 1 つずつにする
+    reimporting: Mutex<()>,
 }
 
 impl CabiTopicPort {
@@ -52,6 +58,7 @@ impl CabiTopicPort {
             server,
             closed: Arc::new(AtomicBool::new(false)),
             state: Mutex::new(PortState::default()),
+            reimporting: Mutex::new(()),
         })
     }
 
@@ -92,6 +99,10 @@ impl CabiTopicPort {
             }
         };
         for decl in decls {
+            // 一覧で見た名前は 2 度取り込まない (読み直し、§16.10)
+            if !self.lock_state().seen.insert(decl.name.clone()) {
+                continue;
+            }
             if let Err(e) = self.import_topic(worker, &decl.name, decl.schema) {
                 log::error!("{}: topic '{}' is not imported. {e:#}", self.key, decl.name);
             }
@@ -139,6 +150,27 @@ impl CabiTopicPort {
                 Err(e)
             }
         }
+    }
+
+    /// topic_imports を読み直し、まだ見ていない名前の Topic を取り込む (§16.10)。CoreBroker のロックを取るので、
+    /// プラグインのスレッドでなく、読み直し用のスレッドで呼ぶ
+    fn reimport(self: &Arc<Self>, core_broker: &CoreBrokerPtr) {
+        let _one = self.reimporting.lock().unwrap_or_else(|e| e.into_inner());
+        if self.is_closed() {
+            return;
+        }
+        let mut cb = match core_broker.lock_mut() {
+            Ok(cb) => cb,
+            Err(e) => {
+                log::error!("{}: reading the topics to import again failed. {e:#}", self.key);
+                return;
+            }
+        };
+        if self.is_closed() {
+            return;
+        }
+        log::debug!("{}: the topics to import have changed; reading them again", self.key);
+        self.import_topics(cb.worker_mut());
     }
 
     /// 出すのと取り込むのをやめる (§16.4 の止める)。server_stop の前に呼ぶ
@@ -302,5 +334,61 @@ impl CabiTopicWriter {
         } else {
             log::warn!("{}: writing topic '{topic}' failed. {message}. Later failures are logged at debug level.", self.key);
         }
+    }
+}
+
+/// プラグインの「取り込む Topic の一覧が変わった」(topic_imports_changed、§16.10) の受け口。
+/// 知らせはプラグインのスレッドから来るので、読み直しは別のスレッドでする。口 (CabiTopicPort) ができる前に
+/// 来た知らせは覚えておき、口ができたときに読み直す (起動の取り込みと知らせの間で取りこぼさないため)
+#[derive(Default)]
+pub(crate) struct ImportsWatch {
+    state: Mutex<WatchState>,
+}
+
+#[derive(Default)]
+struct WatchState {
+    port: Option<(Arc<CabiTopicPort>, CoreBrokerPtr)>,
+    /// 口ができる前に知らせが来た
+    pending: bool,
+}
+
+impl ImportsWatch {
+    fn lock(&self) -> std::sync::MutexGuard<'_, WatchState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// プラグインからの知らせ。すぐに戻る
+    pub(crate) fn changed(&self) {
+        let mut st = self.lock();
+        match st.port.as_ref() {
+            Some((port, cb)) => spawn_reimport(port.clone(), cb.clone()),
+            None => st.pending = true,
+        }
+    }
+
+    /// 口ができた。それより前に知らせが来ていたら読み直す
+    pub(crate) fn attach(&self, port: Arc<CabiTopicPort>, core_broker: CoreBrokerPtr) {
+        let mut st = self.lock();
+        if std::mem::take(&mut st.pending) {
+            spawn_reimport(port.clone(), core_broker.clone());
+        }
+        st.port = Some((port, core_broker));
+    }
+
+    /// 止める (CabiBroker::stop)。以後の知らせは何もしない。CoreBroker への参照を外す
+    pub(crate) fn detach(&self) {
+        let mut st = self.lock();
+        st.port = None;
+        st.pending = false;
+    }
+}
+
+fn spawn_reimport(port: Arc<CabiTopicPort>, core_broker: CoreBrokerPtr) {
+    let key = port.key.clone();
+    let r = std::thread::Builder::new()
+        .name("broker_topic_reimport".to_owned())
+        .spawn(move || port.reimport(&core_broker));
+    if let Err(e) = r {
+        log::error!("{key}: can not start a thread to read the topics to import again. {e}");
     }
 }

@@ -7,11 +7,13 @@
 //!
 //! manifest のキー: `host` (既定 0.0.0.0)、`port` (既定 7510、0 は空いているポート)、`name` (クライアント)、
 //! `timeout_ms` (クライアントの応答の待ち時間、既定 10000)、
-//! `topic_loopback` (サーバー、`{ from: <Topic>, to: <Topic>, schema: <型参照> }`)
+//! `topic_loopback` (サーバー、`{ from: <Topic>, to: <Topic>, schema: <型参照>, delay_ms: <ミリ秒> }`)
 //!
 //! Topic の口 (§16.7): `topic_loopback` があると、`from` の Topic に書かれた値を `to` の Topic の取り込みとして
 //! 返す。同じ System の中で、出す・取り込むの両方と、取り込んだ値を書き戻さないこと (§16.4) を試せる。
 //! 取り込みの値は専用のスレッドから順に deliver する (§16.5)。
+//! `delay_ms` を書くと、`to` は起動の時点では一覧 (topic_imports) に無く、その時間の後に一覧に足して
+//! ホストに知らせる (§16.10 の読み直しの試験)。
 
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
@@ -87,7 +89,28 @@ impl BrokerPlugin for TcpTestBroker {
         };
         log::info!("tcptest: listening on {name}");
         let loopback = Loopback::from_manifest(&manifest)?;
-        Ok((Server { stop, accept: Some(accept), conns, loopback, route: Arc::default() }, name))
+        // delay_ms: 後から一覧に足して知らせる (§16.10)
+        let ready = Arc::new(AtomicBool::new(loopback.as_ref().is_none_or(|lb| lb.delay.is_none())));
+        let late = match loopback.as_ref().and_then(|lb| lb.delay) {
+            Some(delay) => {
+                let stop = stop.clone();
+                let ready = ready.clone();
+                Some(std::thread::Builder::new().name("tcptest_late_import".to_owned()).spawn(move || {
+                    let until = std::time::Instant::now() + delay;
+                    while std::time::Instant::now() < until {
+                        if stop.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        std::thread::sleep(POLL);
+                    }
+                    ready.store(true, Ordering::SeqCst);
+                    let told = host.topic_imports_changed();
+                    log::debug!("tcptest: the topic to import is added (told the host: {told})");
+                })?)
+            }
+            None => None,
+        };
+        Ok((Server { stop, accept: Some(accept), conns, loopback, route: Arc::default(), ready, late }, name))
     }
 
     fn connect(manifest: Value) -> Result<Client, BrokerError> {
@@ -118,6 +141,10 @@ pub struct Server {
     loopback: Option<Loopback>,
     /// `to` の取り込みのスレッドへの送り口。取り込んでいる間だけ
     route: Route,
+    /// `to` が一覧 (topic_imports) にあるか (delay_ms の後で true)
+    ready: Arc<AtomicBool>,
+    /// delay_ms の後で一覧に足すスレッド
+    late: Option<JoinHandle<()>>,
 }
 
 type Route = Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>;
@@ -127,6 +154,8 @@ struct Loopback {
     from: String,
     to: String,
     schema: Option<Value>,
+    /// `to` を一覧に足すまでの時間 (§16.10 の試験)
+    delay: Option<Duration>,
 }
 
 impl Loopback {
@@ -140,7 +169,12 @@ impl Loopback {
                 .map(|s| s.to_owned())
                 .ok_or_else(|| BrokerError::error(format!("topic_loopback has no '{k}' ({lb})")))
         };
-        Ok(Some(Loopback { from: name("from")?, to: name("to")?, schema: lb.get("schema").filter(|v| !v.is_null()).cloned() }))
+        Ok(Some(Loopback {
+            from: name("from")?,
+            to: name("to")?,
+            schema: lb.get("schema").filter(|v| !v.is_null()).cloned(),
+            delay: lb.get("delay_ms").and_then(|v| v.as_u64()).map(Duration::from_millis),
+        }))
     }
 }
 
@@ -280,6 +314,9 @@ impl ServerHandle for Server {
     const TOPICS: bool = true;
 
     fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> {
+        if !self.ready.load(Ordering::SeqCst) {
+            return Ok(Vec::new());
+        }
         Ok(self
             .loopback
             .iter()
@@ -322,6 +359,9 @@ impl ServerHandle for Server {
     fn stop(mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(t) = self.accept.take() {
+            let _ = t.join();
+        }
+        if let Some(t) = self.late.take() {
             let _ = t.join();
         }
         // 処理中の要求が終わるまで待つ (§5.3)。合間の接続は POLL のうちに抜ける
