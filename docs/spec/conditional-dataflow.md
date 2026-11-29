@@ -56,6 +56,7 @@ odometry_integrator(container: 積算距離, twist) -> Pose?   // 閾値を超�
 - バッファは 1 つなので、下流が動く前に上流が 2 回 apply したら、後の値だけが残る(キューにはしない)。
 - 下流の inlet が pull 接続も持っているときは、今の `collect_value` のとおり pull の結果がバッファを上書きする。apply と pull を同じ引数に混ぜることは勧めない(エラーにはしない)。
 - apply で立てた updated フラグは、`is_updated` の連鎖で pull の下流からも見える(計画書 §5 の 2)。下流の memo も正しく無効になる。
+- 逆に、apply の**上流**の `is_updated` は、下流の inlet の `is_updated` に数えない(Step 1 の実装で決めた)。上流から届いた値は updated フラグで表すので足りる。数えると、上流が一度も動いていない間は下流の memo が使えず、apply の輪(§9)では `is_updated` の問い合わせが輪を回り続けて止まらないため。
 
 ### 3.2 ロック
 
@@ -83,7 +84,7 @@ apply は下流の **読み出しロック** で行わなければならない�
 | conf | `connections` の 1 件に `connection_type: Apply`(`apply` でもよい) |
 | CLI | `juiz connection create … --type apply`(今の `--type push` / `pull` と同じ並び) |
 | ブローカー API | `connection/create` の `connection_type` に `"apply"` |
-| pyjuiz | 接続を作る関数の型の引数に `"apply"` を受け付ける |
+| pyjuiz | 接続を作る関数の型の引数に `"apply"` を受け付ける(Step 1 の時点で pyjuiz に接続を作る関数は無いので、作るときにこうする) |
 | 管理画面 | 図の線は push・pull と同じ色の**点線**(`.dedge-apply`、`stroke-dasharray: 2 3`)。ラベルは「拘束」(push は「押込」、pull は「引込」)。接続メニューの種類に「拘束」を足し、説明は「送り元が実行されたら、その出力を送り先の引数に拘束する。送り先は実行しない」。切断もできる |
 
 ### 3.4 ブローカー越し

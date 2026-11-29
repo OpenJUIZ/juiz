@@ -52,7 +52,7 @@ export interface DiagramNode {
  * push / pull は処理どうしの接続、instrument は容器 → 容器処理(道具リンク)、
  * ec は実行文脈 → 対象の処理、publish は処理 → 話題、subscribe は話題 → 処理。
  */
-export type DiagramEdgeKind = "push" | "pull" | "instrument" | "ec" | "publish" | "subscribe";
+export type DiagramEdgeKind = "push" | "pull" | "apply" | "instrument" | "ec" | "publish" | "subscribe";
 
 export interface DiagramEdgeData extends Record<string, unknown> {
   kind: DiagramEdgeKind;
@@ -235,9 +235,21 @@ function addSystem(sys: SystemModel, nodes: DiagramNode[], edges: DiagramEdge[])
       id: c.key,
       source: c.sourceKey,
       target: c.destinationKey,
-      data: { kind: c.profile.connection_type === "Pull" ? "pull" : "push", label: c.profile.arg_name },
+      data: { kind: connectionEdgeKind(c.profile.connection_type), label: c.profile.arg_name },
       selectKey: c.key,
     });
   }
 
+}
+
+/** 接続の種類(profile の connection_type)を線の種類にする。知らないものは押込として描く */
+export function connectionEdgeKind(type: string): DiagramEdgeKind {
+  switch (type) {
+    case "Pull":
+      return "pull";
+    case "Apply":
+      return "apply";
+    default:
+      return "push";
+  }
 }

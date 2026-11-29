@@ -488,12 +488,18 @@
 }
 
 .dedge-push,
-.dedge-pull {
+.dedge-pull,
+.dedge-apply {
   stroke: var(--kind-connection);
 }
 
 .dedge-pull {
   stroke-dasharray: 6 4;
+}
+
+/* 拘束(apply、#645)は点線。送り先は実行しない */
+.dedge-apply {
+  stroke-dasharray: 2 3;
 }
 
 .dedge-instrument {

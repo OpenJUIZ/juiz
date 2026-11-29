@@ -4,7 +4,7 @@ pub mod connection_builder {
 
     use juiz_sdk::{
         anyhow::{anyhow, Context},
-        connections::{ConnectionManifest, ConnectionProfile},
+        connections::{ConnectionManifest, ConnectionProfile, ConnectionType},
     };
 
     ///
@@ -36,6 +36,13 @@ pub mod connection_builder {
         connection_manifest: &ConnectionManifest,
     ) -> JuizResult<ConnectionProfile> {
         log::trace!("connection_builder::connect({connection_manifest})が呼ばれました。");
+        // 知らない接続の型は、黙って何も送らない接続になってしまうのでエラーにする
+        // (docs/spec/conditional-dataflow.md §7.1)
+        if connection_manifest.connection_type == ConnectionType::Unknown {
+            return Err(anyhow!(JuizError::ConnectionTypeError {
+                type_string: connection_manifest.connection_type.to_string(),
+            }));
+        }
         // 出力型と引数型を比べ、互換でなければつながない (仕様 docs/spec/datatype.md §8、issue #193)
         check_connection_types(&src, &dst, &connection_manifest.arg_name)?;
         let mut manif_for_source = connection_manifest.clone();

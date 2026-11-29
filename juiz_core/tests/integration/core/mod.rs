@@ -1,5 +1,6 @@
 //! System・Process・Connection・ネームスペースなど、言語やブローカーによらない core の統合テスト
 
+mod apply;
 mod call_partial;
 mod conf_keys;
 mod connection;

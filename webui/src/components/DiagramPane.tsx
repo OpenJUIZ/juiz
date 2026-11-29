@@ -17,7 +17,7 @@ import { RETICLE_CLOSE_MS, prefersReducedMotion } from "../diagram/motion.ts";
 import { JuizNodeView, SystemFrameView, type JuizNode, type SystemFrameNode } from "../diagram/nodes.tsx";
 import { loadPositions, savePositions, type SavedPositions } from "../diagram/positions.ts";
 import "../diagram/diagram.css";
-import { JuizClient } from "../api/client.ts";
+import { JuizClient, type ConnectionKind } from "../api/client.ts";
 import type { Model, ProcessElement } from "../model.ts";
 import { ConnectMenu, type ConnectRequest } from "./ConnectMenu.tsx";
 import { ProcessDialog } from "./ProcessDialog.tsx";
@@ -43,6 +43,7 @@ const edgeTypes = { juiz: JuizEdgeView };
 const MARKER_COLOR: Record<DiagramEdgeKind, string | null> = {
   push: "var(--kind-connection)",
   pull: "var(--kind-connection)",
+  apply: "var(--kind-connection)",
   instrument: null,
   ec: "var(--kind-ec)",
   publish: "var(--kind-publish)",
@@ -272,7 +273,7 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
   );
 
   const createConnection = useCallback(
-    (argName: string, connectionType: "push" | "pull") => {
+    (argName: string, connectionType: ConnectionKind) => {
       if (!connectRequest) return;
       const { source, destination } = connectRequest;
       setBusy(true);
@@ -419,6 +420,7 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
 const LEGEND: { kind: DiagramEdgeKind; label: string }[] = [
   { kind: "push", label: "押込" },
   { kind: "pull", label: "引込" },
+  { kind: "apply", label: "拘束" },
   { kind: "ec", label: "実行" },
   { kind: "publish", label: "発行" },
   { kind: "subscribe", label: "購読" },

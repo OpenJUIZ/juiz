@@ -21,6 +21,8 @@ export function connectionTypeLabel(type: string): string {
       return "押込";
     case "Pull":
       return "引込";
+    case "Apply":
+      return "拘束";
     default:
       return type;
   }

@@ -85,6 +85,17 @@ pub trait Process: Send + Sync + mopa::Any + std::fmt::Debug + 'static {
 
     fn p_apply(&mut self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr>;
 
+    /// apply 接続で値を受け取る (docs/spec/conditional-dataflow.md §3)。
+    ///
+    /// inlet のバッファに入れて updated フラグを立てるだけで、実行しない。
+    /// apply は輪 (A -> B -> A) や自分自身への接続になることがあるので、読み出しロックで呼ぶ (§3.2)
+    fn apply_by(&self, _arg_name: &str, _value: CapsulePtr) -> JuizResult<CapsulePtr> {
+        Err(crate::anyhow::anyhow!(
+            "apply_by is not supported by Process({})",
+            self.identifier()
+        ))
+    }
+
     fn purge(&mut self) -> JuizResult<()>;
 
     fn openapi_spec(&self) -> JuizResult<Value>;

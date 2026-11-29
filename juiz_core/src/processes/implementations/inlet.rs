@@ -100,6 +100,12 @@ impl Inlet {
         }
         //self.source_connections.iter().find_map(|sc| { if sc.is_source_updated() })
         for sc in self.source_connections.iter() {
+            // apply の上流は値を届けたときに updated フラグを立てるので、上流の is_updated は数えない。
+            // 数えると、上流が一度も動いていない間は memo が使えず、apply の輪では is_updated が
+            // 輪を回り続ける (docs/spec/conditional-dataflow.md §3.1)
+            if sc.connection_type() == ConnectionType::Apply {
+                continue;
+            }
             if sc.is_source_updated()? {
                 return Ok(true);
             }
@@ -119,6 +125,7 @@ impl Inlet {
         log::trace!("Inlet({})::collect_value() called", self.name());
         self.updated.store(false, Ordering::Release);
         for sc in self.source_connections.iter() {
+            // Push・Apply の接続は送り手が値を届けるので、ここでは何もしない
             if sc.connection_type() == ConnectionType::Pull {
                 match sc.pull() {
                     Err(e) => {
@@ -158,7 +165,11 @@ impl Inlet {
         *self.lock_buffer() = Some(value);
     }
 
-    pub fn bind(&mut self, value: CapsulePtr) -> JuizResult<CapsulePtr> {
+    /// p_apply と apply 接続で値を拘束する。
+    ///
+    /// 中身は Mutex と AtomicBool だけなので &self で書ける (読み出しロックの apply_by から呼ぶ、
+    /// docs/spec/conditional-dataflow.md §3.2)
+    pub fn bind(&self, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         // 後から設定した値で上書きし、次の invoke でメモを使わずに再計算させる (issue #18)
         *self.lock_buffer() = Some(value.clone());
         self.updated.store(true, Ordering::Release);

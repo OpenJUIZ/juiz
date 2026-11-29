@@ -210,6 +210,28 @@ impl Process for ProcessProxy {
             })
     }
 
+    /// 相手の System の p_apply を呼ぶ。新しいブローカー API は足さない
+    /// (docs/spec/conditional-dataflow.md §3.4)。受け手は読み出しロックで受ける
+    fn apply_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
+        log::trace!(
+            "【呼出】ProcessProxy({})::apply_by({arg_name})",
+            self.identifier()
+        );
+        let mut broker = juiz_write(&self.broker_proxy)?;
+        let result = if self.class_name_str == "container_process" {
+            broker.container_process_p_apply(&self.identifier(), arg_name, value)
+        } else {
+            broker.process_p_apply(&self.identifier(), arg_name, value)
+        };
+        result.or_else(|e| {
+            log::error!(
+                "【失敗】ProcessProxy({})::apply_by({arg_name})。エラーは ({e})",
+                self.identifier()
+            );
+            Err(e)
+        })
+    }
+
     fn purge(&mut self) -> JuizResult<()> {
         log::trace!("【呼出】ProcessProxy({})::purge()", self.identifier());
         todo!()

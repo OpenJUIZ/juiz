@@ -1253,7 +1253,9 @@ impl ProcessBrokerProxy for CoreBroker {
             .get(&id.to_string())?
             .clone();
         self.check_p_apply_type(&p, arg_name, &value)?;
-        let result = p.lock_mut()?.p_apply(arg_name, value)?;
+        // 読み出しロックで受ける。System をまたぐ apply の輪でも止まらないようにするため
+        // (docs/spec/conditional-dataflow.md §3.2)
+        let result = p.lock()?.apply_by(arg_name, value)?;
         Ok(result)
     }
 
@@ -1606,7 +1608,9 @@ impl ContainerProcessBrokerProxy for CoreBroker {
             .get(&id.to_string())?
             .clone();
         self.check_p_apply_type(&p, arg_name, &value)?;
-        let result = p.lock_mut()?.p_apply(arg_name, value)?;
+        // 読み出しロックで受ける。System をまたぐ apply の輪でも止まらないようにするため
+        // (docs/spec/conditional-dataflow.md §3.2)
+        let result = p.lock()?.apply_by(arg_name, value)?;
         Ok(result)
     }
 

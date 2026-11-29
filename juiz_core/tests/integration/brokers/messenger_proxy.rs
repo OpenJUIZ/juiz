@@ -282,6 +282,14 @@ fn check_load_plugins(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
     Ok(())
 }
 
+fn bound_arg1(bp: &Arc<RwLock<dyn BrokerProxy>>, id: &ProcessIdentifier) -> JuizResult<Option<Value>> {
+    Ok(juiz_borrow(bp)?
+        .any_process_profile(id)?
+        .argument_values
+        .get("arg1")
+        .cloned())
+}
+
 /// ProcessProxy は BrokerProxy を通して相手のプロセスを操作する
 fn check_process_proxy(bp: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<()> {
     let (ids, cids) = {
@@ -303,6 +311,25 @@ fn check_process_proxy(bp: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<()> {
     assert_eq!(proxy.lock()?.profile()?.instance_name(), "inc0");
     assert_eq!(int_of(proxy.lock()?.push_by("arg1", jvalue!(5).into())), 6);
     proxy.lock_mut()?.p_apply("arg1", jvalue!(1).into())?;
+    // apply 接続の送り手は、読み出しロックのまま相手の p_apply を呼ぶ (conditional-dataflow.md §3.4)
+    proxy.lock()?.apply_by("arg1", jvalue!(7).into())?;
+    assert_eq!(bound_arg1(&bp, &id)?, Some(jvalue!(7)));
+
+    // この System の Process から相手の Process へ apply 接続を張ると、execute の出力が相手の引数に入る
+    let local = ProcessPtr::new(crate::common::new_increment_process_use_memo(
+        "apply_to_proxy",
+    )?);
+    let cm = ConnectionManifest::new(
+        ConnectionType::Apply,
+        local.identifier(),
+        "arg1".to_owned(),
+        id.clone(),
+    );
+    local.lock_mut()?.try_connect_to(proxy.clone(), &cm)?;
+    local.lock_mut()?.p_apply("arg1", jvalue!(40).into())?;
+    assert_eq!(int_of(local.lock()?.execute()), 41);
+    assert_eq!(bound_arg1(&bp, &id)?, Some(jvalue!(41)));
+    assert_eq!(int_of(juiz_write(&bp)?.process_execute(&id)), 42);
     assert!(proxy.lock()?.openapi_spec()?.is_object());
 
     // 相手側でのコネクションの作成も BrokerProxy に任せる
@@ -344,6 +371,15 @@ fn check_process_proxy(bp: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<()> {
         bp.clone(),
     )?;
     assert!(int_of(cproxy.lock()?.call(CapsuleMap::new())) >= 0);
+    // ContainerProcess の ProcessProxy の apply_by は container_process の p_apply を呼ぶ
+    let add = find_process(&cids, "c0inc").clone();
+    let aproxy = ProcessProxy::new(
+        JuizObjectClass::ContainerProcess("ProcessProxy"),
+        add.clone(),
+        bp.clone(),
+    )?;
+    aproxy.lock()?.apply_by("arg1", jvalue!(3).into())?;
+    assert_eq!(bound_arg1(&bp, &add)?, Some(jvalue!(3)));
     assert!(cproxy.lock()?.openapi_spec()?.is_object());
 
     // Process と ContainerProcess 以外は ProcessProxy にできない
