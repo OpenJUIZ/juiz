@@ -12,8 +12,8 @@ use std::{
 
 use serde_json::Map;
 
-use crate::prelude::*;
 use super::native::*;
+use crate::prelude::*;
 
 #[repr(C)]
 #[derive(Debug)]
@@ -194,7 +194,9 @@ impl CapsulePtr {
                 }
                 c.try_to_image()?.ok_or_else(|| {
                     anyhow!(JuizError::ValueTypeError {
-                        message: "value must be image, but the native value is not encoded to an image".to_owned()
+                        message:
+                            "value must be image, but the native value is not encoded to an image"
+                                .to_owned()
                     })
                 })
             }
@@ -447,7 +449,41 @@ impl CapsulePtr {
     pub fn ptr_eq(&self, other: &CapsulePtr) -> bool {
         Arc::ptr_eq(&self.value, &other.value)
     }
+
+    /// 値なし (null に印 `juiz.none` を付けたもの) を新しく作る (docs/spec/conditional-dataflow.md §4.6)。
+    ///
+    /// 毎回新しいカプセルを作る。memo などと共有しているカプセルに印を付けないため
+    pub fn none_marked() -> Self {
+        let mut c: Capsule = Value::Null.into();
+        c.set_option(NONE_OPTION_KEY, "true");
+        c.into()
+    }
+
+    /// null (`Value::Null` か空のカプセル) か。ロックできなければ false
+    pub fn is_null(&self) -> bool {
+        match self.value.lock() {
+            Ok(c) => c.is_empty() || (!c.is_native() && matches!(c.as_value(), Some(Value::Null))),
+            Err(_) => false,
+        }
+    }
+
+    /// 値なしの印 `juiz.none` が付いた null か (§4.6)。印の付いていない null は普通の null
+    pub fn is_none_marked(&self) -> bool {
+        match self.value.lock() {
+            Ok(c) => {
+                c.get_option(NONE_OPTION_KEY)
+                    .map(|v| v == "true")
+                    .unwrap_or(false)
+                    && (c.is_empty()
+                        || (!c.is_native() && matches!(c.as_value(), Some(Value::Null))))
+            }
+            Err(_) => false,
+        }
+    }
 }
+
+/// 値なしの印の Capsule の option のキー (docs/spec/conditional-dataflow.md §4.6)
+pub const NONE_OPTION_KEY: &str = "juiz.none";
 
 impl Clone for CapsulePtr {
     fn clone(&self) -> Self {

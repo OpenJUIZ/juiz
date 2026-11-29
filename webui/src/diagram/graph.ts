@@ -33,6 +33,8 @@ export interface DiagramNodeData extends Record<string, unknown> {
   args?: ArgInfo[];
   /** 処理と容器処理の出力がどこかへつながっている */
   outputConnected?: boolean;
+  /** 直近の実行が値なし(出力は前の値のまま、#646) */
+  outputNone?: boolean;
   /** 実行文脈の状態(STARTED / STOPPED) */
   state?: string;
   /** 実行文脈の周期 [Hz] */
@@ -174,6 +176,7 @@ function addSystem(sys: SystemModel, nodes: DiagramNode[], edges: DiagramEdge[])
           };
         }),
         outputConnected: p.outputs.length > 0 || (p.profile.publishes ?? []).length > 0,
+        outputNone: !!p.profile.last_output_none,
       },
       width: fitWidth(p.fullName, p.typeName, 64, 132, 280),
       height: 64,

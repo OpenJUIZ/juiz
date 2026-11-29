@@ -69,6 +69,8 @@ export interface ProcessProfile extends ObjectProfile {
   composition?: Composition | null;
   /** readonly の容器処理なら true。false なら無い(#377、仕様 transformations.md §14) */
   readonly?: boolean;
+  /** 直近の実行が値なしなら true。false なら無い(#646、仕様 conditional-dataflow.md §6) */
+  last_output_none?: boolean;
 }
 
 /** Composite の式の木のノード(子の呼び出し)。profile では正規化され、すべてのノードに args がある */

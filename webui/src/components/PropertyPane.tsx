@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ArgumentProfile, CompositeArgument, ContainerModelInfo, CompositeNode, Composition, TypeSchemaRef } from "../api/types.ts";
 import { shortTypeName } from "../avro.ts";
 import { MARK_CLASS } from "../marks.ts";
-import { connectionTypeLabel, ecStateLabel, formatValue } from "../labels.ts";
+import { OUTPUT_NONE_NOTE, connectionTypeLabel, ecStateLabel, formatValue } from "../labels.ts";
 import {
   descriptionText,
   refName,
@@ -367,6 +367,9 @@ function ProcessBody({ element: e, model, onSelect, serverUrl }: BodyProps<Proce
                 <span className="none">不明</span>
               ),
             ],
+            ...(p.last_output_none
+              ? ([["前回の実行", <span className="dim">{OUTPUT_NONE_NOTE}</span>]] as [ReactNode, ReactNode][])
+              : []),
           ]}
         />
       </Section>

@@ -207,6 +207,31 @@ assert motor.set_mode(MotorMode.Velocity) is True
 assert cp.set_mode.body == {'mode': 'Velocity'}
 assert motor.stop() is None and cp.stop.body == {}
 
+# --- デコレータ: T | None (条件付きデータフロー Step 2、#646) ---
+from typing import Optional
+
+
+@juiz_process
+def maybe_move(pose: Pose2D | None = None, n: Optional[int] = None) -> Pose2D | None:
+    if pose is None:
+        return None
+    pose.position.x += n or 0
+    return pose
+
+m = maybe_move.manifest()
+args = {a['name']: a for a in m['arguments']}
+# 型参照は avro だけ。表示名と指紋は Rust (埋め込み Python のプラグイン) が埋める
+assert args['pose']['schema'] == {'avro': ['null', Pose2D.type_schema()['avro']]}
+assert args['pose']['type_name'] == 'Object'
+assert args['pose'].get('default') is None  # 既定値は null (出さない)
+assert args['n']['schema'] == {'avro': ['null', 'long']}
+assert args['n']['type_name'] == 'Int'
+assert m['output_schema'] == {'avro': ['null', Pose2D.type_schema()['avro']]}
+# None はそのまま、辞書は生成した型の値にして渡す
+assert maybe_move(None, None) is None
+moved = maybe_move({'position': {'x': 1.0, 'y': 0.0}}, 2)
+assert isinstance(moved, Pose2D) and moved.position.x == 3.0
+
 # proxy (juiz.proxy) は生成した型の値を辞書にして送る
 assert datatype.to_value({'a': [MotorMode.Idle, pose]}) == {'a': ['Idle', pose.to_value()]}
 

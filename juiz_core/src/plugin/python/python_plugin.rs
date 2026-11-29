@@ -372,7 +372,7 @@ if not r"{path_str:}" in sys.path:
         };
         // 言語はプラグインで決まる (Python の manifest() は language を書かないので既定の rust にならないように)
         let result_process_manifest =
-            serde_json::from_value::<ProcessManifest>(manifest).map(|m| m.language("python"));
+            serde_json::from_value::<ProcessManifest>(crate::types::complete_type_schemas(manifest)).map(|m| m.language("python"));
         if result_process_manifest.is_err() {
             log::error!("【load_process_factory】【失敗】エラー({result_process_manifest:?})");
         }
@@ -440,7 +440,7 @@ if not r"{path_str:}" in sys.path:
             .or_else(|e| Err(anyhow!(e)))
         };
 
-        let manifest: ProcessManifest = serde_json::from_value::<ProcessManifest>(manifest)?.language("python");
+        let manifest: ProcessManifest = serde_json::from_value::<ProcessManifest>(crate::types::complete_type_schemas(manifest))?.language("python");
         // readonly (transformations.md §14、#377) なら Container を読み出しロックで呼ぶ。
         // Python のオブジェクトの書き換えは止められないので、利用者の状態を書き換えないのは書き手が守る
         let binded = if manifest.readonly {
@@ -521,7 +521,7 @@ if not r"{path_str:}" in sys.path:
             };
 
         container_factory_create(
-            serde_json::from_value::<ContainerManifest>(manifest)?.language("python"),
+            serde_json::from_value::<ContainerManifest>(crate::types::complete_type_schemas(manifest))?.language("python"),
             Arc::new(constructor),
         )
     }
@@ -617,7 +617,7 @@ def argument_info(func):
             "key": k,
             "kind": str(v.kind),
             "name": v.name,
-            "annotation": str(v.annotation.__name__) if v.annotation is not v.empty else "empty",
+            "annotation": str(getattr(v.annotation, "__name__", v.annotation)) if v.annotation is not v.empty else "empty",
             "default": str(v.default) if v.default is not v.empty else "empty",
         } )
     return sig_dict

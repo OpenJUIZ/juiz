@@ -101,8 +101,11 @@ pub mod connection_builder {
                 return Ok(());
             }
         };
+        // 戻り値が `T?` でも、値なしは送られず短絡されるので `T` として比べる
+        // (docs/spec/conditional-dataflow.md §4.7)
+        let writer = crate::types::connection_writer_schema(src_profile.output_schema.as_ref());
         crate::types::check_connectable(
-            src_profile.output_schema.as_ref(),
+            writer.as_ref(),
             crate::types::argument_schema(&dst_profile, arg_name),
         )
         .map(|_| ())

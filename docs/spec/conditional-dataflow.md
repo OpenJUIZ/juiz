@@ -1,6 +1,6 @@
 # 条件付きデータフロー仕様
 
-- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)
+- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で実装した
 - 親 issue: #643。計画と経緯はプロジェクトの計画書 conditional-dataflow-plan.md(2026-11-27 確定)にある
 - 関連: [datatype.md](datatype.md) §3.1・§7.2・§8・§11(`T?` と型の互換性)、[manifest-profile.md](manifest-profile.md)(Process の manifest と profile)、[composition.md](composition.md)、[broker-plugin-abi.md](broker-plugin-abi.md)
 - この文書は Step 1〜4(#645〜#648)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 5(union と `case`、#649)・Step 6(Composite の `match`、#650)は Step 4 のリリースの後に計画を詰め、この文書に書き足す
@@ -121,7 +121,8 @@ void・型なしの Process が null を push して下流を動かす今の構�
 
 受け手の引数が**省略可能**(`U?`)なら、値なしは「null という正当な値」として扱い、上の表を使わない。push は null を送って下流を実行し、apply は null をバッファに入れて updated を立て、pull は null を渡して本体を呼ぶ。受け手が null を受け取ると宣言している以上、null を届けるのが自然だからである(計画書 §3 の 3 の「受け取る引数の型が `T?` のときは短絡せず null を渡して呼ぶ」を、push・apply にも同じく当てはめた)。
 
-- 受け手の引数が省略可能かどうかは、接続を作るときに受け手の profile の引数の `schema` から決め、接続に覚えておく(`DestinationConnectionImpl` の中。`ConnectionManifest` の通信の形は変えない)。pull の側は、inlet が自分の引数の `schema` を見る。
+- 受け手の引数が省略可能かどうかは、送り手が**最初に値なしを送ろうとしたとき**に受け手の profile の引数の `schema` から決め、接続に覚えておく(`DestinationConnectionImpl` の中。`ConnectionManifest` の通信の形は変えない)。profile を取れなければ省略可能でないとみなし、覚えずに次の値なしでもう一度問い合わせる。pull の側は、inlet が自分の引数の `schema` を見る(Process を作るときに決める)。
+  - Step 2 の実装で決めた: 接続を作るときは送り手を書き込みロックしているので、自分自身への接続では受け手の profile を取れない(同じ Process をロックし直すことになる)。値なしを送らない接続は問い合わせもしない。
 - 型なしの引数は省略可能でないとみなす(§2)。省略可能な戻り値の上流を型なしの引数につなぐと、値なしの周期は送られない。
 
 ### 4.3 短絡(pull)
@@ -162,7 +163,9 @@ Process が invoke で引数を集めたとき(`collect_values`、push_by の `c
 - 値なしは、null の `Capsule` に印を付けて表す。印は `Capsule` の `option` のキー `juiz.none`(値 `"true"`)とする。null 以外に印を付けてはならない。
 - 受け手が「値なしか」を判定するときは、印を見る。印のない null は普通の null(void・型なしの Process の結果、§4.1)。
 - 本体関数に渡す引数(省略可能な引数に null として届くとき)からは印を外す。言語の側には印は見えない。
-- ブローカー越しの pull(相手の `invoke`)では、応答に印を載せて運ばなければならない。運び方はブローカーの種類(http、ipc、C ABI のブローカー)ごとに Step 2 で決め、この節と broker-plugin-abi.md を直す。印を運ばない古い相手からは、null がそのまま届く(今と同じ動き)。
+- ブローカー越しの pull(相手の `invoke`)では、応答に印を載せて運ばなければならない。ただし Step 2 の時点で、ブローカー越しの pull はまだ無い(`ProcessProxy` の `invoke`・`is_updated` が未実装で、別の System の Process から pull する接続は作れても動かない)。印の運び方は、ブローカー越しの pull を作るときにブローカーの種類(http、ipc、C ABI のブローカー)ごとに決め、この節と broker-plugin-abi.md を直す(Step 2 の実装で決めた)。印を運ばない相手からは、null がそのまま届く(今と同じ動き)。
+- ブローカー越しの push・apply の受け手が省略可能かどうか(§4.2)は、送り手が相手の profile(`process/profile`)を取って決める。新しいブローカー API は足さない。
+- HTTP などで Process を `invoke`・`execute` した応答(要求応答で、接続ではない)は、値なしなら null になる。
 - push・apply の送り手は値なしを送らないので、push・apply では印はブローカーを越えない(受け手が省略可能な引数のときに送る null にも印は付けない)。
 
 ### 4.7 接続時の型検査
@@ -223,6 +226,7 @@ Process に **新しい入力がある** のは、次のどれかのとき。
 
 - `ProcessProfile` に `last_output_none: bool` を足す(Step 2)。true のときだけ JSON に出す。CLI の `juiz process profile` にもそのまま出る。
 - 管理画面は `last_output_none` が true の Process の出力(プロパティの出力の値、図のノードの出力の表示)を薄く表示し、「直近の実行は値なし(表示は前の値)」と添える。値は消さない(計画書 §5 の 3)。
+  - Step 2 の時点の管理画面は出力の値を出していないので、図のノードの出力の弧を薄い破線にして「値なし」と添え(弧の上の説明に上の文)、プロパティの「出力」の節に「前回の実行」の行を足して「前回の実行は値なし(表示は前の値)」と出す(同梱フォントに「近」が無いので、画面の言葉は「前回」にした)。
 - `run_on: updated` の Process は、プロパティの表に「実行の条件: 新しい入力があるときだけ」を出す(Step 3)。
 
 ## 7. 互換性
@@ -254,7 +258,13 @@ Process に **新しい入力がある** のは、次のどれかのとき。
 | Zig | `?T` | `null` |
 
 - 戻り値が型付き(`output_schema` を持つ)でなければ、§4.1 の 1 に当たらない。各言語の SDK が上の宣言から `output_schema` に `T?` を出すことを、Step 2(Rust・Python)と Step 4(C++・Haskell・Zig のサンプル)で確かめる。出ていなければその Step で直す。
+- Rust: `#[juiz_process]` 系の `JuizResult<Option<T>>` は、もとから `output_schema` が `T?` になる(Step 2 で確かめた)。
 - Python の型なしの戻り値(注釈なし、または `dataclass` を使わない dict)は型なしのまま。値なしにしたいときは生成コードの型か基本型で `T | None` と注釈する。
+- Python の `T | None`・`typing.Optional[T]`(Step 2 で pyjuiz に足した):
+  - T は juiz-idl が生成した型か、`int`・`float`・`bool`・`str`(それぞれ `long`・`double`・`boolean`・`string`)。ほかの型は今のとおり未対応の型のエラー。
+  - 戻り値・引数のどちらにも使える。引数なら型付きの引数になり、Python の既定値が無いか `None` なら既定値は null。呼び出し時、None はそのまま、ほかは生成した型の値にして渡す。
+  - pyjuiz は型参照を `{"avro": ["null", <T の avro>]}` だけで出す。表示名(`T?`)と指紋は、埋め込み Python のプラグインが manifest を読むときに avro から計算して埋める(Python に指紋の計算を持たないため)。`fingerprint` を持つ型参照はそのまま使う。
+  - Python の Process の instance の conf の `use_memo` は今は効かず、memo を持たない(既存の制限)。§4.4 のとおり、memo を持たない Process は毎回 updated になる。
 
 ## 9. 例
 
@@ -291,7 +301,7 @@ ecs:
 | Step | 実装すること | テスト |
 |---|---|---|
 | 1 apply(#645) | §3 全部、§7.1 | apply で下流が実行されないこと、updated が立ち次の execute で使われること、pull の下流の memo が無効になること、apply の輪と自分自身への apply で止まらないこと、ブローカー越し(http・ipc)、`Unknown` の作成がエラーになること、管理画面の線とメニュー |
-| 2 値なし(#646) | §4 全部、§6 の `last_output_none`、接続時の型検査の変更(§4.7) | push・apply・pull の 3 種類 × 受け手の引数が `U` / `U?` の 6 通り、void・型なしの Process の null が今のまま流れること、短絡の伝わり、memo と `get_output`、updated フラグが戻ること、ブローカー越しの pull の印。Rust と Python で |
+| 2 値なし(#646) | §4 全部、§6 の `last_output_none`、接続時の型検査の変更(§4.7) | push・apply・pull の 3 種類 × 受け手の引数が `U` / `U?` の 6 通り、void・型なしの Process の null が今のまま流れること、短絡の伝わり、memo と `get_output`、updated フラグが戻ること。Rust(`juiz_core/tests/integration/core/none_value.rs`)と Python(`datatype/python_none.rs`)で。ブローカー越しの pull はまだ無いので印の運び方は後(§4.6) |
 | 3 `run_on`(#647) | §5 全部、§6 の表示 | 新しい入力がない周期に何もしないこと(本体を呼ばない・push しない)、apply・`p_apply` で届いた周期だけ動くこと、push_by・invoke・call は `run_on` に関係ないこと、短絡との組み合わせ(§5.4) |
 | 4 サンプルとサイト(#648) | §9 の例(まず Rust と Python。C++・Haskell・Zig は §8 の確認)、公式サイトのガイド節、最低版(§7.2)。リリースはここ | サンプルの CI |
 

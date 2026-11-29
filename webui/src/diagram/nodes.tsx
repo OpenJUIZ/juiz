@@ -1,7 +1,7 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { useContext, useEffect, useState, type CSSProperties } from "react";
 import { DiagramActionsContext } from "./actions.ts";
-import { ecStateLabel, formatValue, shortValue } from "../labels.ts";
+import { OUTPUT_NONE_NOTE, ecStateLabel, formatValue, shortValue } from "../labels.ts";
 import { TERMS, type TermKey } from "../terms.ts";
 import { RETICLE_CLOSE_MS, prefersReducedMotion } from "./motion.ts";
 import { TOOL_HANDLE, type ArgInfo, type DiagramNodeData, type DiagramNodeKind } from "./graph.ts";
@@ -217,7 +217,7 @@ function Reticle({ data, w, h, closing }: { data: DiagramNodeData; w: number; h:
           />
         ))}
       </g>
-      {isProcess && <ArgArcs args={data.args ?? []} outputConnected={!!data.outputConnected} c={c} r={r + 22} />}
+      {isProcess && <ArgArcs args={data.args ?? []} outputConnected={!!data.outputConnected} outputNone={!!data.outputNone} c={c} r={r + 22} />}
       <polyline
         className="reticle-leader"
         points={`${lx0},${ly0} ${lx1},${ly1} ${lx1 + 120},${ly1}`}
@@ -298,7 +298,19 @@ function portState(a: ArgInfo): string {
   return "";
 }
 
-function ArgArcs({ args, outputConnected, c, r }: { args: ArgInfo[]; outputConnected: boolean; c: number; r: number }) {
+function ArgArcs({
+  args,
+  outputConnected,
+  outputNone,
+  c,
+  r,
+}: {
+  args: ArgInfo[];
+  outputConnected: boolean;
+  outputNone: boolean;
+  c: number;
+  r: number;
+}) {
   const [from, to] = ARG_SPAN;
   const seg = args.length > 0 ? (to - from) / args.length : 0;
   return (
@@ -322,10 +334,12 @@ function ArgArcs({ args, outputConnected, c, r }: { args: ArgInfo[]; outputConne
           </g>
         );
       })}
-      <g className={`reticle-port output${outputConnected ? " connected" : ""}`}>
+      <g className={`reticle-port output${outputConnected ? " connected" : ""}${outputNone ? " none" : ""}`}>
+        {outputNone && <title>{OUTPUT_NONE_NOTE}</title>}
         <path d={arcPath(c, c, r, -24, 24)} />
         <text x={c + r + 12} y={c} dominantBaseline="middle">
           出力
+          {outputNone && <tspan className="reticle-port-type"> 値なし</tspan>}
         </text>
       </g>
     </g>

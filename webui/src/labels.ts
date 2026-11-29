@@ -90,3 +90,6 @@ export function formatValue(v: unknown): string {
     return String(v);
   }
 }
+
+/** 直近の実行が値なしのときの説明(#646、仕様 conditional-dataflow.md §6) */
+export const OUTPUT_NONE_NOTE = "前回の実行は値なし(表示は前の値)";
