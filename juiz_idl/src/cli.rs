@@ -128,6 +128,7 @@ pub fn run_import_ros2(args: &ImportRos2Args) -> Result<(), IdlError> {
     let options = Ros2ImportOptions {
         search_dirs: args.include_dirs.clone(),
         std_map: !args.no_std_map,
+        ..Default::default()
     }
     .with_ament_prefix_path();
     let imported = import_ros2(&args.files, &options)?;

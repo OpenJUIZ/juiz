@@ -7,8 +7,14 @@
 //! 辞書の形が juiz_std と同じ標準メッセージ (`std_msgs/Header`、`geometry_msgs/Pose` など) は、
 //! 既定で juiz_std の型に置き換える ([`STD_MAP`]、`std_map: false` で置き換えない)。
 
+mod export;
 mod idl;
 mod msg;
+
+pub use export::{
+    export_ros2, is_field_name, is_message_name, is_package_name, ros_type_name, std_ros_type,
+    Ros2Export, Ros2ExportOptions, Ros2Message,
+};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -221,6 +227,9 @@ pub struct Ros2ImportOptions {
     pub search_dirs: Vec<PathBuf>,
     /// 辞書の形が同じ標準メッセージを juiz_std の型に置き換える ([`STD_MAP`])
     pub std_map: bool,
+    /// ファイルの無いメッセージの `.msg` の文 (`<package>/msg/<Name>` → 文)。探し先のファイルが先
+    /// (ROS 2 ブローカーが同梱する標準メッセージ、ros2-broker.md §7.6)
+    pub texts: HashMap<String, String>,
 }
 
 impl Default for Ros2ImportOptions {
@@ -228,6 +237,7 @@ impl Default for Ros2ImportOptions {
         Self {
             search_dirs: Vec::new(),
             std_map: true,
+            texts: HashMap::new(),
         }
     }
 }
@@ -345,6 +355,28 @@ pub fn import_ros2<P: AsRef<Path>>(
         files,
         warnings: im.warnings,
     })
+}
+
+/// ROS 2 のメッセージの型 `type_name` (`<package>/msg/<Name>` か `<package>/<Name>`) を探し先から読み、
+/// juiz の型にする (ROS 2 ブローカーの取り込み、ros2-broker.md §7.2)。
+///
+/// `juiz idl import-ros2` で書き出した .jidl を読んだ型と同じ指紋になる。juiz_std に置き換わる型
+/// ([`STD_MAP`]) は juiz_std の型を返す
+pub fn import_message(type_name: &str, options: &Ros2ImportOptions) -> Result<DataType, IdlError> {
+    let parts: Vec<&str> = type_name.split('/').collect();
+    let (package, name) = match parts.as_slice() {
+        [p, "msg", n] | [p, n] => (*p, *n),
+        _ => {
+            return Err(IdlError::Generate {
+                message: format!("'{type_name}' is not a ROS 2 message type (<package>/msg/<Name>)"),
+            })
+        }
+    };
+    let mut im = Importer {
+        options: options.clone(),
+        ..Default::default()
+    };
+    im.named_type(package, name, type_name)
 }
 
 fn io_error(path: &Path, e: impl std::fmt::Display) -> IdlError {
@@ -519,6 +551,12 @@ impl Importer {
                     }
                 }
             }
+        }
+        if let Some(text) = self.options.texts.get(&format!("{}/msg/{}", key.0, key.1)).cloned() {
+            let file = format!("{}/msg/{}.msg", key.0, key.1);
+            let m = msg::parse_msg(&text, &key.0, &key.1, &file)?;
+            self.messages.insert(key.clone(), m);
+            return Ok(());
         }
         Err(IdlError::Generate {
             message: format!(
