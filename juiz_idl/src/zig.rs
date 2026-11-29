@@ -347,6 +347,20 @@ pub(crate) fn value_literal(t: &DataType, v: &Value, scope: Scope) -> Result<Str
             number_literal(n, false)
         }
         (DataType::Float | DataType::Double, Value::Number(n)) => number_literal(n, true),
+        // NaN・無限大 (仕様 §4、#683)
+        (DataType::Float | DataType::Double, Value::String(s)) => {
+            let bits = if matches!(t, DataType::Float) {
+                "f32"
+            } else {
+                "f64"
+            };
+            match s.as_str() {
+                juiz_types::NAN_STRING => format!("@import(\"std\").math.nan({bits})"),
+                juiz_types::INFINITY_STRING => format!("@import(\"std\").math.inf({bits})"),
+                juiz_types::NEG_INFINITY_STRING => format!("-@import(\"std\").math.inf({bits})"),
+                _ => return Err(mismatch(t, v)),
+            }
+        }
         (DataType::String, Value::String(s)) => string_literal(s),
         (DataType::Bytes, Value::String(s)) => {
             use base64::Engine;

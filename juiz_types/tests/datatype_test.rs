@@ -550,3 +550,76 @@ fn ensure_compatible_error() {
     ensure_compatible(None, Some(&r)).unwrap();
     ensure_compatible(Some(&r), Some(&w)).unwrap();
 }
+
+// ---- §4 非有限の浮動小数点数 (#683) ----
+
+#[test]
+fn value_check_non_finite_floats() {
+    for t in [r#""float""#, r#""double""#] {
+        check(t, jvalue!("NaN")).unwrap();
+        check(t, jvalue!("Infinity")).unwrap();
+        check(t, jvalue!("-Infinity")).unwrap();
+        for bad in ["nan", "inf", "-inf", "+Infinity", "Inf", "1.0", ""] {
+            assert!(check(t, jvalue!(bad)).is_err(), "{t} {bad}");
+        }
+    }
+    // 配列・省略可能・レコードの中でも同じ
+    check(
+        r#"{"type": "array", "items": "float"}"#,
+        jvalue!([1.0, "Infinity", "-Infinity", "NaN"]),
+    )
+    .unwrap();
+    check(r#"["null", "double"]"#, jvalue!("NaN")).unwrap();
+    // 型の外 (string・any) の文字列は数にしない
+    check(r#""string""#, jvalue!("NaN")).unwrap();
+    assert!(check(r#""long""#, jvalue!("Infinity")).is_err());
+    // read_value は表し方を変えない
+    let t = data_type(r#""double""#);
+    assert_eq!(
+        read_value(&t, &jvalue!("NaN"), "v").unwrap(),
+        jvalue!("NaN")
+    );
+}
+
+#[test]
+fn float_value_conversions() {
+    assert_eq!(float_to_value(1.5), jvalue!(1.5));
+    assert_eq!(float_to_value(f64::NAN), jvalue!("NaN"));
+    assert_eq!(float_to_value(f64::INFINITY), jvalue!("Infinity"));
+    assert_eq!(float_to_value(f64::NEG_INFINITY), jvalue!("-Infinity"));
+    assert_eq!(float_of_value(&jvalue!(2)), Some(2.0));
+    assert!(float_of_value(&jvalue!("NaN")).unwrap().is_nan());
+    assert_eq!(float_of_value(&jvalue!("Infinity")), Some(f64::INFINITY));
+    assert_eq!(
+        float_of_value(&jvalue!("-Infinity")),
+        Some(f64::NEG_INFINITY)
+    );
+    assert_eq!(float_of_value(&jvalue!("inf")), None);
+    assert_eq!(float_of_value(&jvalue!(null)), None);
+}
+
+#[test]
+fn non_finite_floats_in_constraints_and_defaults() {
+    // 範囲の制約は数として比べる。NaN はどの比較も偽なので制約に掛からない
+    let r = DataType::Record(RecordType::new("n", "Range").field({
+        let mut f = RecordField::new("r", DataType::Float);
+        f.attributes.insert(ATTR_MINIMUM.to_owned(), jvalue!(0.0));
+        f
+    }));
+    check_value(&r, &jvalue!({"r": "Infinity"})).unwrap();
+    check_value(&r, &jvalue!({"r": "NaN"})).unwrap();
+    assert!(check_value(&r, &jvalue!({"r": "-Infinity"})).is_err());
+    // 既定値にも書ける
+    let f = RecordField::new("range_max", DataType::Double)
+        .default_value(jvalue!("Infinity"))
+        .unwrap();
+    assert_eq!(f.default_as_dict(), Some(jvalue!("Infinity")));
+    let rec = DataType::Record(RecordType::new("n", "D").field(f));
+    assert_eq!(
+        read_value(&rec, &jvalue!({}), "v").unwrap(),
+        jvalue!({"range_max": "Infinity"})
+    );
+    assert!(RecordField::new("x", DataType::Double)
+        .default_value(jvalue!("inf"))
+        .is_err());
+}

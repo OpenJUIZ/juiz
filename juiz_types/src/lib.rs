@@ -32,8 +32,9 @@ pub use data_type::{
 };
 pub use type_schema::TypeSchema;
 pub use value_check::{
-    check_value, read_value, ATTR_MAXIMUM, ATTR_MAX_ITEMS, ATTR_MAX_LENGTH, ATTR_MINIMUM,
-    ATTR_MIN_ITEMS,
+    check_value, float_of_value, float_to_value, read_value, ATTR_MAXIMUM, ATTR_MAX_ITEMS,
+    ATTR_MAX_LENGTH, ATTR_MINIMUM, ATTR_MIN_ITEMS, INFINITY_STRING, NAN_STRING,
+    NEG_INFINITY_STRING,
 };
 
 /// このクレートのエラー。juiz_sdk は同じ名前の `JuizError` の変種に変換する (仕様 §8)

@@ -417,3 +417,25 @@ fn container_process_takes_typed_arguments() -> JuizResult<()> {
         Ok(())
     })
 }
+
+/// float / double の NaN・無限大は "NaN"・"Infinity"・"-Infinity" で行き来する (#683、datatype.md §4)
+#[test]
+fn non_finite_floats_round_trip() -> JuizResult<()> {
+    with_system(|system| {
+        let args = vec![(
+            "value",
+            jvalue!({
+                "header": {"stamp": {"sec": 5}},
+                "f": "-Infinity",
+                "table": {"a": "NaN", "c": "Infinity"}
+            }),
+        )];
+        let result = value_of(&call(system, "cpp_everything_echo", args)?)?;
+        assert_eq!(result["f"], jvalue!("-Infinity"));
+        assert_eq!(
+            result["table"],
+            jvalue!({"a": "NaN", "b": 2.5, "c": "Infinity"})
+        );
+        Ok(())
+    })
+}

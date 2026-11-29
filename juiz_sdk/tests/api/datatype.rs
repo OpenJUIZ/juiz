@@ -305,3 +305,29 @@ fn juiz_type_argument_and_returns() {
     );
     assert_eq!(<()>::data_type(), DataType::Null);
 }
+
+/// f32 / f64 の JuizType は NaN・無限大を "NaN"・"Infinity"・"-Infinity" で行き来する (#683、datatype.md §4)
+#[test]
+fn juiz_type_non_finite_floats() {
+    assert_eq!(f64::NAN.to_value().unwrap(), jvalue!("NaN"));
+    assert_eq!(f64::INFINITY.to_value().unwrap(), jvalue!("Infinity"));
+    assert_eq!(f32::NEG_INFINITY.to_value().unwrap(), jvalue!("-Infinity"));
+    assert_eq!(1.5f64.to_value().unwrap(), jvalue!(1.5));
+    assert!(f64::from_value(&jvalue!("NaN")).unwrap().is_nan());
+    assert_eq!(
+        f64::from_value(&jvalue!("Infinity")).unwrap(),
+        f64::INFINITY
+    );
+    assert_eq!(
+        f32::from_value(&jvalue!("-Infinity")).unwrap(),
+        f32::NEG_INFINITY
+    );
+    assert_eq!(f32::from_value(&jvalue!(2)).unwrap(), 2.0);
+    assert!(f64::from_value(&jvalue!("inf")).is_err());
+    let v = vec![1.0f64, f64::INFINITY];
+    assert_eq!(v.to_value().unwrap(), jvalue!([1.0, "Infinity"]));
+    assert_eq!(
+        Vec::<f64>::from_value(&jvalue!([1.0, "Infinity"])).unwrap(),
+        v
+    );
+}

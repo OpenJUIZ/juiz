@@ -52,7 +52,17 @@ expect_error(lambda: Everything.from_value({'header': {'stamp': {}}, 'i': 2 ** 3
 expect_error(lambda: Everything.from_value({'header': {'stamp': {}}, 'i': 1.0}), 'expected an integer')
 expect_error(lambda: Everything.from_value({'header': {'stamp': {}}, 'flag': 1}), 'expected a boolean')
 expect_error(lambda: Everything.from_value({'header': {'stamp': {}}, 'data': '***'}), 'base64')
-expect_error(lambda: Everything(header=Header(stamp=Stamp()), f=float('nan')).to_value(), 'NaN')
+# NaN・無限大は 'NaN'・'Infinity'・'-Infinity' で行き来する (#683、仕様 §4)
+import math
+assert Everything(header=Header(stamp=Stamp()), f=float('nan')).to_value()['f'] == 'NaN'
+assert Everything(header=Header(stamp=Stamp()), f=float('inf')).to_value()['f'] == 'Infinity'
+assert Everything(header=Header(stamp=Stamp()), f=float('-inf')).to_value()['f'] == '-Infinity'
+assert math.isnan(Everything.from_value({'header': {'stamp': {}}, 'f': 'NaN'}).f)
+assert Everything.from_value({'header': {'stamp': {}}, 'f': 'Infinity'}).f == math.inf
+assert Everything.from_value({'header': {'stamp': {}}, 'f': '-Infinity'}).f == -math.inf
+expect_error(lambda: Everything.from_value({'header': {'stamp': {}}, 'f': 'inf'}), 'Everything.f', 'expected a number')
+assert datatype.Array(datatype.Double).to_value([1.0, math.inf]) == [1.0, 'Infinity']
+assert datatype.Optional(datatype.Double).from_value('-Infinity') == -math.inf
 
 # 列挙: 知らない記号は既定値
 assert MotorMode.from_value('Position') is MotorMode.Position

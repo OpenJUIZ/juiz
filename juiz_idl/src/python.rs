@@ -234,6 +234,13 @@ fn scalar_default(t: &DataType, default: &Value) -> Option<String> {
         (DataType::Float | DataType::Double, Value::Number(n)) => {
             n.as_f64().map(|f| format!("{f:?}"))
         }
+        // NaN・無限大 (仕様 §4、#683)
+        (DataType::Float | DataType::Double, Value::String(s)) => match s.as_str() {
+            juiz_types::NAN_STRING => Some("float('nan')".to_owned()),
+            juiz_types::INFINITY_STRING => Some("float('inf')".to_owned()),
+            juiz_types::NEG_INFINITY_STRING => Some("float('-inf')".to_owned()),
+            _ => None,
+        },
         _ => None,
     }
 }

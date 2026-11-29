@@ -1052,7 +1052,8 @@ fn check_avro_default(t: &DataType, v: &Value, path: &str) -> Result<()> {
             .map(|i| i32::try_from(i).is_ok())
             .unwrap_or(false),
         DataType::Long => v.is_i64(),
-        DataType::Float | DataType::Double => v.is_number(),
+        // NaN・無限大は辞書と同じ文字列で書く (仕様 §4、#683)
+        DataType::Float | DataType::Double => crate::value_check::float_of_value(v).is_some(),
         DataType::String => v.is_string(),
         DataType::Bytes => v
             .as_str()

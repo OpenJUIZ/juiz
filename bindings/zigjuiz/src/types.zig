@@ -101,6 +101,12 @@ pub fn readArg(comptime T: type, allocator: std.mem.Allocator, cp: ?*c.capsule_p
             if (c.capsule_ptr_get_int(cp, &i) == c.JUIZ_OK) return @floatFromInt(i);
             var u: u64 = 0;
             if (c.capsule_ptr_get_uint(cp, &u) == c.JUIZ_OK) return @floatFromInt(u);
+            // NaN・無限大は "NaN"・"Infinity"・"-Infinity" (datatype.md §4)
+            var p: [*c]u8 = null;
+            var len: usize = 0;
+            if (c.capsule_ptr_get_string_with_len(cp, &p, &len) == c.JUIZ_OK and len > 0) {
+                if (value.nonFiniteOf(p[0..len])) |f| return @floatCast(f);
+            }
             return error.TypeMismatch;
         },
         .bool => {

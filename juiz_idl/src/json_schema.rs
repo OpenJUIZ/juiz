@@ -90,7 +90,11 @@ fn schema_of(t: &DataType) -> Value {
         DataType::Boolean => json!({"type": "boolean"}),
         DataType::Int => json!({"type": "integer", "minimum": i32::MIN, "maximum": i32::MAX}),
         DataType::Long => json!({"type": "integer", "minimum": i64::MIN, "maximum": i64::MAX}),
-        DataType::Float | DataType::Double => json!({"type": "number"}),
+        // NaN・無限大は文字列 "NaN"・"Infinity"・"-Infinity" (仕様 §4、#683)
+        DataType::Float | DataType::Double => json!({"anyOf": [
+            {"type": "number"},
+            {"type": "string", "enum": ["NaN", "Infinity", "-Infinity"]}
+        ]}),
         DataType::String => json!({"type": "string"}),
         DataType::Bytes => json!({"type": "string", "contentEncoding": "base64"}),
         DataType::Array(items) => json!({"type": "array", "items": schema_of(items)}),

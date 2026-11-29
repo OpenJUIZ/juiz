@@ -85,7 +85,7 @@ Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型�
 | `null` | `null` | 同じ |
 | `boolean` | `true` / `false` | 同じ |
 | `int`, `long` | JSON の整数。範囲外はエラー。`1.0` のような小数表記は受け付けない | 同じ |
-| `float`, `double` | JSON の数(整数でも小数でもよい) | 同じ。`NaN`・`Infinity` は辞書に入らない(JSON に表せない) |
+| `float`, `double` | JSON の数(整数でも小数でもよい)。NaN・無限大は文字列 `"NaN"`・`"Infinity"`・`"-Infinity"`(§4.1) | 数は同じ。NaN・無限大の書き方は Avro の JSON エンコーディング(Java の実装)に合わせた |
 | `string` | JSON の文字列 | 同じ |
 | `bytes` | **base64(RFC 4648 §4、パディングあり)の文字列** | Avro は文字コード 0〜255 の文字列で表す |
 | `array<T>` | JSON の配列 | 同じ |
@@ -102,7 +102,37 @@ Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型�
 - 辞書に reader のフィールドにないキーがあれば無視する(エラーにしない)。writer の型が新しくてフィールドが増えている場合に読めるようにするため。
 - 生成コードの `to_value` は、すべてのフィールドを出す(既定値と同じ値でも省かない)。`T?` が空なら `null` を出す。
 
-MessagePack(QMP)は今のとおり Value を変換したものを流すので、上の表と同じになる(`bytes` も base64 の文字列)。Avro のバイナリ形式で QMP を速くするのは将来の検討(§14)。
+MessagePack(QMP)は今のとおり Value を変換したものを流すので、上の表と同じになる(`bytes` も base64 の文字列、NaN・無限大も文字列)。
+
+### 4.1 NaN・無限大(#683 で決めたこと)
+
+JSON には NaN と無限大がない。ROS 2 の `sensor_msgs/LaserScan` の `ranges` のように、NaN・`+inf`・`-inf` に意味がある値(REP-117)を落とさずに運ぶため、`float` / `double` の値に限り次の文字列で表す。
+
+| 値 | 辞書での値 |
+|---|---|
+| NaN | `"NaN"` |
+| 正の無限大 | `"Infinity"` |
+| 負の無限大 | `"-Infinity"` |
+
+- **書き方はこの 3 つだけ。** 大文字小文字や `"inf"`・`"nan"`・`"+Infinity"` などは受け付けない(`ValueDoesNotMatchTypeError`)。NaN の符号・ペイロードは区別しない。
+- **型のある所だけ。** `float` / `double`(と `float?`、`array<double>` の要素、`map<double>` の値、record のフィールドなど、型が `float` / `double` の位置)でだけ数として読む。`string` の `"NaN"` は文字列、`any` や型なしの値の中の `"NaN"` も文字列のまま(型の情報がないので数に戻さない)。`int` / `long` は受け付けない。
+- **読む。** `juiz_types::read_value` / `check_value` は 3 つの文字列を受け付け、値は変えずに返す。`float` の範囲の検査(§3.1)は有限の数だけにする。
+- **書く。** 各言語の `to_value` に当たるものは、NaN・無限大をこの文字列にする(有限の数は JSON の数)。Rust では `juiz_types::float_to_value` / `float_of_value`(`juiz_sdk::types` から再公開)を使う。`serde_json::Value::from(f64::NAN)`・`jvalue!(f64::NAN)` は `null` になるので、浮動小数点数をそのまま辞書にしてはいけない。
+- **C ABI。** libjuiz_sdk の float の setter(`capsule_set_float`・`value_object_set_float`・`value_array_push_float`)は、NaN・無限大を文字列にして入れる(型なしの値でも同じ。前は黙って `null` になっていた)。getter は今のまま(文字列は文字列として読める)。C++・Haskell・Zig はこの setter を通るので、型なしの値でも NaN・無限大は文字列になる。
+- **Python の Process の戻り値・引数**(core の Python 変換)も、`float('nan')` などをこの文字列にする(前は `null`)。
+- **範囲の制約**(`juiz.minimum` / `juiz.maximum`、§10)は数として比べる。NaN はどの比較も偽なので制約にかからない。`-Infinity` は `juiz.minimum` があれば下回る。
+- **既定値。** .avsc・JIDL のフィールドの既定値にも同じ文字列を書ける(`double range_max = "Infinity";`)。生成器は各言語の NaN・無限大のリテラル(Python の `float('inf')`、Zig の `std.math.inf(f64)` など)にする。
+- **互換性・指紋**は変わらない(値の表し方だけの決めごと)。
+- **JSON Schema**(`-g json-schema`)は `float` / `double` を `{"anyOf": [{"type": "number"}, {"type": "string", "enum": ["NaN", "Infinity", "-Infinity"]}]}` にする。TypeScript は `number | "NaN" | "Infinity" | "-Infinity"`。OpenAPI(§23)は Swagger UI の入力欄を崩さないよう `type: number` のまま。
+- **管理画面**の呼び出しフォームでは、`float` / `double` の入力欄に `NaN`・`Infinity`・`-Infinity` と書ける。
+
+| 言語 | 辞書 → 値 | 値 → 辞書 |
+|---|---|---|
+| Rust | `f32` / `f64` の `JuizType::from_value`(`float_of_value`) | `JuizType::to_value`(`float_to_value`) |
+| Python | `juiz.datatype.Float` / `Double` の `from_value` が `math.nan`・`math.inf`・`-math.inf` にする | `to_value` が文字列にする(前は NaN をエラーにしていた)。`juiz.datatype.float_to_value` |
+| C++ | `juiz::type_traits<float/double>::from_value` | `to_value` が文字列の `juiz::Value` にする |
+| Haskell | `FromCapsule Double` / `Float` が `JString "NaN"` などを読む | `ToCapsule Double` / `Float` が `JString` にする(`Float` ↔ `Double` は `float2Double` / `double2Float`。`realToFrac` は NaN・無限大を壊す) |
+| Zig | `fromValue` の `f32` / `f64`(`juiz.Value.asFloatOrNonFinite`)、型なしの `f64` の引数も | C ABI の setter が文字列にする |Avro のバイナリ形式で QMP を速くするのは将来の検討(§14)。
 
 ## 5. 型の識別子と指紋
 
@@ -371,7 +401,7 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 |---|---|---|---|---|---|---|
 | `boolean` | `bool` | `bool` | `bool` | `Bool` | `bool` | `boolean` |
 | `int` / `long` | `i32` / `i64` | `int` | `int32_t` / `int64_t` | `Int32` / `Int64` | `i32` / `i64` | `number` |
-| `float` / `double` | `f32` / `f64` | `float` | `float` / `double` | `Float` / `Double` | `f32` / `f64` | `number` |
+| `float` / `double` | `f32` / `f64` | `float` | `float` / `double` | `Float` / `Double` | `f32` / `f64` | `number \| "NaN" \| "Infinity" \| "-Infinity"`(§4.1) |
 | `string` | `String` | `str` | `std::string` | `Text` | `[]const u8` | `string` |
 | `bytes` | `Vec<u8>` | `bytes` | `std::vector<uint8_t>` | `ByteString` | `juiz.Bytes` | `string`(base64) |
 | `array<T>` | `Vec<T>` | `list[T]` | `std::vector<T>` | `[T]` | `[]const T` | `T[]` |
@@ -485,7 +515,7 @@ juiz-idl [-o 出力先] [-g avsc,json-schema,processes,rust] [--check] 入力.ji
 - JSON Schema:
   - record は `type: object`、既定値のないフィールドを `required` にする。型にないキーは読むときに無視する(§4)ので `additionalProperties` は付けない。
   - 参照する名前付き型は `$defs` に完全名で入れ、`{"$ref": "#/$defs/<完全名>"}` で参照する。
-  - `int` / `long` は `integer` に範囲を付ける。`bytes` は `{"type": "string", "contentEncoding": "base64"}`、`T?` は `anyOf: [T, null]`、enum は `type: string` と `enum`、`any` は `{}`、`image` は `{"x-juiz-type": "image"}`。
+  - `int` / `long` は `integer` に範囲を付ける。`float` / `double` は数と NaN・無限大の文字列の `anyOf`(§4.1)。`bytes` は `{"type": "string", "contentEncoding": "base64"}`、`T?` は `anyOf: [T, null]`、enum は `type: string` と `enum`、`any` は `{}`、`image` は `{"x-juiz-type": "image"}`。
   - 一番外に `x-juiz-fingerprint`(指紋)を付ける。互換性の判定には使わない(正本は .avsc)。
 - Rust:
   - 名前空間 `a.b` の型は `a.b.rs` に置き、`juiz_idl.rs` が `pub mod a { pub mod b { include!("a.b.rs"); } }` の形で読み込む。使う側は `include!(concat!(env!("OUT_DIR"), "/juiz_idl.rs"));` と書く。ほかの名前空間の型は `super::…` の相対パスで参照するので、`juiz_idl.rs` を通して使う。名前空間のない型は Rust には書き出せない(エラー)。
@@ -604,7 +634,7 @@ core の実装は `juiz_core::types` にある。
 
 | 名前 | 内容 |
 |---|---|
-| `Null`・`Boolean`・`Int`・`Long`・`Float`・`Double`・`String`・`Bytes`・`Any`・`Image`、`Array(T)`・`Map(T)`・`Optional(T)`・`Record(cls)`・`Enum(cls)` | 型ごとの変換器。`to_value(x, path)` と `from_value(v, path)`。`from_value` は `juiz_types::read_value` と同じ規則(足りないフィールドは既定値、型にないキーは無視、列挙の知らない記号は既定値、`int` の範囲、`1.0` を整数として受け付けない、`bytes` は base64)。`to_value` は NaN・Infinity をエラーにする |
+| `Null`・`Boolean`・`Int`・`Long`・`Float`・`Double`・`String`・`Bytes`・`Any`・`Image`、`Array(T)`・`Map(T)`・`Optional(T)`・`Record(cls)`・`Enum(cls)` | 型ごとの変換器。`to_value(x, path)` と `from_value(v, path)`。`from_value` は `juiz_types::read_value` と同じ規則(足りないフィールドは既定値、型にないキーは無視、列挙の知らない記号は既定値、`int` の範囲、`1.0` を整数として受け付けない、`bytes` は base64、`float` / `double` は NaN・無限大の文字列も、§4.1)。`to_value` は NaN・無限大を `"NaN"`・`"Infinity"`・`"-Infinity"` にする(#683 より前はエラーにしていた) |
 | `ValueDoesNotMatchTypeError` | 辞書が型に合わない(`type_name`・`path`・`reason`。Rust の同名のエラーと同じ文面) |
 | `is_juiz_type(t)`・`type_schema(t)`・`converter_of(t)` | 生成した型かどうか、型参照の写し、変換器 |
 | `coerce(cls, v, path)` | `cls` の値にする。`cls` の値ならそのまま、ほかの生成した型の値は辞書にしてから、辞書は `from_value` で読む |

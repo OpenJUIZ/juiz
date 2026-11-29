@@ -103,7 +103,11 @@ fn ts_type(t: &DataType, ns: &str) -> Result<String, IdlError> {
         DataType::Null => "null".to_owned(),
         DataType::Boolean => "boolean".to_owned(),
         // long も number (2^53 を超える値は精度が落ちる、仕様 §23)
-        DataType::Int | DataType::Long | DataType::Float | DataType::Double => "number".to_owned(),
+        DataType::Int | DataType::Long => "number".to_owned(),
+        // NaN・無限大は文字列 (仕様 §4、#683)
+        DataType::Float | DataType::Double => {
+            r#"number | "NaN" | "Infinity" | "-Infinity""#.to_owned()
+        }
         DataType::String => "string".to_owned(),
         // 辞書では base64 の文字列 (仕様 §4)
         DataType::Bytes => "string".to_owned(),

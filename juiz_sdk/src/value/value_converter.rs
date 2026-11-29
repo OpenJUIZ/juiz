@@ -166,7 +166,8 @@ pub unsafe extern "C" fn value_object_set_float(
 ) -> *mut Value {
     let obj = value.as_mut().unwrap().as_object_mut().unwrap();
     let keystr = CStr::from_ptr(key).to_str().unwrap().to_owned();
-    obj.insert(keystr.clone(), jvalue!(v));
+    // NaN・無限大は "NaN"・"Infinity"・"-Infinity" にする (datatype.md §4)
+    obj.insert(keystr.clone(), crate::types::float_to_value(v));
     obj.get_mut(&keystr).unwrap()
 }
 
@@ -277,7 +278,7 @@ pub unsafe extern "C" fn value_array_push_uint(value: *mut Value, v: u64) -> *mu
 #[no_mangle]
 pub unsafe extern "C" fn value_array_push_float(value: *mut Value, v: f64) -> *mut Value {
     let obj = value.as_mut().unwrap().as_array_mut().unwrap();
-    obj.push(jvalue!(v));
+    obj.push(crate::types::float_to_value(v));
     obj.last_mut().unwrap()
 }
 

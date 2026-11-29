@@ -41,6 +41,7 @@ import Data.Proxy (Proxy)
 import Foreign.Ptr (FunPtr, Ptr, nullPtr)
 import Foreign.StablePtr (castStablePtrToPtr, freeStablePtr, newStablePtr)
 import Foreign.Storable (Storable, peek)
+import GHC.Float (double2Float, float2Double)
 
 import Juiz.Error
 import Juiz.Image
@@ -117,18 +118,26 @@ instance ToCapsule Word16 where toValue = JInt . fromIntegral
 instance FromCapsule Word32 where fromValue = boundedInt "Word32"
 instance ToCapsule Word32 where toValue = JInt . fromIntegral
 
--- | 整数も小数として受け取る
+-- | 整数も小数として受け取る。NaN・無限大は文字列 @"NaN"@・@"Infinity"@・@"-Infinity"@ で表す (datatype.md §4)
 instance FromCapsule Double where
   fromValue (JFloat d) = Right d
   fromValue (JInt i) = Right (fromIntegral i)
   fromValue (JUInt w) = Right (fromIntegral w)
+  fromValue (JString "NaN") = Right (0 / 0)
+  fromValue (JString "Infinity") = Right (1 / 0)
+  fromValue (JString "-Infinity") = Right (-1 / 0)
   fromValue v = typeMismatch "Double" v
-instance ToCapsule Double where toValue = JFloat
+instance ToCapsule Double where
+  toValue d
+    | isNaN d = JString "NaN"
+    | isInfinite d = JString (if d > 0 then "Infinity" else "-Infinity")
+    | otherwise = JFloat d
 
 -- | 整数も小数として受け取る (データ型の float)
+-- realToFrac は最適化なしだと Rational を通って NaN・無限大が壊れるので float2Double / double2Float を使う
 instance FromCapsule Float where
-  fromValue v = realToFrac <$> (fromValue v :: Either Text Double)
-instance ToCapsule Float where toValue = JFloat . realToFrac
+  fromValue v = double2Float <$> (fromValue v :: Either Text Double)
+instance ToCapsule Float where toValue = toValue . float2Double
 
 instance FromCapsule Text where
   fromValue (JString t) = Right t
