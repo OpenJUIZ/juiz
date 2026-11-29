@@ -71,6 +71,8 @@ export interface ProcessProfile extends ObjectProfile {
   readonly?: boolean;
   /** 直近の実行が値なしなら true。false なら無い(#646、仕様 conditional-dataflow.md §6) */
   last_output_none?: boolean;
+  /** "updated" なら新しい入力がある周期だけ動く。既定(always)なら無い(#647、仕様 conditional-dataflow.md §5) */
+  run_on?: "always" | "updated";
 }
 
 /** Composite の式の木のノード(子の呼び出し)。profile では正規化され、すべてのノードに args がある */

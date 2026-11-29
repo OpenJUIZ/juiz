@@ -35,6 +35,44 @@ fn default_use_memo() -> bool {
 fn default_language() -> String {
     "rust".to_owned()
 }
+
+/// EC からの execute で本体を動かす条件 (docs/spec/conditional-dataflow.md §5、issue #647)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunOn {
+    /// 毎回動かす (既定、今までの動き)
+    #[default]
+    Always,
+    /// 新しい入力がある周期だけ動かす (§5.2)
+    Updated,
+}
+
+impl RunOn {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RunOn::Always => "always",
+            RunOn::Updated => "updated",
+        }
+    }
+}
+
+impl TryFrom<&str> for RunOn {
+    type Error = anyhow::Error;
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value {
+            "always" => Ok(RunOn::Always),
+            "updated" => Ok(RunOn::Updated),
+            _ => Err(anyhow::anyhow!(JuizError::InvalidArgumentError {
+                message: format!("run_on must be 'always' or 'updated' (got '{value}')."),
+            })),
+        }
+    }
+}
+
+/// `run_on` は `updated` のときだけ JSON に出す (§5.1、古いクライアントの見た目を変えないため)
+fn run_on_is_not_updated(run_on: &Option<RunOn>) -> bool {
+    *run_on != Some(RunOn::Updated)
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProcessManifest {
     pub name: Option<String>,
@@ -81,6 +119,11 @@ pub struct ProcessManifest {
     /// 中から Container の状態・ContainerPose へ書き込むことはできない。false なら JSON には出さない
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub readonly: bool,
+    /// EC からの execute で本体を動かす条件 (docs/spec/conditional-dataflow.md §5、issue #647)。
+    /// `None` は書いていない (既定の `always`)。インスタンスに書いてあればインスタンスの値、
+    /// 無ければ Factory の値を使う。`updated` のときだけ JSON に出す
+    #[serde(default, skip_serializing_if = "run_on_is_not_updated")]
+    pub run_on: Option<RunOn>,
 }
 
 impl Display for ProcessManifest {
@@ -159,6 +202,10 @@ impl ProcessManifest {
         partial_instance_manifest.composition = self.composition.clone();
         // readonly は関数の書き方で決まるので、インスタンスの設定では変えられない
         partial_instance_manifest.readonly = self.readonly;
+        // run_on はインスタンスに書いてあればそれを、無ければ Factory の値を使う (conditional-dataflow.md §5.1)
+        if partial_instance_manifest.run_on.is_none() {
+            partial_instance_manifest.run_on = self.run_on;
+        }
         Ok(partial_instance_manifest)
     }
 
@@ -197,7 +244,19 @@ impl ProcessManifest {
             composition: None,
             trace: false,
             readonly: false,
+            run_on: None,
         }
+    }
+
+    /// EC からの execute で本体を動かす条件を決める (docs/spec/conditional-dataflow.md §5)
+    pub fn run_on(mut self, run_on: RunOn) -> Self {
+        self.run_on = Some(run_on);
+        self
+    }
+
+    /// 書いていなければ既定の [`RunOn::Always`] を返す
+    pub fn run_on_value(&self) -> RunOn {
+        self.run_on.unwrap_or_default()
     }
 
     /// readonly の ContainerProcess にする (docs/spec/transformations.md §14、issue #377)
@@ -397,6 +456,7 @@ impl ProcessManifest {
         "composition",
         "trace",
         "readonly",
+        "run_on",
         "p_apply",
     ];
 
@@ -668,6 +728,14 @@ impl TryFrom<Value> for ProcessManifest {
         }
         if let Ok(flag) = obj_get_bool(&value, "readonly") {
             p = p.readonly(flag);
+        }
+        if let Some(v) = value.get("run_on") {
+            let s = v.as_str().ok_or_else(|| {
+                anyhow::anyhow!(JuizError::InvalidArgumentError {
+                    message: format!("run_on must be a string (got {v})."),
+                })
+            })?;
+            p = p.run_on(RunOn::try_from(s)?);
         }
         match obj_get_str(&value, "container_type") {
             Ok(container_type) => {

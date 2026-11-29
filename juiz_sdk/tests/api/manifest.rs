@@ -935,3 +935,70 @@ fn process_manifest_conf_keys_cover_all_fields() -> JuizResult<()> {
     }
     Ok(())
 }
+
+// ---- run_on (docs/spec/conditional-dataflow.md §5.1、issue #647) ----
+
+#[test]
+fn process_manifest_run_on_from_conf() -> JuizResult<()> {
+    let m: ProcessManifest =
+        jvalue!({"type_name": "t", "name": "p0", "run_on": "updated"}).try_into()?;
+    assert_eq!(m.run_on, Some(RunOn::Updated));
+    assert_eq!(m.run_on_value(), RunOn::Updated);
+    let m: ProcessManifest =
+        jvalue!({"type_name": "t", "name": "p0", "run_on": "always"}).try_into()?;
+    assert_eq!(m.run_on_value(), RunOn::Always);
+    let m: ProcessManifest = jvalue!({"type_name": "t", "name": "p0"}).try_into()?;
+    assert_eq!(m.run_on, None);
+    assert_eq!(m.run_on_value(), RunOn::Always);
+    // 知らないキーの警告の対象にしない
+    assert!(ProcessManifest::unknown_conf_keys(
+        &jvalue!({"type_name": "t", "name": "p0", "run_on": "updated"})
+    )
+    .is_empty());
+    Ok(())
+}
+
+#[test]
+fn process_manifest_run_on_rejects_unknown_value() {
+    let r: JuizResult<ProcessManifest> =
+        jvalue!({"type_name": "t", "name": "p0", "run_on": "sometimes"}).try_into();
+    assert!(r.is_err());
+    let r: JuizResult<ProcessManifest> =
+        jvalue!({"type_name": "t", "name": "p0", "run_on": true}).try_into();
+    assert!(r.is_err());
+}
+
+#[test]
+fn process_manifest_run_on_json_only_when_updated() -> JuizResult<()> {
+    let m = ProcessManifest::new("t").name("p0");
+    assert!(serde_json::to_value(&m)?.get("run_on").is_none());
+    let m = m.run_on(RunOn::Always);
+    assert!(serde_json::to_value(&m)?.get("run_on").is_none());
+    let m = m.run_on(RunOn::Updated);
+    let v = serde_json::to_value(&m)?;
+    assert_eq!(v.get("run_on"), Some(&jvalue!("updated")));
+    // profile にも同じく出て、読み戻せる
+    let profile: ProcessProfile = m.try_into()?;
+    let pv = serde_json::to_value(&profile)?;
+    assert_eq!(pv.get("run_on"), Some(&jvalue!("updated")));
+    let back: ProcessProfile = serde_json::from_value(pv)?;
+    assert_eq!(back.run_on, Some(RunOn::Updated));
+    Ok(())
+}
+
+#[test]
+fn process_manifest_run_on_instance_overrides_factory() -> JuizResult<()> {
+    let factory = ProcessManifest::new("t").run_on(RunOn::Updated);
+    // インスタンスに無ければ Factory の値
+    let inst = factory.build_instance_manifest(ProcessManifest::new("t").name("p0"))?;
+    assert_eq!(inst.run_on_value(), RunOn::Updated);
+    // インスタンスに書いてあればインスタンスの値
+    let inst = factory
+        .build_instance_manifest(ProcessManifest::new("t").name("p1").run_on(RunOn::Always))?;
+    assert_eq!(inst.run_on_value(), RunOn::Always);
+    let factory = ProcessManifest::new("t");
+    let inst = factory
+        .build_instance_manifest(ProcessManifest::new("t").name("p2").run_on(RunOn::Updated))?;
+    assert_eq!(inst.run_on_value(), RunOn::Updated);
+    Ok(())
+}

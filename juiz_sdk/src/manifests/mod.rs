@@ -47,7 +47,7 @@ pub use output_manifest::{
     OutputManifest, OutputProfile, PrimitiveManifest, PrimitiveProfile, StructManifest,
     StructProfile,
 };
-pub use process_manifest::ProcessManifest;
+pub use process_manifest::{ProcessManifest, RunOn};
 pub use process_profile::ProcessProfile;
 pub use topic_manifest::TopicManifest;
 pub use topic_profile::TopicProfile;
