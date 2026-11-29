@@ -499,3 +499,25 @@ fn capsule_lock_as_value_and_null_setters() {
         assert_eq!(cap.as_value().unwrap(), &Value::Null);
     }
 }
+
+/// C ABI の float の setter は NaN・無限大を "NaN"・"Infinity"・"-Infinity" にする (#683、datatype.md §4)
+#[test]
+fn float_setters_keep_non_finite_values() {
+    unsafe {
+        let mut obj = jvalue!({});
+        value_object_set_float(&mut obj, cstr("nan").as_ptr(), f64::NAN);
+        value_object_set_float(&mut obj, cstr("inf").as_ptr(), f64::INFINITY);
+        let arr = value_object_set_empty_array(&mut obj, cstr("arr").as_ptr());
+        value_array_push_float(arr, f64::NEG_INFINITY);
+        value_array_push_float(arr, 1.0);
+        assert_eq!(
+            obj,
+            jvalue!({"nan": "NaN", "inf": "Infinity", "arr": ["-Infinity", 1.0]})
+        );
+
+        let mut c = Capsule::empty();
+        assert_eq!(capsule_set_float(&mut c, f64::INFINITY), JUIZ_OK);
+        assert!(capsule_is_string(&mut c));
+        assert_eq!(c.as_value().unwrap(), &jvalue!("Infinity"));
+    }
+}

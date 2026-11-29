@@ -3,6 +3,7 @@ import { JuizClient } from "../api/client.ts";
 import { initialValue, isObject, typeLabel, type AvroType } from "../avro.ts";
 import { argInitial, argType } from "../args.ts";
 import { descriptionText, type ProcessElement } from "../model.ts";
+import { NON_FINITE_STRINGS, parseNumberText } from "../numbers.ts";
 
 // 処理を呼ぶフォーム(#197)。型付きの引数は型参照の Avro のスキーマから、
 // 型なしの引数は type_name から入力欄を作る。値は辞書の表し方(仕様 datatype.md §4)で送る。
@@ -304,27 +305,34 @@ export function ValueEditor({ type: t, value, onChange }: EditorProps) {
   }
 }
 
+function numberText(value: unknown, integer: boolean): string | undefined {
+  if (typeof value === "number") return String(value);
+  if (!integer && typeof value === "string" && NON_FINITE_STRINGS.includes(value)) return value;
+  return undefined;
+}
+
 /** 数の入力。入力中の文字列は手元に持ち、数として読めたときだけ値を変える */
 function NumberInput({ integer, value, onChange }: { integer: boolean; value: unknown; onChange: (v: unknown) => void }) {
-  const [text, setText] = useState(typeof value === "number" ? String(value) : "");
+  const [text, setText] = useState(numberText(value, integer) ?? "");
   // 外から値が変わったとき(既定値に戻す、JSON で編集)だけ入力中の文字列を合わせる
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
     setSeen(value);
-    if (typeof value === "number" && Number(text) !== value) setText(String(value));
+    const t = numberText(value, integer);
+    if (t !== undefined && parseNumberText(text, integer) !== value) setText(t);
   }
-  const n = Number(text);
-  const invalid = text.trim() === "" || !Number.isFinite(n) || (integer && !Number.isInteger(n));
+  const invalid = parseNumberText(text, integer) === undefined;
   return (
     <input
       type="text"
       inputMode={integer ? "numeric" : "decimal"}
       className={invalid ? "invalid" : undefined}
       value={text}
+      title={integer ? undefined : "数のほか NaN・Infinity・-Infinity も書けます"}
       onChange={(e) => {
         setText(e.target.value);
-        const v = Number(e.target.value);
-        if (e.target.value.trim() !== "" && Number.isFinite(v) && (!integer || Number.isInteger(v))) onChange(v);
+        const v = parseNumberText(e.target.value, integer);
+        if (v !== undefined) onChange(v);
       }}
     />
   );

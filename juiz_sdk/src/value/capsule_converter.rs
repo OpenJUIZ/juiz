@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 
+use super::capsule_ptr::lock_encoded;
 use super::converter_error::*;
 use crate::prelude::*;
-use super::capsule_ptr::lock_encoded;
 
 #[no_mangle]
 pub unsafe extern "C" fn arc_capsule_is_value(capsule: *mut Arc<Mutex<Capsule>>) -> bool {
@@ -148,7 +148,8 @@ pub unsafe extern "C" fn capsule_get_float(capsule: *mut Capsule, v: *mut f64) -
 #[no_mangle]
 pub unsafe extern "C" fn capsule_set_float(capsule: *mut Capsule, v: f64) -> i64 {
     let cap = capsule.as_mut().unwrap();
-    cap.replace_value(jvalue!(v).into());
+    // NaN・無限大は "NaN"・"Infinity"・"-Infinity" にする (datatype.md §4)
+    cap.replace_value(crate::types::float_to_value(v).into());
     JUIZ_OK
 }
 

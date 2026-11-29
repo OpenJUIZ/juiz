@@ -48,7 +48,7 @@ comptime {
 | 型付きの struct / enum(`juiz-idl -g zig` の型など) | `Object` / `String` と `schema` | 下の「[型付きの引数](#型付きの引数juiz-idl--g-zig)」 |
 | `juiz.Image` | `Image` | 下の「[画像](#画像juizimage)」 |
 
-`juiz.Value` は次の形です。`get(key)`・`asInt(T)`・`asFloat()`・`asBool()`・`asString()`・`asArray()`・`asObject()` で読めます。
+`juiz.Value` は次の形です。`get(key)`・`asInt(T)`・`asFloat()`・`asFloatOrNonFinite()`(数のほか NaN・無限大の文字列 `"NaN"`・`"Infinity"`・`"-Infinity"` も読む)・`asBool()`・`asString()`・`asArray()`・`asObject()` で読めます。
 
 ```zig
 pub const Value = union(enum) {

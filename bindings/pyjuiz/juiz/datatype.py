@@ -122,20 +122,32 @@ class _Integer(Converter):
         return v
 
 
+# 非有限の浮動小数点数の辞書での表し方 (仕様 §4、#683)
+_NON_FINITE_STRINGS = {'NaN': math.nan, 'Infinity': math.inf, '-Infinity': -math.inf}
+
+
+def float_to_value(x):
+    """float を辞書の表し方にする。NaN は 'NaN'、±無限大は 'Infinity' / '-Infinity' (仕様 §4)"""
+    if math.isnan(x):
+        return 'NaN'
+    if math.isinf(x):
+        return 'Infinity' if x > 0 else '-Infinity'
+    return x
+
+
 class _Floating(Converter):
     def __init__(self, name, limit):
         self.name = name
         self._limit = limit
 
     def to_value(self, x, path=''):
-        v = self.from_value(x, path)
-        if math.isnan(v) or math.isinf(v):
-            raise self._mismatch(path, f'{v} cannot be a dictionary value (JSON has no NaN or Infinity)')
-        return v
+        return float_to_value(self.from_value(x, path))
 
     def from_value(self, v, path=''):
+        if isinstance(v, str) and v in _NON_FINITE_STRINGS:
+            return _NON_FINITE_STRINGS[v]
         if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise self._expect(path, 'a number', v)
+            raise self._expect(path, 'a number (or "NaN", "Infinity", "-Infinity")', v)
         v = float(v)
         if self._limit is not None and abs(v) > self._limit and not math.isinf(v):
             raise self._mismatch(path, f'{v} is out of the range of {self.name}')

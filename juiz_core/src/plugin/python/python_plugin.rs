@@ -894,7 +894,8 @@ pub fn pyany_to_value(value: &Bound<PyAny>) -> PyResult<Value> {
     } else if value.is_instance_of::<PyString>() {
         Ok(Value::from(value.extract::<String>()?))
     } else if value.is_instance_of::<PyFloat>() {
-        Ok(Value::from(value.extract::<f64>()?))
+        // NaN・無限大は "NaN"・"Infinity"・"-Infinity" にする (datatype.md §4)
+        Ok(juiz_sdk::types::float_to_value(value.extract::<f64>()?))
     } else if value.is_instance_of::<PyInt>() {
         pyint_to_value(value)
     } else if value.is_instance_of::<PyList>() {
@@ -933,7 +934,7 @@ pub fn pyany_to_capsule(value: &Bound<PyAny>) -> PyResult<Capsule> {
     } else if value.is_instance_of::<PyString>() {
         Ok(Value::from(value.extract::<String>()?).into())
     } else if value.is_instance_of::<PyFloat>() {
-        Ok(Value::from(value.extract::<f64>()?).into())
+        Ok(juiz_sdk::types::float_to_value(value.extract::<f64>()?).into())
     } else if value.is_instance_of::<PyInt>() {
         Ok(pyint_to_value(value)?.into())
     } else if value.is_instance_of::<PyNone>() {

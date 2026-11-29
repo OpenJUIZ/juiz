@@ -223,7 +223,7 @@ pub fn fromValue(comptime T: type, allocator: std.mem.Allocator, v: Value) Conve
             .int, .uint => v.asInt(T) orelse error.OutOfRange,
             else => error.TypeMismatch,
         },
-        .float => return @floatCast(v.asFloat() orelse return error.TypeMismatch),
+        .float => return @floatCast(v.asFloatOrNonFinite() orelse return error.TypeMismatch),
         .optional => |o| return if (v == .null) null else try fromValue(o.child, allocator, v),
         .pointer => |p| {
             const items = v.asArray() orelse return error.TypeMismatch;

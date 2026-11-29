@@ -5,6 +5,14 @@
 const std = @import("std");
 const c = @import("c");
 
+/// NaN・無限大を表す文字列 "NaN"・"Infinity"・"-Infinity" の値。ほかの文字列は null (datatype.md §4)
+pub fn nonFiniteOf(s: []const u8) ?f64 {
+    if (std.mem.eql(u8, s, "NaN")) return std.math.nan(f64);
+    if (std.mem.eql(u8, s, "Infinity")) return std.math.inf(f64);
+    if (std.mem.eql(u8, s, "-Infinity")) return -std.math.inf(f64);
+    return null;
+}
+
 pub const Value = union(enum) {
     null,
     bool: bool,
@@ -50,6 +58,14 @@ pub const Value = union(enum) {
             .int => |v| @floatFromInt(v),
             .uint => |v| @floatFromInt(v),
             else => null,
+        };
+    }
+
+    /// float / double の値として読む。数のほか、NaN・無限大を表す文字列 "NaN"・"Infinity"・"-Infinity" も受ける (datatype.md §4、#683)
+    pub fn asFloatOrNonFinite(self: Value) ?f64 {
+        return switch (self) {
+            .string => |s| nonFiniteOf(s),
+            else => self.asFloat(),
         };
     }
 

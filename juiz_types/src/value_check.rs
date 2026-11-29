@@ -15,6 +15,46 @@ fn mismatch(t: &DataType, path: &str, reason: impl Into<String>) -> TypeError {
     }
 }
 
+/// 非有限の浮動小数点数を辞書で表す文字列 (仕様 §4)
+pub const NAN_STRING: &str = "NaN";
+pub const INFINITY_STRING: &str = "Infinity";
+pub const NEG_INFINITY_STRING: &str = "-Infinity";
+
+const NUMBER_EXPECTED: &str = "a number (or \"NaN\", \"Infinity\", \"-Infinity\")";
+
+/// `float` / `double` の値を辞書の表し方にする (仕様 §4)。
+///
+/// 有限の数は JSON の数、NaN は `"NaN"`、正の無限大は `"Infinity"`、負の無限大は `"-Infinity"` にする。
+/// `serde_json::Value::from(f64::NAN)` は `null` になってしまうので、浮動小数点数はこれで辞書にする
+pub fn float_to_value(f: f64) -> Value {
+    if f.is_nan() {
+        Value::from(NAN_STRING)
+    } else if f == f64::INFINITY {
+        Value::from(INFINITY_STRING)
+    } else if f == f64::NEG_INFINITY {
+        Value::from(NEG_INFINITY_STRING)
+    } else {
+        Value::from(f)
+    }
+}
+
+/// 辞書の値を `float` / `double` として読む (仕様 §4)。
+///
+/// JSON の数 (整数でも小数でもよい) と、文字列 `"NaN"`・`"Infinity"`・`"-Infinity"` を受け付ける。
+/// ほかの文字列 (`"nan"`、`"inf"` など) や数でない値は `None`
+pub fn float_of_value(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => match s.as_str() {
+            NAN_STRING => Some(f64::NAN),
+            INFINITY_STRING => Some(f64::INFINITY),
+            NEG_INFINITY_STRING => Some(f64::NEG_INFINITY),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// reader の型 `t` で辞書の値 `v` を読み、reader から見た値を返す (仕様 §4)。
 ///
 /// レコードの足りないフィールドは既定値で埋め、型にないキーは落とす。列挙の知らない記号は、既定値があれば既定値にする。
@@ -54,22 +94,19 @@ pub fn read_value(t: &DataType, v: &Value, path: &str) -> Result<Value> {
                 Err(expect("an integer"))
             }
         }
-        DataType::Float => match v.as_f64() {
-            Some(f) if f.abs() <= f32::MAX as f64 => Ok(v.clone()),
+        DataType::Float => match float_of_value(v) {
+            Some(f) if !f.is_finite() || f.abs() <= f32::MAX as f64 => Ok(v.clone()),
             Some(_) => Err(mismatch(
                 t,
                 path,
                 format!("{v} is out of the range of float"),
             )),
-            None => Err(expect("a number")),
+            None => Err(expect(NUMBER_EXPECTED)),
         },
-        DataType::Double => {
-            if v.is_number() {
-                Ok(v.clone())
-            } else {
-                Err(expect("a number"))
-            }
-        }
+        DataType::Double => match float_of_value(v) {
+            Some(_) => Ok(v.clone()),
+            None => Err(expect(NUMBER_EXPECTED)),
+        },
         DataType::String => {
             if v.is_string() {
                 Ok(v.clone())
@@ -221,9 +258,13 @@ fn check_constraints(
         (DataType::Optional { inner, .. }, _) => (inner, vec![(path.to_owned(), v)]),
         _ => (t, vec![(path.to_owned(), v)]),
     };
+    let number_of = |e: &Value| match items {
+        DataType::Float | DataType::Double => float_of_value(e),
+        _ => e.as_f64(),
+    };
     for (p, e) in values {
         if let (Some(x), Some(min)) = (
-            e.as_f64(),
+            number_of(e),
             attributes.get(ATTR_MINIMUM).and_then(|m| m.as_f64()),
         ) {
             if x < min {
@@ -235,7 +276,7 @@ fn check_constraints(
             }
         }
         if let (Some(x), Some(max)) = (
-            e.as_f64(),
+            number_of(e),
             attributes.get(ATTR_MAXIMUM).and_then(|m| m.as_f64()),
         ) {
             if x > max {

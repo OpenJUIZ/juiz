@@ -952,7 +952,7 @@ fn typescript_code() {
         ),
         "{code}"
     );
-    assert!(code.contains("  q: Q;\n  qs: (Q | null)[];\n  x: number | null;\n  m: Record<string, number>;\n  data: string;\n  extra: unknown;\n  e: E;\n"), "{code}");
+    assert!(code.contains("  q: Q;\n  qs: (Q | null)[];\n  x: number | null;\n  m: Record<string, number | \"NaN\" | \"Infinity\" | \"-Infinity\">;\n  data: string;\n  extra: unknown;\n  e: E;\n"), "{code}");
     // 既定値は辞書の表し方。すべてのフィールドに既定値がある record だけ default<型名> を作る
     assert!(
         code.contains("export function defaultQ(): Q {\n  return {\n    y: -1,\n    frame_id: \"k\\\"あ\",\n  };\n}"),
@@ -1295,4 +1295,25 @@ fn generated_file_path_in_uses_os_separator() {
         f.path_in(out).display().to_string(),
         expected.display().to_string()
     );
+}
+
+/// float / double の既定値に NaN・無限大 ("NaN"・"Infinity"・"-Infinity") を書ける (#683、datatype.md §4)
+#[test]
+fn non_finite_float_defaults() {
+    let model = load(
+        r#"namespace a;
+        record R { double far = "Infinity"; float near = "-Infinity"; double unknown = "NaN"; }"#,
+    );
+    let py = generate(&model, &[OutputKind::Python]).unwrap();
+    let py = &py.iter().find(|f| f.path.ends_with("__init__.py")).unwrap().contents;
+    assert!(py.contains("far: float = float('inf')"), "{py}");
+    assert!(py.contains("near: float = float('-inf')"), "{py}");
+    assert!(py.contains("unknown: float = float('nan')"), "{py}");
+    let zig = generate(&model, &[OutputKind::Zig]).unwrap();
+    let zig: String = zig.iter().map(|f| f.contents.clone()).collect();
+    assert!(zig.contains("@import(\"std\").math.inf(f64)"), "{zig}");
+    assert!(zig.contains("-@import(\"std\").math.inf(f32)"), "{zig}");
+    assert!(zig.contains("@import(\"std\").math.nan(f64)"), "{zig}");
+    // ほかの書き方は既定値にできない
+    assert!(load_str("namespace a; record R { double x = \"inf\"; }", "test.jidl").is_err());
 }

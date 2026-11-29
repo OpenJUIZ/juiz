@@ -107,8 +107,31 @@ macro_rules! impl_juiz_type_primitive {
 impl_juiz_type_primitive!(bool, Boolean, |v| v.as_bool());
 impl_juiz_type_primitive!(i32, Int, |v| v.as_i64().map(|i| i as i32));
 impl_juiz_type_primitive!(i64, Long, |v| v.as_i64());
-impl_juiz_type_primitive!(f32, Float, |v| v.as_f64().map(|f| f as f32));
-impl_juiz_type_primitive!(f64, Double, |v| v.as_f64());
+
+/// 浮動小数点数。NaN・無限大は辞書で "NaN"・"Infinity"・"-Infinity" (datatype.md §4)
+macro_rules! impl_juiz_type_float {
+    ($t:ty, $variant:ident) => {
+        impl JuizType for $t {
+            fn data_type() -> DataType {
+                DataType::$variant
+            }
+            fn to_value(&self) -> JuizResult<Value> {
+                Ok(super::float_to_value(*self as f64))
+            }
+            fn from_value(value: &Value) -> JuizResult<Self> {
+                super::check_value(&DataType::$variant, value).map_err(type_error)?;
+                super::float_of_value(value)
+                    .map(|f| f as $t)
+                    .ok_or_else(|| {
+                        conversion_error(&DataType::$variant, format!("cannot read {value}"))
+                    })
+            }
+        }
+    };
+}
+
+impl_juiz_type_float!(f32, Float);
+impl_juiz_type_float!(f64, Double);
 
 impl JuizType for String {
     fn data_type() -> DataType {

@@ -423,3 +423,25 @@ fn mismatched_typed_process_is_rejected() -> JuizResult<()> {
     assert!(r.is_err());
     Ok(())
 }
+
+/// float / double の NaN・無限大は "NaN"・"Infinity"・"-Infinity" で行き来する (#683、datatype.md §4)
+#[test]
+fn non_finite_floats_round_trip() -> JuizResult<()> {
+    with_system(|system| {
+        let args = vec![(
+            "value",
+            jvalue!({
+                "header": {"stamp": {"sec": 5}},
+                "f": "-Infinity",
+                "table": {"a": "NaN", "c": "Infinity"}
+            }),
+        )];
+        let result = call_value(system, "hs_everything_echo", args)?;
+        assert_eq!(result["f"], jvalue!("-Infinity"));
+        assert_eq!(
+            result["table"],
+            jvalue!({"a": "NaN", "b": 2.5, "c": "Infinity"})
+        );
+        Ok(())
+    })
+}

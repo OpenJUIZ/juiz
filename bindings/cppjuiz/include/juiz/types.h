@@ -11,8 +11,10 @@
 // 受け取り側が型タグ (完全名・指紋・ABI タグ) の同じ C++ の Process なら、値をそのまま const 参照で受け取る。
 // それ以外 (Rust・Python・ブローカー越し・ABI タグの違う C++) が読むときだけ辞書に encode する。
 
+#include <cmath>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -167,21 +169,36 @@ namespace juiz {
     };
 
     namespace detail {
-        // 浮動小数点の値は辞書の上で整数のこともある (仕様 §4)
+        // 浮動小数点の値は辞書の上で整数のこともある。NaN・無限大は文字列
+        // "NaN"・"Infinity"・"-Infinity" で表す (仕様 §4、#683)
         inline double number_of(const juiz::Value& v) {
             if (v.isDoubleValue()) return v.doubleValue();
             if (v.isIntValue()) return double(v.intValue());
+            if (v.isStringValue()) {
+                const std::string& s = v.stringValue();
+                if (s == "NaN") return std::numeric_limits<double>::quiet_NaN();
+                if (s == "Infinity") return std::numeric_limits<double>::infinity();
+                if (s == "-Infinity") return -std::numeric_limits<double>::infinity();
+            }
             return 0.0;
+        }
+
+        // NaN・無限大は文字列にする。libjuiz_sdk の float の setter も同じにするが、
+        // juiz::Value のまま比べたり見せたりしても同じになるように、ここで変える
+        inline juiz::Value float_value(double d) {
+            if (std::isnan(d)) return juiz::Value(std::string("NaN"));
+            if (std::isinf(d)) return juiz::Value(std::string(d > 0 ? "Infinity" : "-Infinity"));
+            return juiz::Value(d);
         }
     }
 
     template<> struct type_traits<float> {
-        static juiz::Value to_value(const float& v) { return juiz::Value(double(v)); }
+        static juiz::Value to_value(const float& v) { return detail::float_value(double(v)); }
         static float from_value(const juiz::Value& v) { return float(detail::number_of(v)); }
     };
 
     template<> struct type_traits<double> {
-        static juiz::Value to_value(const double& v) { return juiz::Value(v); }
+        static juiz::Value to_value(const double& v) { return detail::float_value(v); }
         static double from_value(const juiz::Value& v) { return detail::number_of(v); }
     };
 
