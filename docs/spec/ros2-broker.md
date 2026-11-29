@@ -333,7 +333,7 @@ juiz -s http://robot1:8000 idl import-ros2 --from-system -t acme_msgs/msg/Foo -o
 
 **Humble。** 型記述サービスが無く、書き手は USER_DATA に型ハッシュを載せないので、取り込みには .msg が要る(§5.6)。書き手が型ハッシュを載せていないときは、warn のログで `msg_paths` に .msg を置くよう案内する。
 
-**DDS の TypeObject。** DDS-XTypes の TypeObject(SEDP の `PID_TYPE_INFORMATION` と TypeLookup サービス)からも型は組めるが、ROS 2 の型の記述(RIHS01・フィールドの型の ID)は DDS の型からは一意に戻らない(`char` と `uint8`、`.msg` の `byte` と `octet` など)ので、取る道には使わない。rmw ごとに TypeObject が出ているかは juiz_ros2_broker の ROS 2 の CI で調べた(§16 の Step 6)。
+**DDS の TypeObject。** DDS-XTypes の TypeObject(SEDP の `PID_TYPE_INFORMATION` と TypeLookup サービス)からも型は組めるが、ROS 2 の型の記述(RIHS01・フィールドの型の ID)は DDS の型からは一意に戻らない(`char` と `uint8`、`.msg` の `byte` と `octet` など)ので、取る道には使わない。rmw ごとに TypeObject が出ているかは juiz_ros2_broker の ROS 2 の CI(scripts/ros2-interop.sh の TYPEOBJECT 行)で調べた。Jazzy では、rmw_fastrtps_cpp・rmw_cyclonedds_cpp のどちらでも、rclcpp(`demo_nodes_cpp` の talker、std_msgs/msg/String)・rclpy(独自型 probe_msgs/msg/Probe)の書き手から TypeObject は取れなかった(TypeLookup で型が組めない)。なので TypeObject に頼る道はそもそも使えない(§16 の Step 6)。
 
 ### 7.8 型名の規則(独自型)
 
@@ -520,6 +520,7 @@ Step 6(#671)で決めたこと:
 - **`--from-node` でなく `juiz idl import-ros2 --from-system` にした**(§7.7)。`juiz` コマンドに DDS を持ち込まないため。型はブローカーが取り込んだ型を、動いている juiz の型の登録所から読む(export-ros2 の `--from-system` と同じ形)。
 - **出す側の型記述サービスは既定で出す**(conf の `type_description_service`、既定 true)。§5.5・§14 で「型記述サービスは出さない」としていたのを変えた。ROS 2 の道具(`ros2 service call`)と、ほかの juiz の取り込み(§7.7 の取る側)が .msg なしで型を読めるため。
 - **サービスの型(`type_description_interfaces`)の .msg・.srv は juiz_ros2_broker に同梱する**(§7.1 の標準メッセージと同じ扱い、NOTICE)。
+- **DDS の TypeObject は使わない**(§7.7)。Jazzy の rmw_fastrtps_cpp・rmw_cyclonedds_cpp では、rclcpp・rclpy の書き手から TypeObject が取れなかった(2026-11-29 の CI)。調べるときは、juiz(rustorb-dds)の読み手が同じ topic にいないところで見る。rustorb-dds は自分の読み手の TypeInformation も出すので、それで型が組めてしまう。
 
 Step 5(#670)で決めたこと:
 
