@@ -71,6 +71,11 @@ impl CoreWorker {
         }
     }
 
+    /// この System の UUID
+    pub fn system_uuid(&self) -> Uuid {
+        self.system_uuid
+    }
+
     /// 名前で指したつなぎ先を引くときの死活の確かめ方とつなげる種類を決める (docs/spec/naming.md §9.1)
     pub fn set_naming_probe(
         &mut self,
@@ -594,6 +599,14 @@ impl CoreWorker {
         // Container の 3D モデルのモデル情報の型 (juiz_std.model、docs/spec/container-model.md §8)
         for s in crate::models::container_model_type_schemas()? {
             registry.add_schema(&s, crate::models::CONTAINER_MODEL_TYPE_USER)?;
+        }
+        // ブローカーが取り込んだ Topic の型 (docs/spec/broker-plugin-abi.md §16.6)。止まったブローカーの分は載せない
+        for port in self.store().topic_ports.iter().filter(|p| !p.is_closed()) {
+            for (name, s) in port.imported_types() {
+                if let Err(e) = registry.add_schema(&s, &format!("topic:{name}")) {
+                    log::warn!("TypeRegistry: type {} of topic {name} is skipped ({e})", s.name);
+                }
+            }
         }
         Ok(registry)
     }
@@ -1370,7 +1383,9 @@ impl CoreWorker {
         topic.check_publisher(schema.as_ref())?;
         let process_id = process.identifier().to_string();
         self.connect_to_topic(process, topic.clone())?;
-        topic.set_publisher_type(&process_id, schema)?;
+        topic.set_publisher_type(&process_id, schema.clone())?;
+        // C ABI のブローカーの Topic の口に知らせる (docs/spec/broker-plugin-abi.md §16.4 の出すの 1)
+        crate::topics::external::notify_publish(&mut self.store_mut().topic_ports, &topic, schema.as_ref());
         Ok(())
     }
 

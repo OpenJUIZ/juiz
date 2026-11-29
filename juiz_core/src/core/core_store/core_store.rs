@@ -25,6 +25,8 @@ pub struct CoreStore {
     pub topics: HashMap<Identifier, TopicPtr>,
     /// conf の topics: の共有メモリの設定 (解決した Topic の名前 → 設定)。Topic を作るときに当てる
     pub topic_settings: HashMap<String, crate::topics::SharedMemoryConfig>,
+    /// C ABI のブローカーの Topic の口 (docs/spec/broker-plugin-abi.md §16.4)
+    pub topic_ports: Vec<std::sync::Arc<dyn crate::topics::TopicPort>>,
 
     pub processes: Box<ObjectCollection<ProcessPtr, ProcessFactoryPtr>>,
     pub containers: Box<ObjectCollection<ContainerPtr, ContainerFactoryPtr>>,
@@ -60,6 +62,7 @@ impl CoreStore {
             broker_factories_manifests: HashMap::new(),
             topics: HashMap::new(),
             topic_settings: HashMap::new(),
+            topic_ports: Vec::new(),
             //processes: RwObjectCollection::new("process"),
             processes: ObjectCollection::new("process"),
             //containers: RwObjectCollection::new("container"),
