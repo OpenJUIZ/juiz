@@ -430,3 +430,30 @@ fn export_ros2_command() {
     .unwrap();
     assert!(juiz_idl::cli::run(&cli.args).is_err());
 }
+
+/// 取り込んだ型 (import_message) から書いた .jidl は、import-ros2 が .msg から書く .jidl と同じ
+/// (`juiz idl import-ros2 --from-system`、ROS 2 ブローカー Step 6、issue #671、ros2-broker.md §7.7)
+#[test]
+fn import_ros2_types_writes_what_import_ros2_writes() {
+    let t = import_message("demo_msgs/msg/Sample", &options()).unwrap();
+    let from_types = juiz_idl::ros2::import_ros2_types(std::slice::from_ref(&t)).unwrap();
+    let from_msg = import_ros2(&[fixtures().join("demo_msgs/msg/Sample.msg")], &options()).unwrap();
+    let mut a: Vec<(PathBuf, String)> = from_types.files.iter().map(|f| (f.path.clone(), f.contents.clone())).collect();
+    let mut b: Vec<(PathBuf, String)> = from_msg.files.iter().map(|f| (f.path.clone(), f.contents.clone())).collect();
+    a.sort();
+    b.sort();
+    assert!(!a.is_empty());
+    assert_eq!(a, b);
+    // 書いた .jidl を読むと同じ指紋
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ros2_import_ros2_types");
+    let _ = std::fs::remove_dir_all(&out);
+    juiz_idl::write_files(&from_types.files, &out).unwrap();
+    let written: Vec<PathBuf> = from_types.files.iter().map(|f| out.join(&f.path)).collect();
+    let model = juiz_idl::load_files_with(&written, &Default::default()).unwrap();
+    assert_eq!(model.get_type("ros2.demo_msgs.msg.Sample").unwrap().fingerprint(), t.fingerprint());
+    // ROS 2 のメッセージの型でないレコードは書かない (警告)
+    let other = load_str("namespace acme.robot;\nrecord Foo { int x = 0; }\n", "foo.jidl").unwrap();
+    let r = juiz_idl::ros2::import_ros2_types(&[other.get_type("acme.robot.Foo").unwrap().clone()]).unwrap();
+    assert!(r.files.is_empty());
+    assert_eq!(r.warnings.len(), 1, "{:?}", r.warnings);
+}

@@ -169,7 +169,15 @@ pub struct JuizBrokerServerHost {
             reply: *const JuizFrameSender,
         ) -> i64,
     >,
+    /// 取り込む Topic の一覧 (topic_imports) が変わったことを知らせる (§16.10、ROS 2 ブローカー Step 6、#671)。
+    /// ホストは後で別のスレッドから topic_imports を読み直し、まだ取り込んでいない Topic を取り込む。
+    /// 表がこの項目を含まない (struct_size が足りない) 古いホストには無い
+    pub topic_imports_changed: Option<extern "C" fn(ctx: *mut c_void)>,
 }
+
+/// サーバーにホストが渡す表の、topic_imports_changed (§16.10) より前の大きさ (handle まで)。
+/// これより小さい表は読まない。Topic の口の読み直しを持たない古いホストの表はこの大きさ
+pub const BROKER_SERVER_HOST_BASE_SIZE: usize = std::mem::offset_of!(JuizBrokerServerHost, topic_imports_changed);
 
 /// Topic の値 1 つ (§16.1)
 #[repr(C)]
@@ -639,7 +647,7 @@ impl ServerHost {
         let Some(h) = raw.as_ref() else {
             return Err(BrokerError::with_code(JUIZ_BROKER_NULL_ARGUMENT, "host is null"));
         };
-        if h.abi_version < 1 || (h.struct_size as usize) < std::mem::size_of::<JuizBrokerServerHost>() {
+        if h.abi_version < 1 || (h.struct_size as usize) < BROKER_SERVER_HOST_BASE_SIZE {
             return Err(BrokerError::error(format!(
                 "the host table (ABI {}, {} bytes) is not supported",
                 h.abi_version, h.struct_size
@@ -649,6 +657,24 @@ impl ServerHost {
             return Err(BrokerError::with_code(JUIZ_BROKER_NULL_ARGUMENT, "host.handle is null"));
         }
         Ok(ServerHost { raw })
+    }
+
+    /// 取り込む Topic の一覧 (`topic_imports`) が変わったことをホストに知らせる (§16.10)。
+    /// ホストは後で別のスレッドから `topic_imports` を読み直すので、どのスレッドから呼んでもよく、すぐに戻る。
+    /// ホストがこの口を持たない (古い juiz) ときは何もせずに false を返す
+    pub fn topic_imports_changed(&self) -> bool {
+        // SAFETY: from_raw で確かめた。server_stop まで有効
+        let h = unsafe { &*self.raw };
+        if (h.struct_size as usize) < std::mem::size_of::<JuizBrokerServerHost>() {
+            return false;
+        }
+        match h.topic_imports_changed {
+            Some(f) => {
+                f(h.ctx);
+                true
+            }
+            None => false,
+        }
     }
 
     /// 要求を 1 つホストに処理させる。reader から要求を読ませ (len はフレームの長さ、わからなければ None)、

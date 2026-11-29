@@ -1047,17 +1047,17 @@ fn add_ipc_broker(mut manifest: Value, ipc: Option<&str>) -> JuizResult<Value> {
     Ok(manifest)
 }
 
-/// `juiz idl export-ros2 --from-system` (系を作る、ほかの juiz idl は作らない)
+/// `juiz idl export-ros2 --from-system` と `juiz idl import-ros2 --from-system` (系を作る、ほかの juiz idl は作らない)
 fn is_export_ros2_from_system(c: &SubCommands) -> bool {
-    matches!(
-        c,
+    match c {
         SubCommands::Idl {
-            args: juiz_idl::cli::IdlArgs {
-                command: Some(juiz_idl::cli::IdlCommand::ExportRos2(e)),
-                ..
-            }
-        } if e.from_system
-    )
+            args: juiz_idl::cli::IdlArgs { command: Some(juiz_idl::cli::IdlCommand::ExportRos2(e)), .. },
+        } => e.from_system,
+        SubCommands::Idl {
+            args: juiz_idl::cli::IdlArgs { command: Some(juiz_idl::cli::IdlCommand::ImportRos2(i)), .. },
+        } => i.from_system,
+        _ => false,
+    }
 }
 
 fn run(mut args: Args) -> JuizResult<()> {
@@ -1144,6 +1144,15 @@ fn run(mut args: Args) -> JuizResult<()> {
                 },
         } if export.from_system => {
             types::on_export_ros2_from_system(manifest, working_dir, export, args)
+        }
+        SubCommands::Idl {
+            args:
+                juiz_idl::cli::IdlArgs {
+                    command: Some(juiz_idl::cli::IdlCommand::ImportRos2(import)),
+                    ..
+                },
+        } if import.from_system => {
+            types::on_import_ros2_from_system(manifest, working_dir, import, args)
         }
         SubCommands::Transform { subcommand } => {
             on_transform(manifest, working_dir, subcommand, args)

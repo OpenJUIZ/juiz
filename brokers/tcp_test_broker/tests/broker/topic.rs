@@ -7,6 +7,7 @@
 //! - 取り込む: topic_imports の Topic が作られ、型の登録所に `topic:<名前>` で載る (§16.6)。
 //!   互換でない subscribe 側はつながらない (§16.4 の取り込むの 2)
 //! - 書き戻さない: 取り込んだ値を、取り込んだブローカーへ書かない (from と to が同じでも回り続けない)
+//! - 読み直す: 起動の後に一覧に足された Topic を、プラグインの知らせ (§16.10) で取り込む
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -19,6 +20,7 @@ use juiz_sdk::types::{DataType, RecordField, RecordType, TypeSchema};
 
 const LOOPBACK_PORT: i64 = 5447;
 const ECHO_PORT: i64 = 5448;
+const LATE_PORT: i64 = 5449;
 
 fn setup() {
     let _ = env_logger::try_init();
@@ -47,6 +49,7 @@ fn pose2d_strict() -> TypeSchema {
 
 static RECEIVED_IN: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 static RECEIVED_ECHO: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+static RECEIVED_LATE: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
 fn make_pose(args: CapsuleMap) -> JuizResult<Capsule> {
     let x = args.get("x")?.lock_as_value(|v| v.as_f64().unwrap_or(0.0))?;
@@ -62,6 +65,12 @@ fn record_in(args: CapsuleMap) -> JuizResult<Capsule> {
 fn record_echo(args: CapsuleMap) -> JuizResult<Capsule> {
     let v = args.get("pose")?.lock_as_value(|v| v.clone())?;
     RECEIVED_ECHO.lock().unwrap().push(v);
+    Ok(jvalue!(null).into())
+}
+
+fn record_late(args: CapsuleMap) -> JuizResult<Capsule> {
+    let v = args.get("pose")?.lock_as_value(|v| v.clone())?;
+    RECEIVED_LATE.lock().unwrap().push(v);
     Ok(jvalue!(null).into())
 }
 
@@ -205,6 +214,52 @@ fn imported_values_are_not_written_back() -> JuizResult<()> {
         assert_eq!(got, vec![jvalue!({ "x": 3.0, "y": 2.0 }); 2]);
         // 書いたのは Process の値の 1 回だけ
         assert_eq!(tcp_test_broker::loopback_written(), written + 1);
+        Ok(())
+    })
+}
+
+/// 起動の後に一覧に足された Topic は、プラグインの知らせ (topic_imports_changed、§16.10) で取り込まれる。
+/// 先にあった subscribe 側にも届き、型の登録所にも載る
+#[test]
+fn topics_added_later_are_imported() -> JuizResult<()> {
+    setup();
+    let schema = serde_json::to_value(pose2d())?;
+    System::new(jvalue!({
+        "name": "tcptest_topic_late",
+        "option": { "http_broker": { "start": false } },
+        "brokers": [ {
+            "type_name": "tcptest", "host": "127.0.0.1", "port": LATE_PORT,
+            "topic_loopback": { "from": "late/out", "to": "late/in", "schema": schema, "delay_ms": 500 }
+        } ]
+    }))?
+    .setup()?
+    .run_and_do_once(|system| {
+        register(
+            system,
+            vec![
+                (ProcessManifest::new("tl_make").use_memo(false).add_float_arg("x", "", 0.0).set_output_schema(Some(pose2d()))?, make_pose),
+                (ProcessManifest::new("tl_record").use_memo(false).add_typed_arg("pose", "", pose2d(), jvalue!({"x": 0.0, "y": 0.0}))?, record_late),
+            ],
+        )?;
+        // 起動の時点では一覧に無いので、Topic はまだ取り込まれていない (型の登録所に載らない)
+        assert!(!system.core_broker().lock()?.type_list()?.iter().any(|t| t.used_by.contains(&"topic:late/in".to_owned())));
+        let listener = create(system, "tl_record", "listener0")?;
+        subscribe(system, &listener, "late/in")?;
+        let talker = create(system, "tl_make", "talker0")?;
+        publish(system, &talker, "late/out")?;
+
+        wait_for("the late import", || {
+            system
+                .core_broker()
+                .lock()
+                .ok()
+                .and_then(|cb| cb.type_list().ok())
+                .is_some_and(|l| l.iter().any(|t| t.used_by.contains(&"topic:late/in".to_owned())))
+        });
+        talker.lock_mut()?.p_apply("x", jvalue!(4.5).into())?;
+        talker.lock()?.execute()?;
+        wait_for("the value of the late import", || !RECEIVED_LATE.lock().unwrap().is_empty());
+        assert_eq!(RECEIVED_LATE.lock().unwrap().clone(), vec![jvalue!({ "x": 4.5, "y": 2.0 })]);
         Ok(())
     })
 }

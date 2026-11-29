@@ -353,6 +353,7 @@ impl BrokerEntry {
             struct_size: std::mem::size_of::<JuizBrokerServerHost>() as u32,
             ctx: std::ptr::null_mut(),
             handle: Some(host_handle),
+            topic_imports_changed: Some(host_topic_imports_changed),
         });
         table.ctx = &*ctx as *const Arc<dyn ServerHandler> as *mut c_void;
         let mut handle: *mut c_void = std::ptr::null_mut();
@@ -703,6 +704,10 @@ pub trait ServerHandler: Send + Sync + 'static {
     /// request から要求を読み、reply で応答をちょうど 1 回送る。戻り値は §5.3 の handle の戻り値
     /// (`JUIZ_OK`・`JUIZ_BROKER_FRAME_ERROR`・`JUIZ_BROKER_SEND_FAILED`)
     fn handle(&self, peer_addr: &str, request: &mut PluginReader<'_>, reply: PluginSender<'_>) -> i64;
+
+    /// プラグインが、取り込む Topic の一覧 (topic_imports) が変わったと知らせた (§16.10)。
+    /// プラグインのどのスレッドからも呼ばれる。すぐに戻ること (読み直しは別のスレッドで)
+    fn topic_imports_changed(&self) {}
 }
 
 /// サーバーの応答の送り先 (§4 の juiz_frame_sender)
@@ -752,6 +757,14 @@ extern "C" fn host_handle(
             let _ = catch_unwind(|| log::error!("broker plugin host: handling a request {m}"));
             JUIZ_BROKER_ERROR
         }
+    }
+}
+
+extern "C" fn host_topic_imports_changed(ctx: *mut c_void) {
+    // SAFETY: ctx は RunningServer の Box<Arc<dyn ServerHandler>> を指し、server_stop が戻るまで有効
+    let handler = unsafe { &*(ctx as *const Arc<dyn ServerHandler>) };
+    if catch_unwind(AssertUnwindSafe(|| handler.topic_imports_changed())).is_err() {
+        let _ = catch_unwind(|| log::error!("broker plugin host: topic_imports_changed panicked"));
     }
 }
 

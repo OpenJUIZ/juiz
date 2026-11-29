@@ -121,6 +121,36 @@ pub(crate) fn on_export_ros2_from_system(
         })
 }
 
+/// `juiz idl import-ros2 --from-system`: 動いている juiz の型の登録所の、ROS 2 ブローカーが取り込んだ型
+/// (ros2.<package>.msg) を .jidl に書き出す (ros2-broker.md §7.7、#671)
+pub(crate) fn on_import_ros2_from_system(
+    manifest: Value,
+    working_dir: &Path,
+    import: juiz_idl::cli::ImportRos2Args,
+    args: Args,
+) -> JuizResult<()> {
+    let server = args.server.clone();
+    System::new(manifest)?
+        .set_working_dir(working_dir)
+        .start_http_broker(args.start_http_broker)
+        .setup()?
+        .run_and_do_once(|system| {
+            let proxy = crate::composite::server_proxy(system, &server)?;
+            let proxy = juiz_borrow(&proxy)?;
+            let mut types = Vec::new();
+            for e in proxy
+                .type_list()?
+                .into_iter()
+                .filter(|e| e.kind == "record")
+            {
+                let schema = proxy.type_schema(&e.identifier)?;
+                types.push(schema.validate().map_err(|e| anyhow!(JuizError::from(e)))?);
+            }
+            juiz_idl::cli::run_import_ros2_types(&import, &types).map_err(|e| anyhow!("{e}"))?;
+            Ok(())
+        })
+}
+
 /// `juiz idl export-ros2` (ファイルから)。.juizapp は types/ の .jidl・.avsc を一時ディレクトリに出して読む
 pub(crate) fn run_export_ros2_files(export: &juiz_idl::cli::ExportRos2Args) -> JuizResult<()> {
     let tmp = std::env::temp_dir().join(format!(

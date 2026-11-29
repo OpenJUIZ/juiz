@@ -34,11 +34,15 @@ impl BrokerPlugin for MemTopicBroker {
     type Server = MemTopicServer;
     type Client = NoClient;
 
-    fn start(manifest: Value, _host: ServerHost) -> Result<(MemTopicServer, String), BrokerError> {
+    fn start(manifest: Value, host: ServerHost) -> Result<(MemTopicServer, String), BrokerError> {
         let lb = &manifest["topic_loopback"];
         let s = |k: &str| lb[k].as_str().unwrap_or_default().to_owned();
         // ホストは manifest に system_uuid を足す (§16.2)。ここでは渡されたことだけを確かめる
-        let name = format!("memtopic:{}", manifest["system_uuid"].as_str().unwrap_or("none"));
+        let mut name = format!("memtopic:{}", manifest["system_uuid"].as_str().unwrap_or("none"));
+        // 一覧が変わったことを知らせる口 (§16.10)。知らせられたかを名前に付ける
+        if manifest["notify"].as_bool() == Some(true) && host.topic_imports_changed() {
+            name.push_str(":notified");
+        }
         Ok((
             MemTopicServer { loopback: (s("from"), s("to")), schema: lb.get("schema").cloned(), routes: Arc::default() },
             name,
@@ -291,4 +295,57 @@ fn topic_port_is_checked_on_load() {
     let e = load().unwrap();
     assert_eq!(e.info().topic, Some(2));
     assert!(!e.has_topic_port());
+}
+
+/// 一覧が変わったことを数えるホストの処理 (§16.10)
+#[derive(Default)]
+struct CountingHandler {
+    echo: EchoHandler,
+    changed: std::sync::atomic::AtomicUsize,
+}
+
+impl super::host::ServerHandler for CountingHandler {
+    fn handle(&self, peer_addr: &str, request: &mut super::host::PluginReader<'_>, reply: super::host::PluginSender<'_>) -> i64 {
+        self.echo.handle(peer_addr, request, reply)
+    }
+
+    fn topic_imports_changed(&self) {
+        self.changed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn imports_changed_reaches_the_host() {
+    let e = entry();
+    let handler = Arc::new(CountingHandler::default());
+    let server = e
+        .start_server(&jvalue!({ "topic_loopback": { "from": "out", "to": "in" }, "system_uuid": "u2", "notify": true }), handler.clone())
+        .unwrap();
+    assert_eq!(server.name(), "memtopic:u2:notified");
+    assert_eq!(handler.changed.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+extern "C" fn no_handle(
+    _ctx: *mut std::ffi::c_void,
+    _peer_addr: JuizBytes,
+    _request: *const JuizFrameReader,
+    _reply: *const JuizFrameSender,
+) -> i64 {
+    JUIZ_OK
+}
+
+/// 読み直しの口を持たない古いホストの表 (handle まで) も読め、知らせる口は何もせずに false (§16.10)
+#[test]
+fn old_host_table_has_no_imports_changed() {
+    let table = JuizBrokerServerHost {
+        abi_version: 1,
+        struct_size: BROKER_SERVER_HOST_BASE_SIZE as u32,
+        ctx: std::ptr::null_mut(),
+        handle: Some(no_handle),
+        topic_imports_changed: None,
+    };
+    let host = unsafe { ServerHost::from_raw(&table) }.unwrap();
+    assert!(!host.topic_imports_changed());
+    let small = JuizBrokerServerHost { struct_size: (BROKER_SERVER_HOST_BASE_SIZE - 1) as u32, ..table };
+    assert!(unsafe { ServerHost::from_raw(&small) }.is_err());
 }

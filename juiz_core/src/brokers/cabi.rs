@@ -26,7 +26,7 @@ use crate::brokers::{
     localize_request, Broker, BrokerFactory, BrokerProxy, BrokerProxyFactory, BrokerPtr, CRUDBroker,
     CRUDBrokerProxy, CRUDBrokerProxyHolder, CoreBrokerPtr,
 };
-use crate::brokers::cabi_topic::CabiTopicPort;
+use crate::brokers::cabi_topic::{CabiTopicPort, ImportsWatch};
 use crate::core::CoreWorker;
 use crate::prelude::*;
 
@@ -123,6 +123,7 @@ impl BrokerFactory for CabiBrokerFactory {
             starting: None,
             core_broker: self.core_broker.clone(),
             topic_port: Arc::new(Mutex::new(None)),
+            imports_watch: Arc::new(ImportsWatch::default()),
         }))
     }
 }
@@ -138,6 +139,8 @@ pub struct CabiBroker {
     core_broker: CoreBrokerPtr,
     /// Topic の口 (§16)。プラグインが持っていて、サーバーが起動したときだけ
     topic_port: Arc<Mutex<Option<Arc<CabiTopicPort>>>>,
+    /// プラグインが「取り込む Topic の一覧が変わった」と知らせたときに読み直す (§16.10)
+    imports_watch: Arc<ImportsWatch>,
 }
 
 impl std::fmt::Debug for CabiBroker {
@@ -172,10 +175,12 @@ impl Broker for CabiBroker {
         }
         let core_broker = self.core_broker.clone();
         let topic_port = self.topic_port.clone();
+        let imports_watch = self.imports_watch.clone();
         let handler = Arc::new(CabiServerHandler {
             crud: crud.clone(),
             type_name: type_name.clone(),
             limits: frame_limits(&manifest),
+            imports_watch: imports_watch.clone(),
         });
         // server_start は待ち受けを始めるまでブロックするので、別のスレッドで呼ぶ (§6.1)
         let t = std::thread::Builder::new()
@@ -205,8 +210,10 @@ impl Broker for CabiBroker {
                             log::error!("{type_name} broker: the topic port can not be used. {e:#}");
                         }
                         if let Ok(mut p) = topic_port.lock() {
-                            *p = Some(port);
+                            *p = Some(port.clone());
                         }
+                        // これより後の知らせ (と、これより前に来ていた知らせ) で一覧を読み直す (§16.10)
+                        imports_watch.attach(port, core_broker.clone());
                     }
                     match crud.lock() {
                         Ok(mut c) => {
@@ -254,6 +261,7 @@ impl Broker for CabiBroker {
             let _ = t.join();
         }
         // Topic の口のハンドルを閉じてから server_stop を呼ぶ (§16.4)
+        self.imports_watch.detach();
         if let Some(port) = juiz_lock(&self.topic_port)?.take() {
             port.close();
         }
@@ -394,6 +402,7 @@ pub struct CabiServerHandler {
     crud: Arc<Mutex<CRUDBroker>>,
     type_name: String,
     limits: FrameLimits,
+    imports_watch: Arc<ImportsWatch>,
 }
 
 impl CabiServerHandler {
@@ -503,6 +512,10 @@ impl ServerHandler for CabiServerHandler {
                 JUIZ_BROKER_SEND_FAILED
             }
         }
+    }
+
+    fn topic_imports_changed(&self) {
+        self.imports_watch.changed();
     }
 }
 

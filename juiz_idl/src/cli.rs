@@ -272,9 +272,20 @@ pub fn run_export_ros2(args: &ExportRos2Args) -> Result<(), IdlError> {
 
 #[derive(Args, Clone, Debug)]
 pub struct ImportRos2Args {
-    /// 入力ファイル (<package>/msg/<Name>.msg、<package>/srv/<Name>.srv、または .idl)
-    #[arg(required = true)]
+    /// 入力ファイル (<package>/msg/<Name>.msg、<package>/srv/<Name>.srv、または .idl)。--from-system のときは書かない
+    #[arg(required_unless_present = "from_system")]
     pub files: Vec<PathBuf>,
+
+    /// 動いている juiz (juiz -s <サーバー> で選ぶ) の型の登録所 (type/list・type/schema) から、ROS 2 ブローカーが
+    /// 取り込んだ ROS 2 のメッセージの型 (ros2.<package>.msg) を読む。.msg が手元に無く、ブローカーが ROS 2 の
+    /// 型記述サービスから作った型を .jidl にする (ros2-broker.md §7.7)。juiz idl だけで使える
+    #[arg(long, conflicts_with = "files")]
+    pub from_system: bool,
+
+    /// --from-system で書く型 (<package>/msg/<Name> か juiz の完全名、繰り返し可)。参照している型も書く。
+    /// 省略時は ROS 2 のメッセージの型を全部
+    #[arg(short = 't', long = "type", value_name = "TYPE", requires = "from_system")]
+    pub types: Vec<String>,
 
     /// 出力先のディレクトリ (この下の ros2/<package>/… に書く)
     #[arg(short = 'o', long = "out-dir", default_value = ".")]
@@ -290,8 +301,13 @@ pub struct ImportRos2Args {
     pub no_std_map: bool,
 }
 
-/// `juiz idl import-ros2` を実行する。書いた .jidl は読み直して検査する
+/// `juiz idl import-ros2` を実行する。書いた .jidl は読み直して検査する。--from-system は juiz idl が読む
 pub fn run_import_ros2(args: &ImportRos2Args) -> Result<(), IdlError> {
+    if args.from_system {
+        return Err(IdlError::Generate {
+            message: "--from-system is read only by 'juiz idl import-ros2' (not juiz-idl)".to_owned(),
+        });
+    }
     let options = Ros2ImportOptions {
         search_dirs: args.include_dirs.clone(),
         std_map: !args.no_std_map,
@@ -299,6 +315,57 @@ pub fn run_import_ros2(args: &ImportRos2Args) -> Result<(), IdlError> {
     }
     .with_ament_prefix_path();
     let imported = import_ros2(&args.files, &options)?;
+    for w in imported.warnings.iter() {
+        eprintln!("warning: {w}");
+    }
+    write_files(&imported.files, &args.out_dir)?;
+    let written: Vec<PathBuf> = imported
+        .files
+        .iter()
+        .map(|f| f.path_in(&args.out_dir))
+        .collect();
+    load_files_with(&written, &LoadOptions::default())?;
+    for p in written.iter() {
+        println!("{}", p.display());
+    }
+    Ok(())
+}
+
+/// `juiz idl import-ros2 --from-system` の型を読み終えた後: `types` (型の登録所の名前付き型) のうち ROS 2 の
+/// メッセージの型 (`args.types` で選んだもの) を .jidl にして書く (ros2-broker.md §7.7、#671)
+pub fn run_import_ros2_types(args: &ImportRos2Args, types: &[DataType]) -> Result<(), IdlError> {
+    let is_ros = |t: &DataType| {
+        matches!(t, DataType::Record(r) if r.namespace.starts_with("ros2.") && r.namespace.ends_with(".msg"))
+    };
+    let selected: Vec<DataType> = if args.types.is_empty() {
+        types.iter().filter(|t| is_ros(t)).cloned().collect()
+    } else {
+        let mut out = Vec::new();
+        for name in args.types.iter() {
+            // <package>/msg/<Name> (か <package>/<Name>) は ros2.<package>.msg.<Name>
+            let parts: Vec<&str> = name.split('/').collect();
+            let full = match parts.as_slice() {
+                [p, "msg", n] | [p, n] => format!("ros2.{p}.msg.{n}"),
+                _ => name.clone(),
+            };
+            match types.iter().find(|t| t.full_name().as_deref() == Some(full.as_str())) {
+                Some(t) => out.push(t.clone()),
+                None => {
+                    return Err(IdlError::Generate {
+                        message: format!("the type '{name}' ({full}) is not in the type registry of the system"),
+                    })
+                }
+            }
+        }
+        out
+    };
+    if selected.is_empty() {
+        return Err(IdlError::Generate {
+            message: "the system has no ROS 2 message types (ros2.<package>.msg); take a ROS 2 topic in with the ros2 broker first"
+                .to_owned(),
+        });
+    }
+    let imported = crate::ros2::import_ros2_types(&selected)?;
     for w in imported.warnings.iter() {
         eprintln!("warning: {w}");
     }
