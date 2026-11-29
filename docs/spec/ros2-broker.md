@@ -369,7 +369,7 @@ juiz の Topic は、サブシステム・主系の間を juiz の仕組み(topi
 ## 11. 配布とテスト
 
 - `juiz broker install ros2` で入れる(broker-plugin-abi.md §10)。§10.3 の名前の表に `ros2` → `https://github.com/OpenJUIZ/juiz_ros2_broker` を足す(Step 3)。
-- juiz_ros2_broker は crates.io に出さない。juiz_sdk・テストの juiz_core・broker_suite は juiz の git の依存(Zenoh と同じ、broker-plugin-abi.md §15 の Step 4)。juiz_idl は crates.io の版でよい(型の変換だけに使い、ABI の境界を越えないため)。rustorb-dds と rustorb-dds-ros2 は、rustorb-dds-ros2 が crates.io に出るまで同じ rev の git の依存にする(出たら版の指定に替える)。
+- juiz_ros2_broker は crates.io に出さない。juiz_sdk・テストの juiz_core・broker_suite は juiz の git の依存(Zenoh と同じ、broker-plugin-abi.md §15 の Step 4)。juiz_idl は crates.io の版でよい(型の変換だけに使い、ABI の境界を越えないため)。rustorb-dds と rustorb-dds-ros2 は crates.io の同じ版(0.4.0 から)。
 - テスト:
   - juiz 同士: broker_suite(Step 3)。broker_suite の `RemoteBroker::address` で、テストのポートから `t<ポート>:77` の名前を作る(ドメイン 77)。発見はループバックだけにする(`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、§4.4)。
   - ROS 2 の Topic の層: ROS 2 を使わない、rustorb-dds の読み手・書き手を相手にした単体テスト(名前、型、値の変換、輪と二重配送の規則)を本体の CI で、ros:jazzy の docker イメージの別ジョブで `ros2 topic echo`・`ros2 topic pub`・demo の talker / listener との両向きを、Fast DDS と Cyclone DDS で(Step 4)。ROS 2 のジョブは時間がかかるので、PR では変更のあったときだけ走らせてよい。
@@ -436,7 +436,7 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 
 Step 3(#668)で変えたこと・決めたこと:
 
-- **rustorb-dds は git の依存にする**(§11)。Step 0 では crates.io の版としていたが、ROS 2 層(rustorb-dds-ros2、#666)と、それが使う rustorb-dds 本体の追加(発見した書き手の USER_DATA を引く口)がまだ crates.io に無い。participant を Step 3 から `RosParticipant` で作り(§4.4)、Step 4 で同じ participant に Topic の層を載せるため、両方を同じ rev にそろえる。
+- **rustorb-dds-ros2 も使う**(§11)。participant を Step 3 から `RosParticipant` で作り(§4.4)、Step 4 で同じ participant に Topic の層を載せるため。rustorb-dds-ros2 と、それが使う rustorb-dds 本体の追加(発見した書き手の USER_DATA を引く口)は 0.4.0 で crates.io に出たので、両方を 0.4.0 にする(最初の PR では出る前だったので git の依存にしていた)。
 - **ENTITY_NAME は付けない**(§4.4)。rustorb-dds の `ParticipantConfig` に参加者の名前の口が無い。要るときは rustorb-dds に頼む。
 - **発見の範囲は ROS 2 の環境変数**(§4.4)。テストと CI(とくに macOS のランナー)ではループバックだけにしないと発見が通らないことがある(rustorb-dds の試験と同じ)。conf のキーにしなかったのは、participant をドメインごとに共有するため。
 - **`ros2` だけの名前は自動の名前にする**(§3)。conf に `name` が無いとき、ホストは `default_port` の無いブローカーに仮の名前 `ros2` を入れて `server_start` を呼ぶので、プラグインからは「書いていない」と見分けられない。
