@@ -246,6 +246,7 @@ juiz の schema から ROS の型を組むときの対応。datatype.md §10 の
 - **フィールドは名前で対応させる**(対応表の付け替えの後)。juiz の値にあって ROS の型に無いフィールドは捨てる。ROS の型にあって juiz の値に無いフィールドは ROS のゼロ値(datatype.md §25.1 の既定値と同じ)にする。ROS → juiz では、juiz の型の既定値を使う(datatype.md §4 のレコードの読み方)。
 - **出すときは Topic の型で読む。** Topic の型は、`topic_publish` で渡された型参照(最初に publish を始めた型付きの Process の戻り値の型、broker-plugin-abi.md §16.2)。後から別の、互換な型(datatype.md §7)の Process が同じ Topic に publish しても、値は Topic の型として読んで(datatype.md §4)書く。
 - **数の幅**は範囲を検査して変える(`long` → `int32` など)。範囲外・NaN を整数にするなどで変換できない値は、その標本を書かず(読まず)、Topic ごとに最初の 1 回は warn、以後は debug のログを出す。publish の呼び出しはエラーにしない(Topic の push と同じく、送れない宛先があっても送り手を止めない、#67)。
+- `float32`・`float64` の NaN・無限大は、juiz の値では `"NaN"`・`"Infinity"`・`"-Infinity"`(datatype.md §4)。両向きともこの形で変える。
 - 固定長配列の長さ・長さ制限は、合わなければ同じく捨てる(切り詰め・埋めはしない)。
 - `uint64` で 2^63 以上の値は juiz の `long` に入らないので、ROS → juiz では捨てる(datatype.md §25.1)。
 - 定数は値に入れない。
@@ -447,7 +448,7 @@ Step 4(#669)で変えたこと・決めたこと:
 - **`export: typed` でも、`direction: from_ros` の項目の Topic は出さない**(§5.1)。
 - **conf の `topics[].juiz` は Topic の完全な名前(ネームスペース付き)と比べる**(§5.3)。
 - **自分の participant の書いた標本は、書き手の GUID の participant の部分(prefix)で見分ける**(§9.1)。conf を使わずに作った System などで `system_uuid` が無いときは、印を `juiz=-;` にする(§9.2)。
-- **ROS → juiz で NaN・Infinity を含む標本は捨てる**(§7.3)。juiz の値(datatype.md §4)に表せないため。`sensor_msgs/msg/LaserScan` の `ranges` の `inf`(届かない)が届かなくなるので、扱いは後で決める。
+- **ROS → juiz の NaN・無限大は `"NaN"`・`"Infinity"`・`"-Infinity"` で渡す**(§7.3、datatype.md §4、#683)。`sensor_msgs/msg/LaserScan` の `ranges` の `inf`(届かない)もそのまま届く。juiz → ROS でもこの 3 つの文字列を NaN・無限大にする。
 - **QoS の不一致は、DataWriter・DataReader の incompatible QoS の状態で見て、Topic ごとに 1 回 warn**(§5.4)。
 - **ROS 2 との確認**(§11): ros:jazzy のコンテナのジョブ(juiz_ros2_broker の `.github/workflows/ros2.yml`、`scripts/ros2-interop.sh`)で、Fast DDS と Cyclone DDS それぞれについて、`ros2 topic echo`・`ros2 topic pub`・demo_nodes_cpp の talker / listener と、`std_msgs/msg/String`・`geometry_msgs/msg/Twist`・独自型(`acme.robot.Status` → `acme_robot_msgs/msg/Status`)を両向きに確かめる。独自型は書き出した .msg を colcon でビルドしたパッケージで読み、`ros2 topic info -v` で juiz の書き手と ROS 2 の読み手の型ハッシュが同じことも見る(Step 5 の確かめの先取り)。USER_DATA の `juiz=…;` を ROS 2 の rmw が気にしないこと(§9.2)は、これらが通ることで確かめる。
 - **同梱する標準メッセージ**(§7.1): `builtin_interfaces`(Time・Duration)、`std_msgs`(Header と、上の基本型の 6 つ)、`geometry_msgs`(Point・Vector3・Quaternion・Pose・Twist・PoseStamped・Transform・TransformStamped)、`sensor_msgs`(Imu・LaserScan・Range)。ROS 2 Jazzy のファイルをそのまま `ros2_msgs/` に置き、ライブラリに埋め込む。
