@@ -31,6 +31,7 @@ fn import(inputs: &[&str], std_map: bool) -> Ros2Import {
         &Ros2ImportOptions {
             search_dirs: Vec::new(),
             std_map,
+            ..Default::default()
         },
     )
     .unwrap()
@@ -43,6 +44,7 @@ fn import_err(inputs: &[&str], search_dirs: Vec<PathBuf>) -> String {
         &Ros2ImportOptions {
             search_dirs,
             std_map: true,
+            ..Default::default()
         },
     )
     .unwrap_err()
@@ -334,6 +336,7 @@ fn import_errors() {
         &Ros2ImportOptions {
             search_dirs: vec![fixtures().join("extra")],
             std_map: true,
+            ..Default::default()
         },
     )
     .unwrap();
