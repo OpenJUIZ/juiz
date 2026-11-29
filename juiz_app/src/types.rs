@@ -116,9 +116,69 @@ pub(crate) fn on_export_ros2_from_system(
                 let schema = proxy.type_schema(&e.identifier)?;
                 types.push(schema.validate().map_err(|e| anyhow!(JuizError::from(e)))?);
             }
-            juiz_idl::cli::run_export_ros2_types(&export, &types).map_err(|e| anyhow!("{e}"))?;
+            let services = if export.services { system_service_specs(&*proxy)? } else { vec![] };
+            juiz_idl::cli::run_export_ros2_types_and_services(&export, &types, &services)
+                .map_err(|e| anyhow!("{e}"))?;
             Ok(())
         })
+}
+
+/// `--from-system --services`: 動いている System の Process・ContainerProcess の型 (同じ型は 1 つ) をサービスにする
+/// (ros2-broker.md §17.4、#673)。ROS 2 から取り込んだ Process (language が ros2) と、型の決まらない引数・戻り値を
+/// 持つ Process は書かずに知らせる
+fn system_service_specs(
+    proxy: &dyn BrokerProxy,
+) -> JuizResult<Vec<juiz_idl::ros2::Ros2ServiceSpec>> {
+    use juiz_sdk::types::DataType;
+    let mut profiles = Vec::new();
+    for id in proxy.process_list(true, None)? {
+        profiles.push(proxy.process_profile(&id)?);
+    }
+    for id in proxy.container_process_list(true, None)? {
+        profiles.push(proxy.container_process_profile(&id)?);
+    }
+    let mut out: Vec<juiz_idl::ros2::Ros2ServiceSpec> = Vec::new();
+    for p in profiles {
+        let m = p.into_manifest();
+        if m.language == "ros2" || out.iter().any(|s| s.type_name == m.type_name) {
+            continue;
+        }
+        let skip = |why: String| eprintln!("process type '{}' is not written as a service: {why}", m.type_name);
+        let output = match m.output_schema.as_ref().map(|s| s.validate()) {
+            Some(Ok(t)) => t,
+            Some(Err(e)) => {
+                skip(e.to_string());
+                continue;
+            }
+            None => {
+                skip("the return value has no type".to_owned());
+                continue;
+            }
+        };
+        let mut arguments = Vec::new();
+        for a in m.arguments.iter() {
+            match a.effective_schema().map(|s| s.validate()) {
+                Some(Ok(t)) => arguments.push((a.name.clone(), t)),
+                Some(Err(e)) => {
+                    skip(format!("argument '{}': {e}", a.name));
+                    break;
+                }
+                None => {
+                    skip(format!("argument '{}' has no type", a.name));
+                    break;
+                }
+            }
+        }
+        if arguments.len() != m.arguments.len() {
+            continue;
+        }
+        if output == DataType::Image || arguments.iter().any(|(_, t)| *t == DataType::Image) {
+            skip("images are not carried by services".to_owned());
+            continue;
+        }
+        out.push(juiz_idl::ros2::Ros2ServiceSpec { type_name: m.type_name.clone(), arguments, output });
+    }
+    Ok(out)
 }
 
 /// `juiz idl import-ros2 --from-system`: 動いている juiz の型の登録所の、ROS 2 ブローカーが取り込んだ型

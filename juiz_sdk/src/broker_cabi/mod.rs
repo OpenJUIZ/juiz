@@ -40,11 +40,15 @@ pub use crate::cabi::{JuizBytes, JuizBytesSink};
 pub mod host;
 mod topic;
 pub use topic::{TopicDecl, TopicInfo, TopicPublisher, TopicSink, TopicSubscriber};
+mod service;
+pub use service::{ProcessInfo, ServiceArgument, ServiceClient, ServiceDecl, ServiceExport, ServiceHandler};
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod topic_tests;
+#[cfg(test)]
+mod service_tests;
 
 /// この juiz_sdk が作る入口の表の、ブローカーの ABI の版 (§9)。Rust プラグインの ABI の版とは別に数える
 pub const BROKER_ABI_VERSION: u32 = 1;
@@ -246,6 +250,19 @@ pub struct JuizTopicSink {
     pub deliver: Option<extern "C" fn(ctx: *mut c_void, sample: *const JuizTopicSample) -> i64>,
 }
 
+/// 出した Process の呼び出し口 (§17.1)。ホストが用意し、service_unexport が戻るまで有効
+#[repr(C)]
+pub struct JuizServiceHandler {
+    pub abi_version: u32,
+    pub struct_size: u32,
+    pub ctx: *mut c_void,
+    /// Process を呼ぶ。args は引数の辞書の MessagePack、戻り値の MessagePack を out に書く (§17.3)。
+    /// Process が戻るまで戻らない
+    pub call: Option<
+        extern "C" fn(ctx: *mut c_void, args: JuizBytes, out: *const JuizBytesSink, error: *const JuizBytesSink) -> i64,
+    >,
+}
+
 /// info: プラグインの情報の JSON を out に書く (§3.3)
 pub type JuizBrokerInfoFn = extern "C" fn(out: *const JuizBytesSink) -> i64;
 /// init: 読み込んだ直後に 1 回だけ呼ぶ (§3.4)
@@ -303,6 +320,39 @@ pub type JuizBrokerTopicSubscribeFn = extern "C" fn(
 /// topic_unsubscribe (§16.1)
 pub type JuizBrokerTopicUnsubscribeFn = extern "C" fn(subscriber: *mut c_void);
 
+/// service_imports: 取り込むサービスの一覧の JSON を out に書く (§17.1・§17.2)
+pub type JuizBrokerServiceImportsFn =
+    extern "C" fn(server: *mut c_void, out: *const JuizBytesSink, error: *const JuizBytesSink) -> i64;
+/// service_open: 取り込むサービスを使い始める。使わないなら *client を null にして 0 を返す (§17.1)
+pub type JuizBrokerServiceOpenFn = extern "C" fn(
+    server: *mut c_void,
+    service_json: JuizBytes,
+    client: *mut *mut c_void,
+    error: *const JuizBytesSink,
+) -> i64;
+/// service_call: 取り込んだサービスを呼ぶ。応答が来るまで戻らない (§17.1・§17.3)
+pub type JuizBrokerServiceCallFn = extern "C" fn(
+    client: *mut c_void,
+    args: JuizBytes,
+    out: *const JuizBytesSink,
+    error: *const JuizBytesSink,
+) -> i64;
+/// service_close (§17.1)
+pub type JuizBrokerServiceCloseFn = extern "C" fn(client: *mut c_void);
+/// service_export: Process を外のサービスとして出し始める。出さないなら *service を null にして 0 を返す (§17.1)
+pub type JuizBrokerServiceExportFn = extern "C" fn(
+    server: *mut c_void,
+    process_json: JuizBytes,
+    handler: *const JuizServiceHandler,
+    service: *mut *mut c_void,
+    error: *const JuizBytesSink,
+) -> i64;
+/// service_unexport (§17.1)
+pub type JuizBrokerServiceUnexportFn = extern "C" fn(service: *mut c_void);
+
+/// Process の口の版 (§17.1)。info の `"service"` に書く
+pub const SERVICE_PORT_VERSION: u32 = 1;
+
 /// Topic の口の版 (§16.1)。info の `"topic"` に書く
 pub const TOPIC_PORT_VERSION: u32 = 1;
 /// [`JuizTopicSample::encoding`] の 1: MessagePack の値 (§16.3)
@@ -347,11 +397,22 @@ pub struct JuizBrokerEntry {
     pub topic_unpublish: Option<JuizBrokerTopicUnpublishFn>,
     pub topic_subscribe: Option<JuizBrokerTopicSubscribeFn>,
     pub topic_unsubscribe: Option<JuizBrokerTopicUnsubscribeFn>,
+    // ---- Process の口 (§17.1)。info の "service": 1 のときだけホストが使う。ROS 2 ブローカー Step 8 (#673) で足した ----
+    pub service_imports: Option<JuizBrokerServiceImportsFn>,
+    pub service_open: Option<JuizBrokerServiceOpenFn>,
+    pub service_call: Option<JuizBrokerServiceCallFn>,
+    pub service_close: Option<JuizBrokerServiceCloseFn>,
+    pub service_export: Option<JuizBrokerServiceExportFn>,
+    pub service_unexport: Option<JuizBrokerServiceUnexportFn>,
 }
 
 /// Topic の口 (§16) より前の表の大きさ (client_close まで)。これより小さい表は読まない。
 /// Topic の口を持たない古いプラグインの表はこの大きさ
 pub const BROKER_ENTRY_BASE_SIZE: usize = std::mem::offset_of!(JuizBrokerEntry, topic_imports);
+
+/// Process の口 (§17) より前の表の大きさ (topic_unsubscribe まで)。#673 より前の juiz_sdk で作った
+/// プラグインの表はこの大きさ。これより小さければ Process の口は無い
+pub const BROKER_ENTRY_TOPIC_SIZE: usize = std::mem::offset_of!(JuizBrokerEntry, service_imports);
 
 // SAFETY: 表は static に置く読むだけのもので、abi_marker は静的な C 文字列を指す
 unsafe impl Sync for JuizBrokerEntry {}
@@ -385,6 +446,12 @@ impl JuizBrokerEntry {
             topic_unpublish: None,
             topic_subscribe: None,
             topic_unsubscribe: None,
+            service_imports: None,
+            service_open: None,
+            service_call: None,
+            service_close: None,
+            service_export: None,
+            service_unexport: None,
         }
     }
 
@@ -404,6 +471,25 @@ impl JuizBrokerEntry {
         self.topic_unpublish = Some(topic_unpublish);
         self.topic_subscribe = Some(topic_subscribe);
         self.topic_unsubscribe = Some(topic_unsubscribe);
+        self
+    }
+
+    /// Process の口の 6 つの関数を足す (§17.1)。export_broker_plugin! が使う
+    pub const fn with_service_port(
+        mut self,
+        service_imports: JuizBrokerServiceImportsFn,
+        service_open: JuizBrokerServiceOpenFn,
+        service_call: JuizBrokerServiceCallFn,
+        service_close: JuizBrokerServiceCloseFn,
+        service_export: JuizBrokerServiceExportFn,
+        service_unexport: JuizBrokerServiceUnexportFn,
+    ) -> Self {
+        self.service_imports = Some(service_imports);
+        self.service_open = Some(service_open);
+        self.service_call = Some(service_call);
+        self.service_close = Some(service_close);
+        self.service_export = Some(service_export);
+        self.service_unexport = Some(service_unexport);
         self
     }
 }
@@ -848,6 +934,26 @@ pub trait ServerHandle: Send + Sync + 'static {
     fn topic_subscribe(&self, _topic: TopicInfo, _sink: TopicSink) -> Result<Option<Box<dyn TopicSubscriber>>, BrokerError> {
         Ok(None)
     }
+
+    /// Process の口 (§17) を持つか。true にすると info に `"service": 1` を書き、ホストが下の 3 つを呼ぶ。
+    /// false (既定) なら Process の口は無い
+    const SERVICES: bool = false;
+
+    /// 取り込むサービスの一覧 (§17.2)。起動の後に 1 回だけ呼ばれる。ホストはこれを Process として作る
+    fn service_imports(&self) -> Result<Vec<ServiceDecl>, BrokerError> {
+        Ok(Vec::new())
+    }
+
+    /// 取り込むサービスを使い始める (§17.4)。使わないなら None。返した値を落とすと service_close
+    fn service_open(&self, _service: ServiceDecl) -> Result<Option<Box<dyn ServiceClient>>, BrokerError> {
+        Ok(None)
+    }
+
+    /// Process を外のサービスとして出し始める (§17.4)。出さないなら None。返した値を落とすと service_unexport。
+    /// 外から要求が来たら handler.call で Process を呼ぶ。落とされたら処理中の call が戻るのを待ち、以後は呼ばない (§17.5)
+    fn service_export(&self, _process: ProcessInfo, _handler: ServiceHandler) -> Result<Option<Box<dyn ServiceExport>>, BrokerError> {
+        Ok(None)
+    }
 }
 
 /// クライアント。同じ値で同時にいくつ request を呼んでもよいように作る (§5.4)
@@ -913,6 +1019,7 @@ fn read_manifest(manifest_json: JuizBytes) -> Result<serde_json::Value, BrokerEr
 #[doc(hidden)]
 pub mod glue {
     use super::*;
+    pub use super::service::glue::*;
     pub use super::topic::glue::*;
 
     /// info の JSON (§3.3)
@@ -927,6 +1034,9 @@ pub mod glue {
             });
             if let Some(port) = T::DEFAULT_PORT {
                 v["default_port"] = serde_json::json!(port);
+            }
+            if <T::Server as ServerHandle>::SERVICES {
+                v["service"] = serde_json::json!(SERVICE_PORT_VERSION);
             }
             if <T::Server as ServerHandle>::TOPICS {
                 v["topic"] = serde_json::json!(TOPIC_PORT_VERSION);
@@ -1136,6 +1246,14 @@ macro_rules! define_broker_entry {
                 $crate::broker_cabi::glue::topic_unpublish,
                 $crate::broker_cabi::glue::topic_subscribe::<$t>,
                 $crate::broker_cabi::glue::topic_unsubscribe,
+            )
+            .with_service_port(
+                $crate::broker_cabi::glue::service_imports::<$t>,
+                $crate::broker_cabi::glue::service_open::<$t>,
+                $crate::broker_cabi::glue::service_call,
+                $crate::broker_cabi::glue::service_close,
+                $crate::broker_cabi::glue::service_export::<$t>,
+                $crate::broker_cabi::glue::service_unexport,
             );
             &__JUIZ_BROKER_ENTRY
         }

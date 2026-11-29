@@ -205,6 +205,7 @@ cd ros2_ws && colcon build
 - 名前は `<名前空間の . を _ にしたもの>_msgs/msg/<型の名前>`。標準メッセージに置き換わる juiz_std の型 (`juiz_std.geometry.Twist` → `geometry_msgs/msg/Twist`) と、import-ros2 で取り込んだ型は書かずに依存にします。
 - `-t <完全名>` で型を選べます。`--map`・`--rename`・`--no-std-map` はブローカーの対応表と同じにしてください。
 - juiz の型を変えたら (既定値つきのフィールドを足すなど、juiz では互換な変更でも) 書き出し直してビルドし直します。
+- `--services` を付けると、process・container_process の宣言 (`--from-system` なら動いている Process の型) から ROS 2 の service の型 (`srv/<名前>.srv`) も書きます。Request は引数を順に並べたもの、Response はフィールド `result` 1 つです (`add_two` → `juiz_srvs/srv/AddTwo`、`acme.robot.move_to` → `acme_robot_msgs/srv/MoveTo`)。ROS 2 ブローカーが Process を service として出すときと同じ型です (§17.4)。
 
 詳しくは仕様書 docs/spec/ros2-broker.md の §7.9 を見てください。
 

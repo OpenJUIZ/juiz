@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use juiz_types::DataType;
 
 use crate::ros2::{
-    export_ros2_packages, import_ros2, Ros2ExportOptions, Ros2ImportOptions, Ros2PackageOptions,
+    export_ros2_packages_with_services, import_ros2, Ros2ExportOptions, Ros2ImportOptions, Ros2PackageOptions,
 };
 use crate::{
     generate_with, load_files_with, write_files, ExternNamespace, GenerateOptions, IdlError,
@@ -154,6 +154,11 @@ pub struct ExportRos2Args {
     #[arg(long)]
     pub include_ros2: bool,
 
+    /// Process の型 (.jidl の process 宣言。--from-system では動いている juiz の型付きの Process) の .srv も書く
+    /// (ROS 2 ブローカーが Process を ROS 2 の service として出すときの型、ros2-broker.md §17.4)
+    #[arg(long)]
+    pub services: bool,
+
     /// package.xml の version
     #[arg(long = "pkg-version", default_value = "0.0.0")]
     pub pkg_version: String,
@@ -209,6 +214,38 @@ impl ExportRos2Args {
 
 /// `juiz idl export-ros2` の型を読み終えた後: `types` (読んだ名前付き型) から `args.types` を選び、パッケージを書く
 pub fn run_export_ros2_types(args: &ExportRos2Args, types: &[DataType]) -> Result<(), IdlError> {
+    run_export_ros2_types_and_services(args, types, &[])
+}
+
+/// .jidl の process 宣言 (と container の Process) を、サービスを書くための Process の型にする (ros2-broker.md §17.4)
+pub fn service_specs_of(signatures: &[crate::model::Signatures]) -> Result<Vec<crate::ros2::Ros2ServiceSpec>, IdlError> {
+    let mut out = Vec::new();
+    let processes = signatures
+        .iter()
+        .flat_map(|s| s.processes.iter().chain(s.containers.iter().flat_map(|c| c.container_processes.iter())));
+    for p in processes {
+        let schema_type = |s: &juiz_types::TypeSchema| {
+            s.validate().map_err(|e| IdlError::Generate { message: format!("process '{}': {e}", p.type_name) })
+        };
+        let mut arguments = Vec::new();
+        for a in p.arguments.iter() {
+            arguments.push((a.name.clone(), schema_type(&a.schema)?));
+        }
+        out.push(crate::ros2::Ros2ServiceSpec {
+            type_name: p.type_name.clone(),
+            arguments,
+            output: schema_type(&p.output_schema)?,
+        });
+    }
+    Ok(out)
+}
+
+/// [`run_export_ros2_types`] に、Process の型から作るサービス (`--services`) を足したもの
+pub fn run_export_ros2_types_and_services(
+    args: &ExportRos2Args,
+    types: &[DataType],
+    services: &[crate::ros2::Ros2ServiceSpec],
+) -> Result<(), IdlError> {
     let options = args.package_options()?;
     let strict = !args.types.is_empty();
     let selected: Vec<DataType> = if strict {
@@ -235,12 +272,15 @@ pub fn run_export_ros2_types(args: &ExportRos2Args, types: &[DataType]) -> Resul
     } else {
         types.to_vec()
     };
-    let packages = export_ros2_packages(&selected, &options, strict)?;
+    let packages = export_ros2_packages_with_services(&selected, services, &options, strict)?;
     for w in packages.warnings.iter() {
         eprintln!("warning: {w}");
     }
     for (juiz, ros) in packages.ros_types.iter() {
         eprintln!("{juiz} -> {ros}");
+    }
+    for (ros, process) in packages.services.iter() {
+        eprintln!("process {process} -> {ros}");
     }
     write_files(&packages.files, &args.out_dir)?;
     for f in packages.files.iter() {
@@ -267,7 +307,8 @@ pub fn run_export_ros2(args: &ExportRos2Args) -> Result<(), IdlError> {
     }
     .with_env_import_path();
     let model = load_files_with(&args.files, &load)?;
-    run_export_ros2_types(args, &model.types)
+    let services = if args.services { service_specs_of(&model.signatures)? } else { Vec::new() };
+    run_export_ros2_types_and_services(args, &model.types, &services)
 }
 
 #[derive(Args, Clone, Debug)]

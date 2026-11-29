@@ -734,11 +734,18 @@ impl CoreWorker {
                 .check_not_registered(&id.to_string())?;
         }
         let p = arc_pf.lock()?.create_process(manifest)?;
-        Ok(self
+        let p = self
             .store_mut()
             .processes
             .register(&p.identifier().to_string(), p)?
-            .clone())
+            .clone();
+        // C ABI のブローカーの Process の口に知らせる (docs/spec/broker-plugin-abi.md §17.4 の出すの 1)
+        crate::brokers::cabi_service::notify_created(
+            &self.store().service_ports,
+            &p,
+            crate::brokers::cabi_service::KIND_PROCESS,
+        );
+        Ok(p)
     }
 
     pub fn destroy_process_ref(
@@ -752,6 +759,7 @@ impl CoreWorker {
         self.store()
             .transformations
             .remove_listeners_of_process(&identifier.to_string())?;
+        crate::brokers::cabi_service::notify_removed(&self.store().service_ports, &identifier.to_string());
         self.store_mut()
             .processes
             .deregister_by_id(&identifier.to_string())
@@ -1033,11 +1041,17 @@ impl CoreWorker {
         container.lock_mut()?.register_process(p.clone())?;
         let id = p.identifier().clone();
         log::debug!("id: {:?}, {:?}", id, id.to_string());
-        Ok(self
+        let p = self
             .store_mut()
             .container_processes
             .register(&id.to_string(), p)?
-            .clone())
+            .clone();
+        crate::brokers::cabi_service::notify_created(
+            &self.store().service_ports,
+            &p,
+            crate::brokers::cabi_service::KIND_CONTAINER_PROCESS,
+        );
+        Ok(p)
     }
 
     pub fn destroy_container_process_ref(
@@ -1051,6 +1065,7 @@ impl CoreWorker {
         self.store()
             .transformations
             .remove_listeners_of_process(&identifier.to_string())?;
+        crate::brokers::cabi_service::notify_removed(&self.store().service_ports, &identifier.to_string());
         let process = self
             .store_mut()
             .container_processes

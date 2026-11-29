@@ -11,12 +11,18 @@ mod export;
 mod idl;
 mod msg;
 mod package;
+mod service;
 
 pub use export::{
     export_ros2, is_field_name, is_message_name, is_package_name, ros_type_name, std_ros_type,
     Ros2Export, Ros2ExportOptions, Ros2Message,
 };
-pub use package::{export_ros2_packages, message_depends, Ros2PackageOptions, Ros2Packages};
+pub use package::{
+    export_ros2_packages, export_ros2_packages_with_services, message_depends, Ros2PackageOptions, Ros2Packages,
+};
+pub use service::{
+    export_ros2_service, service_ros_type_name, Ros2ServiceExport, Ros2ServiceSpec, DEFAULT_SRV_PACKAGE, RESULT_FIELD,
+};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -382,6 +388,60 @@ pub fn import_message(type_name: &str, options: &Ros2ImportOptions) -> Result<Da
         ..Default::default()
     };
     im.named_type(package, name, type_name)
+}
+
+/// 取り込んだ ROS 2 のサービスの型 (`import_service` の結果、ros2-broker.md §17.2)
+#[derive(Clone, Debug)]
+pub struct Ros2ServiceTypes {
+    /// Request のレコード (`ros2.<package>.srv.<Name>_Request`)
+    pub request: DataType,
+    /// Response のレコード (`ros2.<package>.srv.<Name>_Response`)
+    pub response: DataType,
+}
+
+/// ROS 2 のサービスの型 `type_name` (`<package>/srv/<Name>`) を探し先 (`<dir>/<package>/srv/<Name>.srv`) か
+/// [`Ros2ImportOptions::texts`] (`<package>/srv/<Name>` → 文) から読み、Request・Response を juiz の型にする
+/// (ROS 2 ブローカーの service の取り込み、ros2-broker.md §17.2)。`juiz idl import-ros2` が .srv から書く .jidl の
+/// Request・Response と同じ指紋になる
+pub fn import_service(type_name: &str, options: &Ros2ImportOptions) -> Result<Ros2ServiceTypes, IdlError> {
+    let parts: Vec<&str> = type_name.split('/').collect();
+    let (package, name) = match parts.as_slice() {
+        [p, "srv", n] => (*p, *n),
+        _ => {
+            return Err(IdlError::Generate {
+                message: format!("'{type_name}' is not a ROS 2 service type (<package>/srv/<Name>)"),
+            })
+        }
+    };
+    let file = format!("{package}/srv/{name}.srv");
+    let mut text = None;
+    for dir in options.search_dirs.iter() {
+        let path = dir.join(package).join("srv").join(format!("{name}.srv"));
+        if path.is_file() {
+            text = Some(std::fs::read_to_string(&path).map_err(|e| io_error(&path, e))?);
+            break;
+        }
+    }
+    let text = match text.or_else(|| options.texts.get(&format!("{package}/srv/{name}")).cloned()) {
+        Some(t) => t,
+        None => {
+            return Err(IdlError::Generate {
+                message: format!(
+                    "service {type_name} is not found. Add the directory that has {package}/srv/ to the search \
+                     directories, or set {AMENT_PREFIX_PATH_ENV} (source the ROS 2 setup script)"
+                ),
+            })
+        }
+    };
+    let s = msg::parse_srv(&text, package, name, &file)?;
+    let mut im = Importer {
+        options: options.clone(),
+        ..Default::default()
+    };
+    Ok(Ros2ServiceTypes {
+        request: im.record_of(&s.request)?,
+        response: im.record_of(&s.response)?,
+    })
 }
 
 /// 取り込んだ ROS 2 のメッセージの juiz の型 (名前空間 `ros2.<package>.msg` のレコード) を、`juiz idl import-ros2` が

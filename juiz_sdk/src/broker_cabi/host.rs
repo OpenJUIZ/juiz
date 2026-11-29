@@ -42,6 +42,8 @@ pub struct BrokerInfo {
     pub topic: Option<u32>,
     /// Topic の値の形 (§16.11)。info に `"topic_encodings"` が無ければ `[1]` (MessagePack だけ)
     pub topic_encodings: Vec<u32>,
+    /// Process の口の版 (§17.1)。info に `"service"` が無ければ None
+    pub service: Option<u32>,
 }
 
 impl BrokerInfo {
@@ -79,6 +81,14 @@ impl BrokerInfo {
                     .ok_or_else(|| format!("info.topic is not a version number ({t})"))?,
             ),
         };
+        let service = match v.get("service") {
+            None | Some(Value::Null) => None,
+            Some(t) => Some(
+                t.as_u64()
+                    .and_then(|x| u32::try_from(x).ok())
+                    .ok_or_else(|| format!("info.service is not a version number ({t})"))?,
+            ),
+        };
         let topic_encodings = match v.get(TOPIC_ENCODINGS_KEY) {
             None | Some(Value::Null) => vec![TOPIC_ENCODING_MSGPACK],
             Some(Value::Array(a)) => a
@@ -93,6 +103,7 @@ impl BrokerInfo {
             abi_version,
             topic,
             topic_encodings,
+            service,
             plugin_name: s("plugin_name")?,
             plugin_version: s("plugin_version")?,
             build_info: v.get("build_info").and_then(|x| x.as_str()).map(|x| x.to_owned()),
@@ -119,6 +130,8 @@ pub struct BrokerEntry {
     client_close: JuizBrokerClientCloseFn,
     /// Topic の口 (§16)。info に `"topic": 1` があるときだけ
     topic: Option<TopicFns>,
+    /// Process の口 (§17)。info に `"service": 1` があるときだけ
+    service: Option<ServiceFns>,
     /// ライブラリを外さないために持つもの (juiz_core の `Arc<Library>`)。組み込みなら None
     _keep: Option<Arc<dyn Any + Send + Sync>>,
 }
@@ -144,6 +157,20 @@ struct TopicFns {
     unpublish: JuizBrokerTopicUnpublishFn,
     subscribe: JuizBrokerTopicSubscribeFn,
     unsubscribe: JuizBrokerTopicUnsubscribeFn,
+}
+
+/// このホストが使える Process の口の版 (§17.1)
+pub const SUPPORTED_SERVICE_PORT_VERSIONS: &[u32] = &[SERVICE_PORT_VERSION];
+
+/// Process の口の 6 つの関数 (§17.1)
+#[derive(Clone, Copy)]
+struct ServiceFns {
+    imports: JuizBrokerServiceImportsFn,
+    open: JuizBrokerServiceOpenFn,
+    call: JuizBrokerServiceCallFn,
+    close: JuizBrokerServiceCloseFn,
+    export: JuizBrokerServiceExportFn,
+    unexport: JuizBrokerServiceUnexportFn,
 }
 
 fn load_error(plugin: &str, message: impl Into<String>) -> anyhow::Error {
@@ -226,7 +253,8 @@ impl BrokerEntry {
         let missing = |what: &str| load_error(plugin, format!("the entry table has no '{what}' (null)"));
         let info_fn = field!(info).ok_or_else(|| missing("info"))?;
         let init_fn = field!(init).ok_or_else(|| missing("init"))?;
-        let has_topic_fields = struct_size >= std::mem::size_of::<JuizBrokerEntry>();
+        let has_topic_fields = struct_size >= BROKER_ENTRY_TOPIC_SIZE;
+        let has_service_fields = struct_size >= std::mem::size_of::<JuizBrokerEntry>();
         let entry = BrokerEntry {
             plugin: plugin.to_owned(),
             info: BrokerInfo {
@@ -238,6 +266,7 @@ impl BrokerEntry {
                 default_port: None,
                 topic: None,
                 topic_encodings: vec![TOPIC_ENCODING_MSGPACK],
+                service: None,
             },
             server_start: field!(server_start).ok_or_else(|| missing("server_start"))?,
             server_stop: field!(server_stop).ok_or_else(|| missing("server_stop"))?,
@@ -245,6 +274,7 @@ impl BrokerEntry {
             client_request: field!(client_request).ok_or_else(|| missing("client_request"))?,
             client_close: field!(client_close).ok_or_else(|| missing("client_close"))?,
             topic: None,
+            service: None,
             _keep: keep,
         };
 
@@ -288,7 +318,7 @@ impl BrokerEntry {
                         format!(
                             "info has \"topic\": {} but the entry table is {struct_size} bytes, smaller than {} bytes",
                             TOPIC_PORT_VERSION,
-                            std::mem::size_of::<JuizBrokerEntry>()
+                            BROKER_ENTRY_TOPIC_SIZE
                         ),
                     ));
                 }
@@ -299,6 +329,38 @@ impl BrokerEntry {
                     unpublish: field!(topic_unpublish).ok_or_else(|| missing("topic_unpublish"))?,
                     subscribe: field!(topic_subscribe).ok_or_else(|| missing("topic_subscribe"))?,
                     unsubscribe: field!(topic_unsubscribe).ok_or_else(|| missing("topic_unsubscribe"))?,
+                })
+            }
+        };
+
+        // Process の口 (§17.1)。info に "service" があるときだけ見る
+        let service = match info.service {
+            None => None,
+            Some(v) if !SUPPORTED_SERVICE_PORT_VERSIONS.contains(&v) => {
+                log::warn!(
+                    "broker plugin ({plugin}) '{}' has service port version {v}, which this juiz does not support. The service port is not used. Update juiz.",
+                    info.type_name
+                );
+                None
+            }
+            Some(_) => {
+                if !has_service_fields {
+                    return Err(load_error(
+                        plugin,
+                        format!(
+                            "info has \"service\": {} but the entry table is {struct_size} bytes, smaller than {} bytes",
+                            SERVICE_PORT_VERSION,
+                            std::mem::size_of::<JuizBrokerEntry>()
+                        ),
+                    ));
+                }
+                Some(ServiceFns {
+                    imports: field!(service_imports).ok_or_else(|| missing("service_imports"))?,
+                    open: field!(service_open).ok_or_else(|| missing("service_open"))?,
+                    call: field!(service_call).ok_or_else(|| missing("service_call"))?,
+                    close: field!(service_close).ok_or_else(|| missing("service_close"))?,
+                    export: field!(service_export).ok_or_else(|| missing("service_export"))?,
+                    unexport: field!(service_unexport).ok_or_else(|| missing("service_unexport"))?,
                 })
             }
         };
@@ -324,12 +386,17 @@ impl BrokerEntry {
             info.plugin_version,
             info.build_info.as_deref().unwrap_or("unknown")
         );
-        Ok(Arc::new(BrokerEntry { info, topic, ..entry }))
+        Ok(Arc::new(BrokerEntry { info, topic, service, ..entry }))
     }
 
     /// Topic の口 (§16) を使えるか
     pub fn has_topic_port(&self) -> bool {
         self.topic.is_some()
+    }
+
+    /// Process の口 (§17) を使えるか
+    pub fn has_service_port(&self) -> bool {
+        self.service.is_some()
     }
 
     pub fn info(&self) -> &BrokerInfo {
@@ -396,6 +463,7 @@ impl BrokerEntry {
                 _ctx: ctx,
                 name: String::new(),
                 topic_handles: Mutex::new(Vec::new()),
+                service_handles: Mutex::new(Vec::new()),
             };
             drop(r);
             return Err(self.call_error("server_start", "returned no name".to_owned()));
@@ -407,6 +475,7 @@ impl BrokerEntry {
             _ctx: ctx,
             name,
             topic_handles: Mutex::new(Vec::new()),
+            service_handles: Mutex::new(Vec::new()),
         })
     }
 
@@ -791,6 +860,8 @@ pub struct RunningServer {
     name: String,
     /// Topic の口で作ったハンドル。server_stop の前に閉じる (§16.4)
     topic_handles: Mutex<Vec<Arc<TopicHandleInner>>>,
+    /// Process の口で作ったハンドル。server_stop の前に閉じる (§17.4)
+    service_handles: Mutex<Vec<Arc<ServiceHandleInner>>>,
 }
 
 // SAFETY: handle はプラグインのサーバーで、server_stop はどのスレッドから呼んでもよい (§5.3)
@@ -811,8 +882,9 @@ impl RunningServer {
 
 impl Drop for RunningServer {
     fn drop(&mut self) {
-        // Topic の口のハンドルをすべて閉じてから server_stop を呼ぶ (§16.4)
+        // Topic の口と Process の口のハンドルをすべて閉じてから server_stop を呼ぶ (§16.4・§17.4)
         self.close_topic_handles();
+        self.close_service_handles();
         let h = std::mem::replace(&mut self.handle, std::ptr::null_mut());
         if !h.is_null() {
             let stop = self.entry.server_stop;
@@ -1101,6 +1173,264 @@ impl RunningServer {
         });
         self.keep_handle(&inner);
         Ok(Some(TopicSubscriberHandle { inner }))
+    }
+}
+
+// ---- Process の口 (§17) ----
+
+/// 出した Process を呼ぶ関数 (§17.4 の出すの 3)。引数は引数の辞書の MessagePack。戻り値は戻り値の MessagePack か、
+/// 失敗の文 (ホストは `JUIZ_BROKER_HOST_REFUSED` で返す)。プラグインのスレッドから (並行に) 呼ばれる
+pub type ServiceCallFn = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + Send + Sync;
+
+/// 出すときにプラグインに渡した呼び出し口と、その ctx。service_unexport が戻るまで持つ (§17.5)
+struct HandlerKeep {
+    _table: Box<JuizServiceHandler>,
+    _ctx: Box<Arc<ServiceCallFn>>,
+}
+// SAFETY: 中身は作った後に読むだけ。ctx の関数は Send + Sync
+unsafe impl Send for HandlerKeep {}
+unsafe impl Sync for HandlerKeep {}
+
+struct ServiceHandleInner {
+    entry: Arc<BrokerEntry>,
+    name: String,
+    /// true なら出している Process (service_unexport で閉じる)、false なら取り込んだサービス (service_close)
+    exported: bool,
+    ptr: std::sync::RwLock<HandlePtr>,
+    _handler: Option<HandlerKeep>,
+}
+
+impl ServiceHandleInner {
+    fn fns(&self) -> ServiceFns {
+        self.entry.service.expect("the handle is made only through the service port")
+    }
+
+    fn is_closed(&self) -> bool {
+        self.ptr.read().map(|p| p.0.is_null()).unwrap_or(true)
+    }
+
+    /// service_close・service_unexport を 1 回だけ呼ぶ。処理中の service_call が戻るのを待つ
+    fn close(&self) {
+        let mut guard = self.ptr.write().unwrap_or_else(|e| e.into_inner());
+        let h = std::mem::replace(&mut guard.0, std::ptr::null_mut());
+        if h.is_null() {
+            return;
+        }
+        let fns = self.fns();
+        let f = if self.exported { fns.unexport } else { fns.close };
+        if catch_unwind(|| f(h)).is_err() {
+            let what = if self.exported { "service_unexport" } else { "service_close" };
+            log::error!("broker plugin ({}) '{ENTRY_SYMBOL}.{what}' ({}) panicked", self.entry.plugin, self.name);
+        }
+    }
+}
+
+/// 取り込んだサービス (§17.4 の取り込む)。落とすと service_close を呼ぶ。サーバーを止めるときにも閉じられる
+pub struct ServiceClientHandle {
+    inner: Arc<ServiceHandleInner>,
+}
+
+impl ServiceClientHandle {
+    /// 引数の辞書 (MessagePack) で外のサービスを呼び、戻り値 (MessagePack) を返す (service_call)。応答が来るまで戻らない。
+    /// 閉じた後なら何もせずにエラー
+    pub fn call(&self, args: &[u8]) -> Result<Vec<u8>, CallFailure> {
+        let guard = self.inner.ptr.read().unwrap_or_else(|e| e.into_inner());
+        if guard.0.is_null() {
+            return Err(CallFailure { code: JUIZ_BROKER_ERROR, message: "the broker is stopped".to_owned() });
+        }
+        let call = self.inner.fns().call;
+        let h = guard.0;
+        let (code, out, error) =
+            super::service::collect_two(|out, err| guard_call(|| call(h, JuizBytes::from_slice(args), out, err)));
+        if code < 0 {
+            return Err(CallFailure { code, message: message_of(code, error) });
+        }
+        Ok(out.unwrap_or_else(|| super::service::NIL.to_vec()))
+    }
+
+    /// service_close を呼ぶ。処理中の呼び出しが戻るまで待つ。2 回目からは何もしない
+    pub fn close(&self) {
+        self.inner.close()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+
+    /// 取り込んだサービスの (Process の) 名前
+    pub fn name(&self) -> &str {
+        &self.inner.name
+    }
+}
+
+impl Drop for ServiceClientHandle {
+    fn drop(&mut self) {
+        self.inner.close()
+    }
+}
+
+/// 出している Process (§17.4 の出す)。落とすと service_unexport を呼ぶ。サーバーを止めるときにも閉じられる
+pub struct ServiceExportHandle {
+    inner: Arc<ServiceHandleInner>,
+}
+
+impl ServiceExportHandle {
+    /// service_unexport を呼ぶ。処理中の call が戻るまで待つ。2 回目からは何もしない
+    pub fn close(&self) {
+        self.inner.close()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+
+    /// 出している Process の名前
+    pub fn name(&self) -> &str {
+        &self.inner.name
+    }
+}
+
+impl Drop for ServiceExportHandle {
+    fn drop(&mut self) {
+        self.inner.close()
+    }
+}
+
+extern "C" fn host_service_call(ctx: *mut c_void, args: JuizBytes, out: *const JuizBytesSink, error: *const JuizBytesSink) -> i64 {
+    // SAFETY: ctx は ServiceHandleInner の HandlerKeep の Box<Arc<ServiceCallFn>> を指し、service_unexport が戻るまで有効
+    let f = unsafe { &*(ctx as *const Arc<ServiceCallFn>) };
+    // SAFETY: プラグインは args を呼び出しの間有効に保つ
+    let Some(args) = (unsafe { args.as_slice() }) else {
+        return JUIZ_BROKER_NULL_ARGUMENT;
+    };
+    let write = |sink: *const JuizBytesSink, bytes: &[u8]| {
+        // SAFETY: プラグインは sink を呼び出しの間有効に保つ
+        if let Some(s) = unsafe { sink.as_ref() } {
+            if let Some(w) = s.write {
+                w(s.ctx, JuizBytes::from_slice(bytes));
+            }
+        }
+    };
+    // ホストの panic を境界の外へ出さない (§17.5)
+    match catch_unwind(AssertUnwindSafe(|| f(args))) {
+        Ok(Ok(reply)) => {
+            write(out, &reply);
+            JUIZ_OK
+        }
+        Ok(Err(message)) => {
+            write(error, message.as_bytes());
+            JUIZ_BROKER_HOST_REFUSED
+        }
+        Err(p) => {
+            let m = super::panic_message(p.as_ref());
+            let _ = catch_unwind(|| log::error!("broker plugin host: calling an exported process {m}"));
+            write(error, m.as_bytes());
+            JUIZ_BROKER_HOST_REFUSED
+        }
+    }
+}
+
+impl RunningServer {
+    /// Process の口 (§17) を使えるか
+    pub fn has_service_port(&self) -> bool {
+        self.entry.service.is_some()
+    }
+
+    fn service_fns(&self, func: &str) -> JuizResult<ServiceFns> {
+        self.entry
+            .service
+            .ok_or_else(|| self.entry.call_error(func, "the broker has no service port".to_owned()))
+    }
+
+    fn keep_service_handle(&self, inner: &Arc<ServiceHandleInner>) {
+        let mut hs = self.service_handles.lock().unwrap_or_else(|e| e.into_inner());
+        hs.retain(|h| !h.is_closed());
+        hs.push(inner.clone());
+    }
+
+    /// 閉じていない Process の口のハンドルをすべて閉じる (§17.4 の「止める」)
+    pub fn close_service_handles(&self) {
+        let hs = std::mem::take(&mut *self.service_handles.lock().unwrap_or_else(|e| e.into_inner()));
+        for h in hs {
+            h.close();
+        }
+    }
+
+    /// 取り込むサービスの一覧 (service_imports、§17.2)
+    pub fn service_imports(&self) -> JuizResult<Vec<ServiceDecl>> {
+        let fns = self.service_fns("service_imports")?;
+        let h = self.handle;
+        let mut out: Option<Vec<u8>> = None;
+        let (code, error) = collect_bytes(|err| {
+            let (code, o) = collect_bytes(|out_sink| guard_call(|| (fns.imports)(h, out_sink, err)));
+            out = o;
+            code
+        });
+        if code < 0 {
+            return Err(self.entry.call_error("service_imports", message_of(code, error)));
+        }
+        let bytes = out.ok_or_else(|| self.entry.call_error("service_imports", "wrote nothing".to_owned()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| self.entry.call_error("service_imports", format!("wrote an invalid list ({e})")))
+    }
+
+    /// 取り込むサービスを使い始める (service_open、§17.4)。プラグインが使わないなら None
+    pub fn service_open(&self, service: &ServiceDecl) -> JuizResult<Option<ServiceClientHandle>> {
+        let fns = self.service_fns("service_open")?;
+        let json = serde_json::to_vec(service)?;
+        let h = self.handle;
+        let mut client: *mut c_void = std::ptr::null_mut();
+        let (code, error) =
+            collect_bytes(|err| guard_call(|| (fns.open)(h, JuizBytes::from_slice(&json), &mut client, err)));
+        if code < 0 {
+            return Err(self.entry.call_error("service_open", format!("{} ({})", message_of(code, error), service.name)));
+        }
+        if client.is_null() {
+            return Ok(None);
+        }
+        let inner = Arc::new(ServiceHandleInner {
+            entry: self.entry.clone(),
+            name: service.name.clone(),
+            exported: false,
+            ptr: std::sync::RwLock::new(HandlePtr(client)),
+            _handler: None,
+        });
+        self.keep_service_handle(&inner);
+        Ok(Some(ServiceClientHandle { inner }))
+    }
+
+    /// Process を外のサービスとして出し始める (service_export、§17.4)。call はプラグインのスレッドから呼ばれる。
+    /// プラグインが出さないなら None
+    pub fn service_export(&self, process: &ProcessInfo, call: Arc<ServiceCallFn>) -> JuizResult<Option<ServiceExportHandle>> {
+        let fns = self.service_fns("service_export")?;
+        let json = serde_json::to_vec(process)?;
+        let ctx: Box<Arc<ServiceCallFn>> = Box::new(call);
+        let table = Box::new(JuizServiceHandler {
+            abi_version: 1,
+            struct_size: std::mem::size_of::<JuizServiceHandler>() as u32,
+            ctx: &*ctx as *const Arc<ServiceCallFn> as *mut c_void,
+            call: Some(host_service_call),
+        });
+        let h = self.handle;
+        let mut service: *mut c_void = std::ptr::null_mut();
+        let (code, error) = collect_bytes(|err| {
+            guard_call(|| (fns.export)(h, JuizBytes::from_slice(&json), &*table, &mut service, err))
+        });
+        if code < 0 {
+            return Err(self.entry.call_error("service_export", format!("{} ({})", message_of(code, error), process.name)));
+        }
+        if service.is_null() {
+            return Ok(None);
+        }
+        let inner = Arc::new(ServiceHandleInner {
+            entry: self.entry.clone(),
+            name: process.name.clone(),
+            exported: true,
+            ptr: std::sync::RwLock::new(HandlePtr(service)),
+            _handler: Some(HandlerKeep { _table: table, _ctx: ctx }),
+        });
+        self.keep_service_handle(&inner);
+        Ok(Some(ServiceExportHandle { inner }))
     }
 }
 

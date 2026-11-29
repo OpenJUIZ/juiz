@@ -457,3 +457,58 @@ fn import_ros2_types_writes_what_import_ros2_writes() {
     assert!(r.files.is_empty());
     assert_eq!(r.warnings.len(), 1, "{:?}", r.warnings);
 }
+
+/// `juiz-idl export-ros2 --services` は Process の宣言から .srv を書く (ROS 2 ブローカー Step 8、issue #673、ros2-broker.md §17.4)
+#[test]
+fn export_ros2_services_command() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ros2_export_services");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("calc.jidl"),
+        "namespace acme.calc;\nrecord Point { double x; double y; }\nprocess long add_two(long a, long b = 1);\nprocess void go(Point goal);\n",
+    )
+    .unwrap();
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        args: juiz_idl::cli::IdlArgs,
+    }
+    let out = dir.join("out");
+    let cli = Cli::try_parse_from([
+        "juiz-idl".as_ref(),
+        "export-ros2".as_ref(),
+        dir.join("calc.jidl").as_os_str(),
+        "--services".as_ref(),
+        "-o".as_ref(),
+        out.as_os_str(),
+    ])
+    .unwrap();
+    juiz_idl::cli::run(&cli.args).unwrap();
+    // jidl の Process の型の名前には名前空間が付かない (実行中の型の名前と同じ) ので juiz_srvs に入る
+    let pkg = out.join("juiz_srvs");
+    let srv = std::fs::read_to_string(pkg.join("srv/AddTwo.srv")).unwrap();
+    let body: Vec<&str> = srv.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect();
+    assert_eq!(body, ["int64 a", "int64 b", "---", "int64 result"]);
+    let srv = std::fs::read_to_string(pkg.join("srv/Go.srv")).unwrap();
+    assert!(srv.contains("acme_calc_msgs/Point goal"), "{srv}");
+    assert!(out.join("acme_calc_msgs/msg/Point.msg").exists());
+    let cmake = std::fs::read_to_string(pkg.join("CMakeLists.txt")).unwrap();
+    assert!(cmake.contains("\"srv/AddTwo.srv\"") && cmake.contains("DEPENDENCIES acme_calc_msgs"), "{cmake}");
+    let xml = std::fs::read_to_string(pkg.join("package.xml")).unwrap();
+    assert!(xml.contains("<depend>acme_calc_msgs</depend>"), "{xml}");
+
+    // --services が無ければ .srv は書かない
+    let out2 = dir.join("out2");
+    let cli = Cli::try_parse_from([
+        "juiz-idl".as_ref(),
+        "export-ros2".as_ref(),
+        dir.join("calc.jidl").as_os_str(),
+        "-o".as_ref(),
+        out2.as_os_str(),
+    ])
+    .unwrap();
+    juiz_idl::cli::run(&cli.args).unwrap();
+    assert!(!out2.join("juiz_srvs").exists());
+}

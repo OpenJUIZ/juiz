@@ -7,13 +7,18 @@
 //!
 //! manifest のキー: `host` (既定 0.0.0.0)、`port` (既定 7510、0 は空いているポート)、`name` (クライアント)、
 //! `timeout_ms` (クライアントの応答の待ち時間、既定 10000)、
-//! `topic_loopback` (サーバー、`{ from: <Topic>, to: <Topic>, schema: <型参照>, delay_ms: <ミリ秒> }`)
+//! `topic_loopback` (サーバー、`{ from: <Topic>, to: <Topic>, schema: <型参照>, delay_ms: <ミリ秒> }`)、
+//! `service_loopback` (サーバー、`{ from: <Process>, to: <Process>, type_name, arguments, output_schema }`)
 //!
 //! Topic の口 (§16.7): `topic_loopback` があると、`from` の Topic に書かれた値を `to` の Topic の取り込みとして
 //! 返す。同じ System の中で、出す・取り込むの両方と、取り込んだ値を書き戻さないこと (§16.4) を試せる。
 //! 取り込みの値は専用のスレッドから順に deliver する (§16.5)。
 //! `delay_ms` を書くと、`to` は起動の時点では一覧 (topic_imports) に無く、その時間の後に一覧に足して
 //! ホストに知らせる (§16.10 の読み直しの試験)。
+//!
+//! Process の口 (§17.7): `service_loopback` があると、`to` の名前の Process を取り込み (一覧の型は conf の
+//! `type_name`・`arguments`・`output_schema`)、それを呼ぶと `from` の Process に出した口 (`call`) をそのまま呼ぶ。
+//! 同じ System の中で、出す・取り込むの両方を試せる。出した Process の名前は [`exported_processes`] で数える。
 
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
@@ -23,8 +28,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use juiz_sdk::broker_cabi::{
-    BrokerError, BrokerPlugin, ClientHandle, FrameReceiver, FrameSource, ServerHandle, ServerHost, TopicDecl,
-    TopicInfo, TopicPublisher, TopicSink, TopicSubscriber, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED,
+    BrokerError, BrokerPlugin, ClientHandle, FrameReceiver, FrameSource, ProcessInfo, ServerHandle, ServerHost,
+    ServiceArgument, ServiceClient, ServiceDecl, ServiceExport, ServiceHandler, TopicDecl, TopicInfo, TopicPublisher,
+    TopicSink, TopicSubscriber, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED,
 };
 use juiz_sdk::log;
 use serde_json::Value;
@@ -110,7 +116,21 @@ impl BrokerPlugin for TcpTestBroker {
             }
             None => None,
         };
-        Ok((Server { stop, accept: Some(accept), conns, loopback, route: Arc::default(), ready, late }, name))
+        let service = ServiceLoopback::from_manifest(&manifest)?;
+        Ok((
+            Server {
+                stop,
+                accept: Some(accept),
+                conns,
+                loopback,
+                route: Arc::default(),
+                ready,
+                late,
+                service,
+                service_slot: Arc::default(),
+            },
+            name,
+        ))
     }
 
     fn connect(manifest: Value) -> Result<Client, BrokerError> {
@@ -145,6 +165,87 @@ pub struct Server {
     ready: Arc<AtomicBool>,
     /// delay_ms の後で一覧に足すスレッド
     late: Option<JoinHandle<()>>,
+    /// conf の service_loopback
+    service: Option<ServiceLoopback>,
+    /// `from` の Process に出した口 (出していなければ None)
+    service_slot: ServiceSlot,
+}
+
+type ServiceSlot = Arc<std::sync::RwLock<Option<ServiceHandler>>>;
+
+/// conf の service_loopback (§17.7)
+struct ServiceLoopback {
+    from: String,
+    decl: ServiceDecl,
+}
+
+impl ServiceLoopback {
+    fn from_manifest(manifest: &Value) -> Result<Option<ServiceLoopback>, BrokerError> {
+        let Some(lb) = manifest.get("service_loopback").filter(|v| !v.is_null()) else {
+            return Ok(None);
+        };
+        let name = |k: &str| {
+            lb.get(k)
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_owned())
+                .ok_or_else(|| BrokerError::error(format!("service_loopback has no '{k}' ({lb})")))
+        };
+        let arguments: Vec<ServiceArgument> = match lb.get("arguments") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(a) => serde_json::from_value(a.clone())
+                .map_err(|e| BrokerError::error(format!("service_loopback.arguments is not valid ({e})")))?,
+        };
+        Ok(Some(ServiceLoopback {
+            from: name("from")?,
+            decl: ServiceDecl {
+                name: name("to")?,
+                type_name: name("type_name")?,
+                description: format!("tcptest loopback to {}", name("from")?),
+                arguments,
+                output_schema: lb.get("output_schema").filter(|v| !v.is_null()).cloned(),
+            },
+        }))
+    }
+}
+
+/// 出した Process の名前 (試験で数える)
+static EXPORTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// ブローカーに渡され (service_export)、出した Process の名前の並び。試験が数える
+pub fn exported_processes() -> Vec<String> {
+    EXPORTED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// `to` の呼び出しを `from` に出した口へ渡す
+struct LoopbackClient {
+    slot: ServiceSlot,
+    from: String,
+}
+
+impl ServiceClient for LoopbackClient {
+    fn call(&self, args: &[u8]) -> Result<Vec<u8>, BrokerError> {
+        let slot = self.slot.read().unwrap_or_else(|e| e.into_inner());
+        let h = slot
+            .as_ref()
+            .ok_or_else(|| BrokerError::unavailable(format!("tcptest: process '{}' is not exported", self.from)))?;
+        // ホストの断り (JUIZ_BROKER_HOST_REFUSED) の文はグルーが書かないので、ふつうの失敗にして返す
+        h.call(args).map_err(|e| BrokerError::error(e.message().to_owned()))
+    }
+}
+
+/// `from` に出した口。落とすと外す。処理中の call は slot の読みのロックを持つので、それが戻るのを待つ (§17.5)
+struct LoopbackExport {
+    slot: ServiceSlot,
+    name: String,
+}
+
+impl ServiceExport for LoopbackExport {}
+
+impl Drop for LoopbackExport {
+    fn drop(&mut self) {
+        *self.slot.write().unwrap_or_else(|e| e.into_inner()) = None;
+        EXPORTED.lock().unwrap_or_else(|e| e.into_inner()).retain(|n| n != &self.name);
+    }
 }
 
 /// 送る値。本体 (画像など、§16.11) なら説明付き
@@ -384,6 +485,33 @@ impl ServerHandle for Server {
                     }
                 })?;
                 Ok(Some(Box::new(LoopbackSubscriber { route: self.route.clone(), thread: Some(thread) })))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    const SERVICES: bool = true;
+
+    fn service_imports(&self) -> Result<Vec<ServiceDecl>, BrokerError> {
+        Ok(self.service.iter().map(|s| s.decl.clone()).collect())
+    }
+
+    fn service_open(&self, service: ServiceDecl) -> Result<Option<Box<dyn ServiceClient>>, BrokerError> {
+        match self.service.as_ref() {
+            Some(s) if s.decl.name == service.name => {
+                Ok(Some(Box::new(LoopbackClient { slot: self.service_slot.clone(), from: s.from.clone() })))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn service_export(&self, process: ProcessInfo, handler: ServiceHandler) -> Result<Option<Box<dyn ServiceExport>>, BrokerError> {
+        match self.service.as_ref() {
+            Some(s) if s.from == process.name => {
+                log::debug!("tcptest: exporting process '{}' ({})", process.name, process.kind);
+                *self.service_slot.write().unwrap_or_else(|e| e.into_inner()) = Some(handler);
+                EXPORTED.lock().unwrap_or_else(|e| e.into_inner()).push(process.name.clone());
+                Ok(Some(Box::new(LoopbackExport { slot: self.service_slot.clone(), name: process.name })))
             }
             _ => Ok(None),
         }

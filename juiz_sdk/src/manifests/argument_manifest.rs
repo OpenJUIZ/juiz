@@ -52,6 +52,31 @@ impl ArgumentManifest {
         }
     }
 
+    /// 引数の型参照。型なしの引数は Bool・Int・Float・String・Image なら対応する型 (boolean・long・double・string・image)、
+    /// Array・Object は決まらないので `None` (ブローカーの Process の口、docs/spec/broker-plugin-abi.md §17.2、issue #673)
+    ///
+    /// ```
+    /// use juiz_sdk::prelude::*;
+    /// use juiz_sdk::types::DataType;
+    /// let s = ArgumentManifest::new_int("n", 1).effective_schema().unwrap();
+    /// assert_eq!(s.validate().unwrap(), DataType::Long);
+    /// assert!(ArgumentManifest::new_object("o", jvalue!({})).effective_schema().is_none());
+    /// ```
+    pub fn effective_schema(&self) -> Option<TypeSchema> {
+        if let Some(s) = self.schema.as_ref() {
+            return Some(s.clone());
+        }
+        let t = match self.type_name {
+            ArgumentType::Bool => DataType::Boolean,
+            ArgumentType::Int => DataType::Long,
+            ArgumentType::Float => DataType::Double,
+            ArgumentType::String => DataType::String,
+            ArgumentType::Image => DataType::Image,
+            ArgumentType::Array | ArgumentType::Object => return None,
+        };
+        TypeSchema::from_data_type(&t).ok()
+    }
+
     /// 型付きの引数を作る (仕様 §6)。
     ///
     /// `type_name` は型から決める。引数名は Avro の名前の規則に従わなければならない。
