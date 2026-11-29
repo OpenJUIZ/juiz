@@ -2,7 +2,7 @@
 
 - 状態: 確定(ブローカーの C ABI 化 Step 0、issue #635、2026-11-27)
 - 親 issue: #634。計画と経緯はプロジェクトの計画書 zenoh-broker-repo-plan.md(2026-11-26 確定)にある
-- 関連: フレーム形式 [large-data.md](large-data.md) §3、Process などの C ABI [rust-plugin-abi.md](rust-plugin-abi.md)(形をそろえる。§12 の表をこの文書で直した)、Zenoh ブローカー [zenoh-broker.md](zenoh-broker.md)(Step 2 で載せ替える)、アプリ配布形式 [app-package.md](app-package.md) §6.3・§12.1、`juiz sdk install`(juiz_app の `sdk.rs`、#548)
+- 関連: フレーム形式 [large-data.md](large-data.md) §3、Topic の口(§16)を使う ROS 2 ブローカー [ros2-broker.md](ros2-broker.md)(#664)、Process などの C ABI [rust-plugin-abi.md](rust-plugin-abi.md)(形をそろえる。§12 の表をこの文書で直した)、Zenoh ブローカー [zenoh-broker.md](zenoh-broker.md)(Step 2 で載せ替える)、アプリ配布形式 [app-package.md](app-package.md) §6.3・§12.1、`juiz sdk install`(juiz_app の `sdk.rs`、#548)
 - この文書は Step 1〜7(#636〜#641、site#127)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
 
@@ -36,7 +36,7 @@
 4. **プラグインは juiz_core に依存しない。** グルーは juiz_sdk に置く。juiz_core の feature にも rustc にも縛られない。
 5. **ホストはブローカーの ABI の版の数字だけを比べる。** rustc と juiz_sdk の版は比べない(ログに出すだけ)。
 6. **panic は境界を越えない。** 両側とも、相手から呼ばれる関数の中身を `catch_unwind` で囲む(§7.2)。
-7. **要求と応答だけ。** サーバーから相手へ一方的に送る形(Zenoh の put / subscribe など)は ABI に入れない(§13)。Topic の push は今までどおり要求・応答で運ぶ。
+7. **要求と応答だけ。** サーバーから相手へ一方的に送る形(Zenoh の put / subscribe など)は ABI に入れない(§13)。Topic の push は今までどおり要求・応答で運ぶ。(#665 で変更)juiz の外のミドルウェア(ROS 2 など)と Topic をやり取りする口だけを §16 で足した。juiz 同士の Topic の push は今までどおり要求・応答。
 8. **今の Rust ABI のブローカーも当面読める。** qmp のプラグインなど(§11)。
 
 ## 3. 入口
@@ -110,6 +110,7 @@ typedef struct juiz_broker_entry {
 | `plugin_version` | ○ | プラグイン自身の版(semver)。juiz の版とはそろえない |
 | `build_info` | | `juiz_sdk::build_info` の文字列。ホストはログ(debug)に出すだけで比べない |
 | `default_port` | | conf にポートを書かないときに使うポート。ホストが仮の名前と案内の文に使う(§5.3) |
+| `topic` | | Topic の口の版(今は `1`)。あればホストが Topic の口を使う(§16.1、#665 で追加) |
 
 知らないキーは無視する。
 
@@ -184,7 +185,7 @@ typedef struct juiz_broker_server_host {
 ```
 
 - 整数・ポインタの幅は C と同じ(`size_t` は `usize`、`uint64_t` は `u64`、`int64_t` は `i64`)。
-- 構造体と、その中のポインタが指す先は、それを渡した関数の呼び出しが終わるまで有効。呼ばれた側は呼び出しの後まで持ってはならない(`juiz_broker_server_host` と `juiz_broker_host_services` だけは例外で、それぞれ `server_stop` が戻るまで・プロセスが終わるまで有効)。
+- 構造体と、その中のポインタが指す先は、それを渡した関数の呼び出しが終わるまで有効。呼ばれた側は呼び出しの後まで持ってはならない(`juiz_broker_server_host` と `juiz_broker_host_services` だけは例外で、それぞれ `server_stop` が戻るまで・プロセスが終わるまで有効。§16 の `juiz_topic_sink` も例外で、`topic_unsubscribe` が戻るまで有効)。
 - 関数ポインタは `extern "C"`。どの関数も panic を外に出してはならない(§7.2)。
 - 読み口の `read` は、長さが `len` のときに合わせて `len` バイトを返したら `*n == 0` を返す。`len` より多く返してはならない。ホストは `len` を超えて読まない。
 - 読み口・書き口の関数は、渡した関数の呼び出しのあいだ、ホストの 1 つのスレッドから順に呼ばれる(同時には呼ばれない)。
@@ -511,7 +512,7 @@ juiz broker remove <名前> [--version <版>]
 ## 13. 範囲外(後で決めること)
 
 - IPC・HTTP を C ABI のプラグインに移すか。今回は組み込みのまま(qmp は #659 で juiz の外に出す。§15)
-- サーバーから相手へ一方的に送る形(Topic の put / subscribe など)。今は要求・応答だけ。入れるときは表の後ろに項目を足す(版は上げない、§9.1)
+- サーバーから相手へ一方的に送る形(Topic の put / subscribe など)。今は要求・応答だけ。入れるときは表の後ろに項目を足す(版は上げない、§9.1)。(#665 で変更)juiz の外のミドルウェアと Topic をやり取りする口は §16 で足した。juiz 同士の Topic の push を一方的に送る形にすることは、まだ範囲外
 - 第三者のブローカーの登録先(名前の表を juiz の外に置くか、§10.3)
 - C・C++ 向けのヘッダ `juiz_broker.h` を配ること
 - プラグインのブローカーに、受け手の最終的な領域を共有メモリのまま使わせること(受け手での写しを無くす。zenoh-broker.md §11.5 の残りの時間)。画像のカプセルが共有メモリを指せる必要があり、ここではしない
@@ -530,6 +531,7 @@ juiz broker remove <名前> [--version <版>]
 | 5 juiz から Zenoh を外す | #640 | §6.4 の案内、zenoh-broker.md §8 |
 | 6 サイト | site#127 | `juiz broker` のガイド、ブローカーの作り方(§8) |
 | 7 リリース | #641 | |
+| ROS 2 ブローカー Step 0・2(Topic の口) | #665・#667 | §16 |
 
 qmp を juiz の外に出す計画(親 #659)の Step。
 
@@ -603,3 +605,147 @@ Step 1(#636)の実装で決めたこと:
 - **探す順は「conf → 組み込み → 置き場所」。** 計画では「組み込み → conf → 置き場所」と書いたが、今の juiz は conf のプラグインを組み込みより優先している(builtin_broker_factories.rs)ので、それを保った(§6.4)。置き場所は、ほかに無いときにだけ見る。
 - **アーカイブ名に ABI の版を入れた。** 版を省いた `install` が、アーカイブを落とさずにリリースの一覧だけで「この juiz で読める最新」を選べるようにするため(§10.2・§10.4)。
 - **エラーコードは -12xx。** `juiz_sdk.h` が -9xx を Transformations に、-10xx を C++ の例外に、-11xx を Zig に使っているため(§7.1)。
+
+## 16. Topic の口(ROS 2 ブローカー Step 0、#665)
+
+§13 で範囲外にしていた「サーバーから相手へ一方的に送る形」のうち、Topic を外のミドルウェアの topic として出す・取り込む口を足す。最初の使い手は ROS 2 ブローカー([ros2-broker.md](ros2-broker.md))。入口の表の後ろに項目を足すので、ABI の版は 1 のまま(§9.1)。実装は Step 2(#667)。
+
+この口は、juiz 同士の通り道(§5)とは別のもの。juiz 同士の Topic の push は今までどおり要求・応答で運ぶ(§2 の 7)。この口は、juiz の外(ROS 2 など)にいる相手と Topic をやり取りするためだけに使う。
+
+### 16.1 入口の表に足す項目
+
+```c
+typedef struct juiz_broker_entry {
+    /* …§3.2 の項目(client_close まで)… */
+
+    /* Topic の口(§16)。info の "topic": 1 のときだけ使う */
+    /* 取り込む Topic の一覧の JSON を out に書く(§16.2) */
+    int64_t (*topic_imports)(void* server, const juiz_bytes_sink* out,
+                             const juiz_bytes_sink* error);
+    /* Topic を出し始める。出さないなら *publisher を NULL にして 0 を返す */
+    int64_t (*topic_publish)(void* server, juiz_bytes topic_json, void** publisher,
+                             const juiz_bytes_sink* error);
+    /* 値を 1 つ書く */
+    int64_t (*topic_write)(void* publisher, const juiz_topic_sample* sample,
+                           const juiz_bytes_sink* error);
+    void (*topic_unpublish)(void* publisher);
+    /* 取り込みを始める。取り込まないなら *subscriber を NULL にして 0 を返す */
+    int64_t (*topic_subscribe)(void* server, juiz_bytes topic_json,
+                               const juiz_topic_sink* sink, void** subscriber,
+                               const juiz_bytes_sink* error);
+    void (*topic_unsubscribe)(void* subscriber);
+} juiz_broker_entry;
+
+/* Topic の値 1 つ */
+typedef struct juiz_topic_sample {
+    uint32_t struct_size;   /* sizeof(juiz_topic_sample)。Step 7 で後ろに足す */
+    uint32_t encoding;      /* 1: MessagePack の値(§16.3)。ほかの値は Step 7 で決める */
+    juiz_bytes value;
+} juiz_topic_sample;
+
+/* 取り込んだ値の渡し先。ホストが用意する */
+typedef struct juiz_topic_sink {
+    uint32_t abi_version;   /* 1 */
+    uint32_t struct_size;
+    void* ctx;
+    /* 値を 1 つ juiz の Topic に push する。push が終わるまで戻らない */
+    int64_t (*deliver)(void* ctx, const juiz_topic_sample* sample);
+} juiz_topic_sink;
+```
+
+- `server` は `server_start` が返したハンドル。Topic の口はサーバーのもの(conf の `brokers` の項目)で、ブローカープロキシ(`broker_proxies`)には無い。
+- `info` の JSON に `"topic": 1`(Topic の口の版)を足す(§3.3)。ホストは、`info` に `"topic": 1` があり、かつ `struct_size` が `topic_unsubscribe` までを含むときだけ、この口を使う。`"topic": 1` があるのに `struct_size` が足りないか、6 つの関数ポインタのどれかが null なら `BrokerPluginLoadError`。`"topic"` が無ければ、表に項目があっても使わない(null でもよい)。
+- `"topic"` の値がホストの知らない版なら、この口を使わずに warn のログを出す(ブローカーの読み込みはエラーにしない。juiz 同士の通り道は使える)。
+- グルー(§8)は、`BrokerPlugin` が Topic の口を実装したときだけ `"topic": 1` を書く(§16.8)。
+
+### 16.2 JSON
+
+`topic_publish`・`topic_subscribe` の `topic_json`:
+
+```json
+{
+  "name": "robot1/cmd_vel",
+  "namespace": "robot1",
+  "short_name": "cmd_vel",
+  "schema": { "name": "juiz_std.geometry.Twist", "fingerprint": "sha256:…", "avro": { … } }
+}
+```
+
+| キー | 意味 |
+|---|---|
+| `name` | Topic の完全な名前(ネームスペース付き、#149) |
+| `namespace` / `short_name` | `name` を `split_namespace` で分けたもの |
+| `schema` | Topic の型参照(datatype.md §6 の形)。型が無ければ `null`。`topic_publish` では、その Topic に最初に publish を始めた、この System の型付きの Process の戻り値の型。`topic_subscribe` では、`topic_imports` でブローカーが返した型 |
+
+`topic_imports` の `out`:
+
+```json
+[ { "name": "scan", "schema": { "name": "juiz_std.sensor.LaserScan", "fingerprint": "sha256:…", "avro": { … } } } ]
+```
+
+- `name` は juiz の Topic の完全な名前。`schema` は型参照か `null`(型の無い Topic として取り込む)。
+- 取り込む Topic が無ければ `[]`。
+- ホストは `server_start` の manifest に `system_uuid`(その System の UUID の文字列)を足す。ブローカーは外へ書くときの印などに使ってよい(ros2-broker.md §9.2)。
+
+### 16.3 値
+
+- `encoding: 1` の `value` は、juiz の値(datatype.md §4 の辞書の表し方)を MessagePack にしたもの。qmp・メッセンジャー系が Value を MessagePack にするのと同じ形(`bytes` の型も base64 の文字列のまま)。
+- ホストは `Capsule::Value` の値だけを渡す。`Capsule::Image` と `Capsule::Native` は Step 7(#672)まで渡さず、Topic ごとに 1 回 debug のログを出す。
+- ブローカーは、型参照があれば値をその型で読んでよい(datatype.md §4 のレコードの読み方)。
+
+### 16.4 ホストのすること
+
+出す:
+
+1. ホストは、Topic の口のあるサーバーが起動した後、その System に publish する Process を持つ Topic それぞれについて `topic_publish` を 1 回呼ぶ。後からその System の Process が publish を始めた Topic(`CoreWorker::process_publish_topic`)にも、その時に 1 回呼ぶ。返ったハンドルを Topic に覚える(null なら、そのブローカーにはもう呼ばない)。ただし、型の無い `schema: null` で呼んだ Topic に、後から型付きの Process が publish を始めたときは、ハンドルがあれば `topic_unpublish` してから、その型で `topic_publish` をもう 1 回呼ぶ(型が付いて出せるようになることがあるため)。
+2. その Topic の Process(Topic の関数)が値を受けるたびに、次の 2 つのどちらでもなければ、`topic_write` で渡す。
+   - ほかの System から転送されてきた値(`PUSHED_FROM` がある、#478)。値を作った System のブローカーが書くので、2 度書かない(ros2-broker.md §9.2 の 1)。
+   - そのブローカーの `deliver` から来た値(自分が取り込んだ値を書き戻さない、ros2-broker.md §9.1)。
+3. `topic_write` は Topic の関数のスレッド(EC など)から呼ぶ。負の値が返っても Topic の push はエラーにしない。Topic ごとに最初の 1 回は warn、以後は debug のログを出す(#301 の転送先と同じく、送れない宛先があっても送り手を止めない)。
+
+取り込む:
+
+1. ホストは `server_start` の後に `topic_imports` を 1 回呼ぶ。
+2. 一覧の各 Topic を作り(まだ無ければ)、ブローカーを、その型の publish 側として Topic に登録する(datatype.md §19.2 の型検査。互換でない subscribe 側があればその Topic は取り込まず、error のログを出す)。
+3. `topic_subscribe` で `juiz_topic_sink` を渡す。`deliver` の中で、ホストは値を MessagePack から読み、その Topic に push する(その System の subscribe 側とサブシステムへ届く)。読めなければ負の値(`JUIZ_BROKER_HOST_REFUSED` の扱い、§7.1)を返し、debug のログを出す。
+
+止める:
+
+- `stop`(と `Drop`)では、ホストは覚えているハンドルすべてに `topic_unpublish`・`topic_unsubscribe` を呼んでから `server_stop` を呼ぶ。
+
+### 16.5 プラグインの守ること
+
+- `topic_write` は、相手が受け取ったことを待たずに戻らなければならない(EC の周期を止めないため)。同じ `publisher` に並行に呼ばれてよい。
+- `deliver` は、1 つの `subscriber` について 1 つのスレッドから順に呼ぶ(値の順番を保つため)。`deliver` は Topic の push(subscribe 側の Process の実行)が終わるまで戻らないので、ブロックしてよいスレッドから呼ばなければならない(§5.3 の `handle` と同じ)。
+- `juiz_topic_sink` と、その `ctx` は `topic_unsubscribe` が戻るまで有効(§4 の例外に足す)。`topic_unsubscribe` は、処理中の `deliver` が戻るのを待ってから戻らなければならない。戻った後は `deliver` を呼んではならない。
+- `topic_unpublish` の後、そのハンドルは使わない。ホストは `topic_unpublish` の後に同じハンドルで `topic_write` を呼ばない。
+- `topic_imports` の一覧は起動のときの 1 回だけ読む。後から一覧が変わる(ros2-broker.md §7.7 の型記述サービス、Step 6)ときに知らせる口は、`juiz_broker_server_host` の後ろに足す(Step 6 で決める)。
+- panic は §7.2 と同じく境界を越えない。グルーは 6 つの関数を `catch_unwind` で囲み、ホストは `deliver` を囲む。
+
+### 16.6 型の登録所
+
+- ブローカーが取り込んだ Topic の型は、型の登録所(datatype.md §19.4)に載せる(Step 2)。`type/list` の `used_by` には `topic:<Topic の名前>` を入れる。ブローカーを止めたら外す。
+
+### 16.7 試験
+
+- `brokers/tcp_test_broker` に Topic の口を足す(Step 2)。conf の `topic_loopback: { from: <名前>, to: <名前>, schema: … }` で、`from` の Topic に書かれた値を `to` の Topic の取り込みとして返す(同じ System の中で、出す・取り込むの両方と、§16.4 の書き戻しの止め方を試せる)。
+- グルーの単体テストは juiz_sdk の `broker_cabi::host` の上で、juiz_core なしで(§8 のループバックと同じ考え)。
+
+### 16.8 グルー
+
+```rust
+impl ServerHandle for MyServer {
+    fn stop(self);
+    // 以下は既定の実装があり、書かなければ Topic の口は無い("topic" を info に書かない)
+    const TOPICS: bool = true;
+    fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError>;           // TopicDecl { name, schema: Option<TypeSchema 相当の JSON> }
+    fn topic_publish(&self, topic: TopicInfo) -> Result<Option<Box<dyn TopicPublisher>>, BrokerError>;
+    fn topic_subscribe(&self, topic: TopicInfo, sink: TopicSink) -> Result<Option<Box<dyn TopicSubscriber>>, BrokerError>;
+}
+
+trait TopicPublisher: Send + Sync { fn write(&self, value: &[u8]) -> Result<(), BrokerError>; }   // Drop で unpublish
+trait TopicSubscriber: Send { }                                                                     // Drop で unsubscribe
+// TopicSink: Clone + Send + Sync。sink.deliver(&[u8]) -> Result<(), BrokerError>
+```
+
+- 名前と形は Step 2 で決めてよい。グルーは juiz_core にも juiz_sdk の型(`TypeSchema` など)にも依存しなくてよい(schema は JSON のまま渡す)。

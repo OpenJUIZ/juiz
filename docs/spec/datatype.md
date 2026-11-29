@@ -361,7 +361,7 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 - 名前空間 `ros2.*` は取り込み用に予約する(人が書く JIDL で使ってもよいが勧めない)。
 - `sensor_msgs/msg/Image` などは record として取り込み、juiz の `image` には自動で変換しない(変換用の Process は別に用意してよい)。
 - 辞書の形が juiz_std と同じ標準メッセージは、既定で juiz_std の型に置き換える(§25.2)。
-- 書き出し(juiz → ROS 2)は後で検討する。
+- 書き出し(juiz → ROS 2)は後で検討する。(#665 で方針を決めた)juiz の型 → ROS 2 の型の対応と名前の規則は [ros2-broker.md](ros2-broker.md) §7.1・§7.8、`juiz idl export-ros2` は ROS 2 ブローカーの Step 5(#670)。
 
 ## 11. 言語との対応
 

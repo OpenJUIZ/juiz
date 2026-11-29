@@ -1,0 +1,445 @@
+# ROS 2 ブローカー仕様
+
+- 状態: 確定(ROS 2 ブローカー Step 0、issue #665、2026-11-29)
+- 親 issue: #664。計画と経緯はプロジェクトの計画書 ros2-bridge-plan.md(§13 が確定版、§9〜§12 が型の扱い)にある
+- 関連: ブローカーの C ABI と、この文書で足した Topic の口 [broker-plugin-abi.md](broker-plugin-abi.md) §16、データ型・指紋・互換規則と ROS 2 の型の取り込み [datatype.md](datatype.md) §4〜§7・§10・§25、Topic の共有メモリと `topics:` [large-data.md](large-data.md) §6、似た作りの [zenoh-broker.md](zenoh-broker.md)
+- この文書は Step 1〜10(#666〜#674、site#131)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
+- 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
+
+## 1. 目的と範囲
+
+conf にブローカーを 1 つ足すだけで、今ある juiz のアプリの Topic を ROS 2 の topic として見せ(`ros2 topic echo` できる)、ROS 2 の topic を juiz の Topic として取り込めるようにする。アプリのコードは変えない。
+
+ブローカーの種類名は `ros2`、実装は別リポジトリ [OpenJUIZ/juiz_ros2_broker](https://github.com/OpenJUIZ/juiz_ros2_broker) の C ABI のブローカー(broker-plugin-abi.md)で、`juiz broker install ros2` で入れる。DDS は [rustorb-dds](https://github.com/rustorb/rustorb-dds)(純 Rust、MIT OR Apache-2.0)を使う。ROS 2 を入れずにビルド・実行でき、ROS 2 側は既定の rmw(Fast DDS・Cyclone DDS)のままでよい。
+
+ブローカーは 2 つの役目を持つ。
+
+| 役目 | 中身 | ROS 2 から |
+|---|---|---|
+| juiz 同士の通り道(§4) | 今の ABI のまま、CRUD のフレームを DDS-RPC で運ぶ。Zenoh ブローカーと同じ形 | 見えない |
+| ROS 2 の Topic の層(§5〜§9) | broker-plugin-abi.md §16 で足した Topic の口で、juiz の Topic を ROS 2 の topic として書き、ROS 2 の topic を juiz の Topic に届ける | 見える |
+
+| 用語 | 意味 |
+|---|---|
+| ROS 名 | ROS 2 の topic の名前(`/robot1/cmd_vel`)。DDS の topic 名はその頭に `rt` を付けたもの(`rt/robot1/cmd_vel`) |
+| ROS の型 | ROS 2 のメッセージの型(`geometry_msgs/msg/Twist`)。DDS の型名は `geometry_msgs::msg::dds_::Twist_` |
+| juiz の型 | datatype.md の型。manifest の `schema`(型参照、datatype.md §6) |
+| 出す / 取り込む | juiz の Topic を ROS 2 の topic として書く(juiz → ROS)/ ROS 2 の topic を受けて juiz の Topic に届ける(ROS → juiz) |
+| ROS 2 層 | rustorb-dds の上に置く、ROS 2 の名前・型ハッシュ・ノードの告知などの共通部分(§13 で rustorb-dds 側に頼む) |
+| 対応表 | juiz の型と ROS の型の対応と、フィールド名の付け替えを書いた YAML(§7.4) |
+| インスタンス | juiz 同士の通り道で、1 つの DDS ドメインの中の 1 つのブローカーのサーバーを指す名前(§3) |
+
+## 2. 基本方針
+
+1. **境界は juiz の型だけ。** ABI の Topic の口(broker-plugin-abi.md §16)は、juiz の型参照(schema)と値(MessagePack)だけを渡す。ROS の型のことは juiz 本体も ABI も知らない。ROS の名前・型・QoS の知識は、すべて juiz_ros2_broker と、その conf と対応表にある。
+2. **出すのは型付きの Topic だけ。** 型の無い Topic(型参照を持たない、または `any`)は出さない。汎用の型 `juiz_msgs/msg/Value`(§8)で出すのは opt-in。
+3. **取り込むのは conf に並べた ROS 2 の topic だけ。** DDS の発見で見えた topic を自動で juiz に作らない(ROS 2 側の全 topic が流れ込むため)。
+4. **型は自動で対応させ、合わないところだけ人が書く。** juiz の schema と ROS の型をフィールド名で対応させ(§7.2)、名前の違いは対応表(§7.4)、形の違いは普通の Process を挟む(§7.5)。変換用の新しいプラグインの種類・ABI は作らない。
+5. **同じ値を 2 度届けない。** juiz の値を ROS へ書くのは、その値を作った Process のある juiz だけ(§9)。
+6. **ROS 2 の一般的な部分は rustorb-dds 側に置く。** 名前の付け方・RIHS01・.msg からの DynamicType・ros_discovery_info・QoS プロファイルは ROS 2 一般の話なので、rustorb-dds の ROS 2 層に頼む(§13)。juiz_ros2_broker は「ROS の型 ↔ juiz の値」と conf だけを持つ。
+
+## 3. ID と名前
+
+- ブローカーの ID は `ros2://<instance>:<domain_id>`(例 `ros2://robot1:0`)。オブジェクトの ID は `ros2://robot1:0/process/<ns>/<name>::<type>` の形になる。
+- ブローカーの名前(`name`)は `<instance>:<domain_id>`。`instance` は英数字・`_`・`-` で 1〜64 字(DDS の topic 名に入れるため、§4.1)。`domain_id` は 0〜232 の整数(DDS の既定のポートの割り当てで使える範囲)。`:<domain_id>` を省いた `ros2://robot1` は `domain_id` 0 とする。
+- conf の `name` が無いとき、サーバーは `instance` を `juiz_<ホスト名>_<pid>`(ホスト名の使えない字は `_` に直す)にして、実際の名前として返す(broker-plugin-abi.md §5.3 の `name`)。ほかの juiz から ID で呼ぶ相手は、`name` を書いておくこと(ガイドに書く)。
+- `info` に `default_port` は書かない。broker-plugin-abi.md §5.3 の仮の名前は `ros2` になる。
+- サーバーは要求の `identifier` が自分を指す `ros2://<自分の名前>/…` なら `core://core/…` に書き換える。これはホストの共通の処理(broker-plugin-abi.md §6.3)がするので、プラグインはしない。
+- DDS の要求からは相手の IP アドレスが取れないので、`peer_addr` は長さ 0 にする(`requesting_host_addr` は付かない。Zenoh・IPC と同じ)。
+- ネーミングサービス(naming.md)で `ros2` の種類の名前を引くことは、この文書の範囲外(§14)。
+
+## 4. juiz 同士の通り道(CRUD を DDS-RPC で)
+
+### 4.1 トピックと型
+
+- DDS-RPC(rustorb-dds の `rpc::Requester` / `Replier`、Enhanced Service Mapping)で、要求のフレームを 1 つ送り、応答のフレームを 1 つ受け取る。
+- トピック名は `juiz/v1/<instance>/crud_Request` と `juiz/v1/<instance>/crud_Reply`。`rt/`・`rq/`・`rr/` で始めないので、ROS 2 の道具には見えない(`ros2 topic list` に出ない)。
+- インスタンスごとにトピックを分けるので、同じドメインに juiz がいくつあっても誤配しない(Zenoh の固定の key と違う、zenoh-broker.md §13)。
+- 標本の型は 1 つの構造体 `juiz::v1::Frame { sequence<octet> data; }`。`data` はフレーム(large-data.md §3.1)のバイト列そのもの。プラグインはフレームの中を読まない(broker-plugin-abi.md §2 の 2)。大きいフレームは DDS の DATA_FRAG で分けて送られ、同じホストの相手へは rustorb-dds の共有メモリの transport を通る(rustorb-dds の docs/shm.md)。
+- QoS は両側とも RELIABLE・VOLATILE・KEEP_ALL(DDS-RPC の既定)。
+
+### 4.2 サーバー
+
+- `server_start` は、そのドメインの DomainParticipant(§4.4)の上に Replier を作り、作れたら戻る。作れなければ `JUIZ_BROKER_ERROR` とエラー文を返す。
+- 要求を受けるスレッドは、要求ごとにブロックしてよいスレッドから `host->handle` を呼ぶ(broker-plugin-abi.md §5.3)。要求ごとに並行に処理する(Zenoh と同じく、要求ごとに普通のスレッド)。
+- 応答は `send_reply` で、要求を出した Requester にだけ送る(rustorb-dds の docs/rpc.md「応答は求めた requester にだけ」)。
+- 同じドメインに同じ `instance` のサーバーが 2 つあると、要求に 2 つ答えが返る。サーバーは起動の後、同じトピックの Replier を発見したら警告を 1 回出す(`another juiz ros2 broker named '<instance>' is on domain <n>`)。止めはしない。
+
+### 4.3 クライアント
+
+- `client_connect` は Requester を作って戻る。相手の発見は待たない。
+- 最初の `client_request` は、`wait_for_service` で相手を `connect_timeout_ms`(既定 5000)まで待つ。見つからなければ `JUIZ_BROKER_UNAVAILABLE`、文は `ros2://<name>: no juiz ros2 broker '<instance>' on domain <n>`。
+- 応答を `timeout_ms`(既定 10000、Zenoh・IPC と同じ)まで待ち、来なければ `JUIZ_BROKER_TIMEOUT`(`no response within <ms> ms`)。送り直しはしない。
+- 応答が 2 つ以上来たら最初のものを使い、2 つ目を見たら警告を 1 回出す(§4.2)。
+- 同じ `handle` で並行に呼んでよい(broker-plugin-abi.md §5.4)。要求の SampleIdentity で応答を見分ける。
+
+### 4.4 DomainParticipant
+
+- プラグインは、ドメインごとに DomainParticipant を 1 つだけ作り、そのドメインのサーバー・クライアント・Topic の層で共有する(発見の通信を増やさないため)。最後の使い手が閉じたら消す。
+- 参加者の名前(ENTITY_NAME)は `juiz_ros2_broker`。ROS 2 のノードとしての告知は §5.5。
+
+### 4.5 Topic の push
+
+- juiz 同士の Topic の push(サブシステムへの転送)は、qmp・Zenoh と同じく BrokerProxy の要求(§4.3)として送る。ROS 2 の topic(§5)は使わない。juiz 同士は今までどおり juiz の仕組みで届き、§9 の二重配送の規則で ROS 2 の topic とは混ざらない。
+
+## 5. ROS 2 の Topic の層
+
+### 5.1 出す(juiz → ROS)
+
+1. ホストは、その System の Topic に **その System の Process** が publish を始めたとき(ブローカーの起動の時点ですでにあるものを含む)、Topic の情報(名前・型参照)を `topic_publish` でブローカーに渡す(broker-plugin-abi.md §16)。
+2. ブローカーは conf(§6)を見て、出す Topic なら、ROS 名(§5.3)と ROS の型(§7)を決めて DataWriter を作り、ハンドルを返す。出さない Topic なら null のハンドルを返す(エラーにしない)。
+3. ホストは、その Topic にその System の Process が値を publish するたびに、値を MessagePack にして `topic_write` で渡す。ブローカーは値を ROS の型の DynamicData にして書く(§7.3)。
+4. ほかの System から転送されてきた値と、ROS から取り込んだ値は書かない(§9)。
+
+出す Topic の決まり方(conf の `export`、§6):
+
+| `export` | 出す Topic |
+|---|---|
+| `typed`(既定) | 型付き(型参照があり、`any`・`image` でない)の Topic 全部。conf の `topics` で `direction: none` にしたものを除く |
+| `listed` | conf の `topics` に `to_ros` か `both` で書いたものだけ |
+| `none` | 出さない(juiz 同士の通り道としてだけ使う) |
+
+- 型の無い Topic は、`generic_value: true`(§8)のときだけ汎用の型で出す。そうでなければ出さず、Topic ごとに 1 回だけ debug のログに理由を出す(`topic 'x' is not exported to ROS 2: it has no type`)。
+- `image` の Topic は Step 7(#672)まで出さない(同じく debug のログ)。
+- 型を ROS の型に組めない(§7.1 の表で ROS に無い型を含む、名前の規則に合わないなど)ときは、その Topic を出さず、warn のログに理由を出す。ほかの Topic は出す。
+
+### 5.2 取り込む(ROS → juiz)
+
+1. ブローカーは `server_start` の後、conf の `topics` で `from_ros` か `both` にした項目から、juiz の Topic の名前と型参照の一覧を作る(§7)。ホストは `topic_imports` でそれを受け取る(broker-plugin-abi.md §16)。
+2. ホストは一覧の各 Topic を作り(まだ無ければ)、ブローカーをその型の publish 側として Topic に登録する(datatype.md §19.2 の型検査が効く)。互換でない subscribe 側があれば、その Topic は取り込まず、error のログに理由を出す。
+3. ホストは `topic_subscribe` で、値の渡し先(sink)を渡す。ブローカーは DataReader を作り、標本が来るたびに値を MessagePack にして sink に渡す。ホストはそれを juiz の Topic に push する(その System の subscribe 側とサブシステムへ届く)。
+4. 取り込んだ Topic の型は type/list・type/schema に載り(datatype.md §19.4 を Step 2 で広げる、broker-plugin-abi.md §16.6)、接続時の型検査と管理画面の呼び出しフォームが型どおりに働く。
+
+- ROS の型は、conf の `type`(`geometry_msgs/msg/Twist`)で書く。.msg の探し方は §7.6。Step 6(#671)からは、書かなければ ROS 2 の型記述サービスから取る(§7.7)。
+- juiz の型は、ROS の型から datatype.md §25 の取り込みと同じ規則で作る(§7.2)。`juiz idl import-ros2` で作った .jidl の型と **同じ指紋** になるので、その型を引数に持つ Process をそのまま subscribe 側にできる。
+
+### 5.3 名前の対応
+
+juiz の Topic の名前(ネームスペース付き、`<ns>/<topic>`、#149)から ROS 名を次のように作る。
+
+1. conf の `topics` の項目に `ros_name` があれば、それを使う(`/` で始めなければ頭に `/` を付ける)。
+2. 無ければ、`ros_namespace`(§6、既定 `/`)+ juiz の名前。juiz の名前を `/` で区切った各部分を、次の規則で ROS 2 の名前の部分にする。
+   - `[A-Za-z0-9_]` 以外の字は `_` に変える。
+   - 続く `_` は 1 つにまとめる(ROS 2 は `__` を許さない)。末尾の `_` は残す。
+   - 数字で始まる部分は頭に `_` を付ける。
+   - 空になった部分は捨てる。
+3. 作った名前が juiz の名前と違う(字を直した)ときは、info のログに 1 回出す(`topic 'camera-1/image' is 'camera_1/image' in ROS 2`)。
+4. 2 つの juiz の Topic が同じ ROS 名になったら、後から来たものを出さずにエラーのログを出す。`ros_name` で付け替える。
+
+- 取り込む Topic は、conf の項目の `ros_name`(必須)と `juiz`(juiz の Topic の名前、省略時は ROS 名から頭の `/` を除いたもの)で対応させる。juiz の名前は juiz の Topic の名前の規則(ネームスペースの解決は Topic の名前と同じ、#149)に従う。
+- DDS の topic 名は `rt` + ROS 名(`rt/robot1/cmd_vel`)。名前に `~`・`{}` の置き換え(ROS 2 の相対名・置換)は使わない。
+
+### 5.4 QoS
+
+既定は ROS 2 の既定(`default` プロファイル: RELIABLE・VOLATILE・KEEP_LAST 10)。conf の `qos`(ブローカー全体)と `topics[].qos`(Topic ごと、全体より優先)で変える。
+
+```yaml
+qos:
+  profile: sensor_data     # default / sensor_data / system_default。名前の中身は rustorb-dds の ROS 2 層に従う(§13)
+  reliability: best_effort # reliable / best_effort
+  durability: volatile     # volatile / transient_local
+  history: keep_last       # keep_last / keep_all
+  depth: 5
+```
+
+- `profile` を先に当て、その後ろの個別の項目で上書きする。
+- `/map` のように後から来た相手にも届けたい topic は `durability: transient_local` にする(ガイドに書く)。
+- 出すとき・取り込むときの両方で同じ書き方を使う。ROS 2 の QoS の合わせ方(書き手 RELIABLE と読み手 BEST_EFFORT はつながる、逆はつながらないなど)は DDS の規則のまま。つながらないとき(QoS の不一致を発見で知ったとき)は warn のログを 1 回出す。
+
+### 5.5 ノードとしての見え方
+
+- ブローカーは ROS 2 のノード 1 つとして `ros_discovery_info` で告知する(無いと `ros2 node list` に出ず、`ros2 topic info -v` のノード名が `_NODE_NAME_UNKNOWN_` になる)。ノード名は conf の `node_name`(既定 `juiz_` + `instance` の使えない字を `_` にしたもの)、ノードのネームスペースは `ros_namespace`。
+- ROS 2 の parameter・型記述サービス(§7.7 の提供側)・ライフサイクルなど、ノードが普通に出すサービスは出さない(§14)。
+
+### 5.6 対応するディストリ
+
+| ディストリ | 扱い |
+|---|---|
+| Jazzy | 正。CI(ros:jazzy の docker イメージ、Step 4)で Fast DDS(既定)と Cyclone DDS の両方と、両向きを確かめる |
+| Kilted 以降 | Jazzy と同じ形の間は動く想定。確認は出たときに足す |
+| Humble | 動作の確認だけ(CI に入れない)。Humble は型ハッシュ(RIHS01)を見ないので、書いても害はない。型記述サービスが無いので、取り込みには .msg が要る(§7.7) |
+
+ディストリごとにビルドを分けない(ROS 2 に依存しないため)。
+
+## 6. conf
+
+```yaml
+brokers:
+  - type_name: ros2
+    name: robot1:0               # <instance>:<domain_id>(§3)。省略時は自動の instance、ドメイン 0
+    timeout_ms: 10000            # juiz 同士の要求の待ち時間(§4.3)
+    connect_timeout_ms: 5000
+    ros2:                        # ROS 2 の Topic の層。無ければ export: typed の既定で動く
+      export: typed              # typed / listed / none(§5.1)
+      ros_namespace: /           # 出す topic の ROS 名の頭(§5.3)
+      node_name: juiz_robot1     # §5.5
+      generic_value: false       # 型の無い Topic を juiz_msgs/msg/Value で出す(§8)
+      from_juiz: false           # ほかの juiz が出した ROS 2 の topic も取り込む(§9.2)
+      msg_paths: [./msg]         # .msg を探す場所(§7.6)
+      type_maps: [./ros2_types.yaml]  # 対応表(§7.4)
+      qos: { profile: default }  # §5.4
+      topics:
+        - juiz: cmd_vel                         # juiz の Topic の名前
+          direction: to_ros                     # to_ros / from_ros / both / none
+          ros_name: /turtle1/cmd_vel
+        - ros_name: /scan
+          direction: from_ros
+          type: sensor_msgs/msg/LaserScan       # 取り込むときは必須(Step 6 からは省略可、§7.7)
+          qos: { profile: sensor_data }
+        - ros_name: /map
+          juiz: map
+          direction: from_ros
+          type: nav_msgs/msg/OccupancyGrid
+          qos: { durability: transient_local, depth: 1 }
+
+broker_proxies:
+  - type_name: ros2
+    name: robot2:0               # ほかの juiz のブローカーへ(§4.3)
+```
+
+- `ros2:` はサーバー(`brokers`)の項目だけで読む。`broker_proxies` の項目の `ros2:` は無視する(Topic の層はサーバーが持つ、broker-plugin-abi.md §16.1)。
+- 1 つの System に `ros2` のブローカーは 1 つ(broker-plugin-abi.md §15 の Step 1 のとおり、今の System は同じ種類を 1 つしか持たない)。2 つのドメインに出したいときは System を分ける。
+- `direction: both` は、同じ名前の topic を出し、取り込みもする(ROS 2 側に書き手と読み手が両方いる topic)。自分の出したものは受け直さない(§9.1)。
+- `direction: none` は `export: typed` のときにその Topic を出さないために書く。
+- `topics` に同じ juiz の名前・同じ ROS 名を 2 度書いたらエラー(サーバーが起動しない)。
+- 知らないキーは warn のログに出して無視する(conf の知らないキーの警告、#401 と同じ扱い)。
+- conf の相対パス(`msg_paths`・`type_maps`)は conf のファイルからの相対(app-package.md の conf 相対の規則、#284)。ホストが `{target}` などを置き換えた後の manifest をプラグインが読むので、相対パスを絶対パスにするのはホストがする(Step 2 で `broker-plugin-abi.md` §5.5 に足す)。
+
+## 7. 型の対応
+
+### 7.1 juiz の型 → ROS の型
+
+juiz の schema から ROS の型を組むときの対応。datatype.md §10 の逆向きで、`juiz.ros_type` などの属性(datatype.md §25.3)があればそれを使う。
+
+| juiz | ROS 2 | 属性があるとき |
+|---|---|---|
+| `boolean` | `bool` | |
+| `int` | `int32` | `juiz.ros_type` の型(`int8`・`uint8`・`int16`・`uint16`・`byte`・`char`) |
+| `long` | `int64` | `juiz.ros_type` の型(`uint32`・`uint64`) |
+| `float` / `double` | `float32` / `float64` | |
+| `string` | `string` | `juiz.maxLength: N` → `string<=N`、`juiz.ros_type: wstring` → `wstring` |
+| `bytes` | `uint8[]` | `juiz.minItems`・`juiz.maxItems` で固定長・長さ制限 |
+| `array<T>` | `T[]` | 両方 N → `T[N]`、`maxItems` だけ → `T[<=N]` |
+| `T?` | `T[<=1]`(空なら null) | |
+| record | メッセージ(入れ子) | |
+| enum | `string`(記号の文字列)。記号を .msg の定数にする | |
+| `map<T>` | 無い。その型を含む Topic は出さない(汎用の型なら出せる) | |
+| `any` | 無い。同上 | |
+| `image` | Topic の型そのものなら Step 7 で `sensor_msgs/msg/Image`。フィールドには来ない(datatype.md §3.3) | |
+
+- 型の名前は §7.8 の規則。juiz_std の型のうち datatype.md §25.2 の表にあるもの(`juiz_std.geometry.Twist` など)は、表を逆に引いて ROS 2 の標準メッセージ(`geometry_msgs/msg/Twist`)にする。値はフィールド名が同じなのでそのまま対応する。
+- ROS の型の組み立て(juiz の schema → ROS の型の記述)は juiz_idl に置き(`juiz_idl::ros2::export`、Step 4)、ブローカーと `juiz idl export-ros2`(Step 5)が同じものを使う。書き出した .msg を ROS 2 でビルドしたときの RIHS01 が、ブローカーの出す RIHS01 と一致しなければならない(Step 5 で確かめる)。
+- 標準メッセージ(§25.2 の表の 12 種と、それが参照するもの)の .msg は juiz_ros2_broker に同梱する(ROS 2 の common_interfaces・rcl_interfaces、Apache-2.0。同梱するファイルとライセンスはリポジトリの NOTICE に書く)。ROS 2 を入れていない機械でも、標準メッセージに置き換わる型は出せる。
+
+### 7.2 ROS の型 → juiz の型
+
+- datatype.md §10・§25 の取り込みと同じ規則で、ROS の型から juiz の schema を作る。juiz_ros2_broker は juiz_idl の `juiz_idl::ros2` を使い、自分で同じ変換を書かない(`juiz idl import-ros2` と同じ指紋になるようにするため)。
+- juiz_std への置き換え(datatype.md §25.2)は既定でする。対応表(§7.4)で変えられる。
+- ROS の型の記述(DDS の DynamicType と RIHS01 の計算に使うもの)は、rustorb-dds の ROS 2 層が同じ .msg から作る(§13)。juiz の schema と ROS の型の記述は別々に持ち、値の変換(§7.3)はフィールド名で両者を対応させる。
+
+### 7.3 値の変換
+
+ホストとブローカーの間は MessagePack にした juiz の値(datatype.md §4 の辞書の表し方をそのまま MessagePack にしたもの。`bytes` も base64 の文字列のまま、broker-plugin-abi.md §16.3)。ブローカーはそれと DynamicData の間を、次の規則で変換する。
+
+- **フィールドは名前で対応させる**(対応表の付け替えの後)。juiz の値にあって ROS の型に無いフィールドは捨てる。ROS の型にあって juiz の値に無いフィールドは ROS のゼロ値(datatype.md §25.1 の既定値と同じ)にする。ROS → juiz では、juiz の型の既定値を使う(datatype.md §4 のレコードの読み方)。
+- **出すときは Topic の型で読む。** Topic の型は、`topic_publish` で渡された型参照(最初に publish を始めた型付きの Process の戻り値の型、broker-plugin-abi.md §16.2)。後から別の、互換な型(datatype.md §7)の Process が同じ Topic に publish しても、値は Topic の型として読んで(datatype.md §4)書く。
+- **数の幅**は範囲を検査して変える(`long` → `int32` など)。範囲外・NaN を整数にするなどで変換できない値は、その標本を書かず(読まず)、Topic ごとに最初の 1 回は warn、以後は debug のログを出す。publish の呼び出しはエラーにしない(Topic の push と同じく、送れない宛先があっても送り手を止めない、#67)。
+- 固定長配列の長さ・長さ制限は、合わなければ同じく捨てる(切り詰め・埋めはしない)。
+- `uint64` で 2^63 以上の値は juiz の `long` に入らないので、ROS → juiz では捨てる(datatype.md §25.1)。
+- 定数は値に入れない。
+
+### 7.4 対応表
+
+自動の対応(§7.1・§7.2)を変えたいときに書く YAML。conf の `ros2.type_maps` に並べたファイルを順に読み、後のものが前のものを上書きする。既定の表(datatype.md §25.2 の置き換え表から作ったもの)は juiz_ros2_broker に同梱し、いちばん先に読む。
+
+```yaml
+format: 1
+types:
+  # juiz の型と ROS の型を対応させる。両向きに使う
+  - juiz: robot.geometry.Pose2D           # juiz の完全名。指紋まで固定するなら robot.geometry.Pose2D@sha256:…
+    ros: geometry_msgs/msg/Pose2D
+    fields:                               # juiz のフィールド名: ROS のフィールド名。同じ階層の名前だけ
+      theta: theta
+  - juiz: juiz_std.geometry.Point3D
+    ros: geometry_msgs/msg/Point
+  # 既定の置き換えをやめる(ROS の型を ros2.* のまま取り込む)
+  - ros: geometry_msgs/msg/Twist
+    std_map: false
+  # 独自型の ROS の名前を変える(§7.8 の名前の規則の代わり)
+  - juiz: acme.robot.Status
+    ros: acme_msgs/msg/RobotStatus
+```
+
+- `fields` は同じ階層のフィールド名の付け替えだけ。入れ子をほどく・まとめる、単位を変えるなど形の違う変換は書けない(§7.5 で Process を挟む)。
+- `fields` に書かないフィールドは同じ名前で対応させる(§7.3)。
+- `juiz` と `ros` の両方を書いた項目の ROS の型は、.msg が見つからなければならない(§7.6)。見つからなければ、それを使う Topic を出さず・取り込まず、warn のログを出す。
+- 1 つの juiz の型に 2 つの ROS の型、1 つの ROS の型に 2 つの juiz の型を書いたら、後のものを使い warn のログを出す。
+- 表は起動の時に読む。読めない・形が合わないファイルはエラー(サーバーが起動しない)。
+
+### 7.5 形の違う変換
+
+形が違う型(`robot.geometry.Pose2D` の `position.x` を `geometry_msgs/msg/Pose2D` の `x` にする、単位を変えるなど)は、普通の Process を間に挟んで変える。
+
+```text
+juiz の Topic pose ─> 変換 Process(どの言語でも書ける)─> juiz の Topic ros/pose(ROS の型を取り込んだ型)─> ブローカー ─> /pose
+```
+
+- 変換 Process の戻り値の型を、`juiz idl import-ros2` で取り込んだ ROS の型(`ros2.geometry_msgs.msg.Pose2D`)にすれば、§7.1 の規則でそのまま `geometry_msgs/msg/Pose2D` として出る(名前空間 `ros2.*` は ROS の型に戻す、§7.8)。
+- 新しい実装は要らない。ガイドとサンプルで見せる(Step 9・10)。
+
+### 7.6 .msg の探し先
+
+ROS の型の .msg(と .srv・.idl)は、次の順に探す。
+
+1. conf の `ros2.msg_paths` のディレクトリ(`<dir>/<package>/msg/<Name>.msg`、無ければ `.idl`)
+2. 環境変数 `AMENT_PREFIX_PATH` の `<prefix>/share/<package>/msg/`(ROS 2 を source した環境)
+3. juiz_ros2_broker に同梱した標準メッセージ(§7.1)
+
+- 探し方は datatype.md §25.1 の参照先の探し方と同じ。見つからなければ、その型を使う Topic を出さず・取り込まず、warn のログに探した場所を出す。
+- `.msg` から ROS の型の記述を作るのは rustorb-dds の ROS 2 層(§13)、juiz の schema を作るのは juiz_idl(§7.2)。同じファイルを両方が読む。
+
+### 7.7 型記述サービス(Step 6)
+
+- Step 6(#671)で、取り込む topic の `type` を省いたとき、または .msg が見つからないとき、その topic の書き手のノードが出している ROS 2 の型記述サービス(REP-2016、`<node>/get_type_description`)から型の記述を取る。取れた記述から ROS の型(DynamicType)と juiz の schema を作る。
+- 取れた型を .jidl として書き出す道具(`juiz idl import-ros2 --from-node` の形)も同じ Step で考える。
+- Humble にはこのサービスが無いので、.msg が要る(§5.6)。
+- サービスの応答を待つあいだは、その Topic はまだ取り込まれていない(`topic_imports` の一覧に後から足す口は broker-plugin-abi.md §16.5 で決める)。
+
+### 7.8 型名の規則(独自型)
+
+juiz の名前付き型の完全名から ROS の型の名前を作る規則。対応表(§7.4)に書いた型と、§7.1 の juiz_std の置き換えの型にはこれを使わない。
+
+- 名前空間 `ros2.<pkg>.msg`(取り込んだ型)は、そのまま `<pkg>/msg/<Name>` に戻す。
+- それ以外は、名前空間の `.` を `_` にして英小文字にし、`_msgs` を付けたものをパッケージ名、型の名前をメッセージ名にする: `acme.robot.Foo` → `acme_robot_msgs/msg/Foo`、`juiz_std.geometry.Pose2D` → `juiz_std_geometry_msgs/msg/Pose2D`。
+- パッケージ名は ROS 2 の規則(`[a-z][a-z0-9_]*`、`__` を含まない)、メッセージ名は `[A-Z][A-Za-z0-9]*` でなければならない。合わない名前(英小文字で始まる型の名前、`_` を含む型の名前など)は、その型を使う Topic を出さず、warn のログで対応表(§7.4)に書くよう案内する。自動では直さない(直した名前が別の型とぶつかるのを避けるため)。
+- 大文字・小文字の違いだけの 2 つの名前空間が同じパッケージ名になったら、後のものを出さずに warn のログを出す。
+- 型の指紋が変わると ROS の型も変わる(RIHS01 も変わる)。juiz で互換な変更(既定値つきのフィールドを足す)でも ROS では別の型になるので、ROS 側の型付きのコードは `juiz idl export-ros2`(Step 5)をやり直す必要がある(ガイドに書く)。
+
+## 8. 汎用の型 juiz_msgs/msg/Value(Step 5)
+
+型の無い Topic や ROS の型に組めない型(`map`・`any` を含む)を、opt-in(`generic_value: true`)で出すための ROS の型。juiz 同士が ROS 2 の網を通るときにも使える。
+
+```text
+# juiz_msgs/msg/Value
+string type_name      # juiz の型の表示名(datatype.md §5.2)。型なしは空
+string fingerprint    # sha256:… か空
+string encoding       # "msgpack"(既定)か "json"
+uint8[] data          # 値。中身は encoding による
+```
+
+- ROS 名は §5.3 のまま、型だけが汎用の型になる。
+- `generic_value: true` のとき、ROS の型に組めない型付きの Topic も汎用の型で出す(warn の代わりに info のログ)。
+- 取り込むときに `type: juiz_msgs/msg/Value` と書けば、中身を開いて juiz の値として届ける。型参照は無し(型なしの Topic になる)。`type_name` で型を引けるときは、その型参照を付けてよい(Step 5 で決める)。
+- ROS の道具(rviz など)では中身を読めない。読み取り用の小さなライブラリ(Python・C++)と、型の名前から schema を引く ROS 2 のサービス `/juiz/get_schema`(仮)を Step 5 で作る。
+- `juiz_msgs` の .msg は juiz_ros2_broker のリポジトリに置き、ROS 2 のパッケージとしても配る(colcon でビルドできる形)。
+
+## 9. 輪と二重配送
+
+### 9.1 自分の出したものを受け直さない
+
+- ブローカーは、自分の DomainParticipant が書いた標本を取り込まない(書き手の participant の GUID で見分ける)。`direction: both` の topic で、出した値がまた juiz に戻らないようにするため。
+- ホストは、ブローカーから届いた値(§5.2 の 3)を、その Topic の push で同じブローカーの `topic_write` に渡さない(broker-plugin-abi.md §16.4。Topic の `PUSHED_FROM` と同じ考え、#478)。
+
+### 9.2 同じ網に juiz がいくつもあるとき
+
+juiz の Topic は、サブシステム・主系の間を juiz の仕組み(topic_push)で届く。そこに ROS 2 の topic でも届くと、同じ値が 2 度届く。次の 2 つで防ぐ。
+
+1. **ROS に書くのは、値を作った System だけ。** ホストは、その System の Process が publish した値だけを `topic_write` に渡し、ほかの System から転送されてきた値(`PUSHED_FROM` がある)は渡さない。juiz の木の中で 1 つの値が ROS 2 に書かれるのは 1 回になる。
+2. **juiz が書いた ROS 2 の topic は、既定で取り込まない。** ブローカーの DataWriter は USER_DATA に `juiz=<System の UUID>;` を載せる(ROS 2 の `typehash=…;` と同じ `key=value;` の並び)。取り込む側のブローカーは、その印のある書き手の標本を捨てる。juiz 同士は juiz の仕組みで届くはずだから。juiz の木でつながっていない別の juiz の Topic を ROS 2 経由で受けたいときは `from_juiz: true` にする。
+
+- ROS 2 の rmw が USER_DATA の知らない key を無視することは、Step 4 で Fast DDS・Cyclone DDS の両方で確かめる。
+- 1 の規則のため、サブシステムで動く Process の値は、そのサブシステムに `ros2` のブローカーが無ければ ROS 2 に出ない(主系のブローカーは書かない)。出したい System の conf にブローカーを書く(ガイドに書く)。
+
+## 10. エラーとログ
+
+| 起きたこと | 扱い |
+|---|---|
+| conf・対応表が読めない、`topics` の重複 | `server_start` がエラー(サーバーが起動しない) |
+| DomainParticipant・Replier を作れない | `server_start` がエラー |
+| 1 つの Topic を出せない・取り込めない(型が組めない、.msg が無い、名前がぶつかる) | その Topic だけ使わない。warn のログ(Topic ごとに 1 回) |
+| 値を変換できない(§7.3) | その標本を捨てる。最初の 1 回は warn、以後は debug |
+| QoS が合わずにつながらない | warn のログ(Topic ごとに 1 回) |
+| 同じ instance のサーバーがある | warn のログ(§4.2) |
+| juiz 同士の要求の失敗 | §4.3 と broker-plugin-abi.md §7.1 のとおり |
+
+ログは broker-plugin-abi.md §3.4 のホストのログの口に出す(target は `juiz_ros2_broker`)。
+
+## 11. 配布とテスト
+
+- `juiz broker install ros2` で入れる(broker-plugin-abi.md §10)。§10.3 の名前の表に `ros2` → `https://github.com/OpenJUIZ/juiz_ros2_broker` を足す(Step 3)。
+- juiz_ros2_broker は crates.io に出さない。juiz_sdk・テストの juiz_core・broker_suite は juiz の git の依存(Zenoh と同じ、broker-plugin-abi.md §15 の Step 4)。juiz_idl は crates.io の版でよい(型の変換だけに使い、ABI の境界を越えないため)。rustorb-dds は crates.io の版。
+- テスト:
+  - juiz 同士: broker_suite(Step 3)。
+  - ROS 2 の Topic の層: ROS 2 を使わない、rustorb-dds の読み手・書き手を相手にした単体テスト(名前、型、値の変換、輪と二重配送の規則)を本体の CI で、ros:jazzy の docker イメージの別ジョブで `ros2 topic echo`・`ros2 topic pub`・demo の talker / listener との両向きを、Fast DDS と Cyclone DDS で(Step 4)。ROS 2 のジョブは時間がかかるので、PR では変更のあったときだけ走らせてよい。
+  - `juiz_idl::ros2::export` の RIHS01 が ROS 2 でビルドした .msg と一致すること(Step 5、同じ docker のジョブ)。
+- 対応する OS は `juiz broker install` の 5 つのターゲット(broker-plugin-abi.md §10.1)。ROS 2 と通じることの確認は Linux だけ。
+
+## 12. juiz 本体に足すもの
+
+| 場所 | 足すもの | Step |
+|---|---|---|
+| broker-plugin-abi.md §16 | Topic の口(入口の表の後ろの項目、`info` の `topic`) | 0(この PR)・2 |
+| juiz_sdk `broker_cabi` | Topic の口のグルーとホスト側の受け渡し | 2 |
+| juiz_core の Topic | 出す・取り込むの渡し口、`PUSHED_FROM` とブローカーから来た印による書き戻しの止め方(§9) | 2 |
+| juiz_core の型の登録所 | ブローカーが取り込んだ Topic の型を type/list・type/schema に載せる(datatype.md §19.4) | 2 |
+| `brokers/tcp_test_broker` | Topic の口の試験(§16.7) | 2 |
+| juiz_idl `ros2::export` と `juiz idl export-ros2` | juiz の schema → ROS の型の記述と .msg | 4・5 |
+| broker-plugin-abi.md §10.3 | 名前の表に `ros2` | 3 |
+
+## 13. rustorb-dds に頼むこと(Step 1、#666)
+
+ROS 2 一般の部分。rustorb-dds の小さなクレート(案 `rustorb-dds-ros2`)か `rustorb-dds` の feature に置く。juiz の issue の外(rustorb-dds のリポジトリで作業する)で、#666 は追跡用。
+
+1. **名前の付け方。** topic の `rt/<name>`、service の `rq/<name>Request`・`rr/<name>Reply`、型の `<pkg>::msg::dds_::<Name>_`・`<pkg>::srv::dds_::<Name>_Request_` / `_Response_`。ROS 2 の名前(topic・ノード・ネームスペース)の検査。
+2. **.msg / .srv / .idl から ROS の型の記述と DynamicType を作る。** 入れ子・配列(可変・固定・長さ制限)・長さ制限の文字列・既定値・定数(型には入れない)。探し先は呼び出し側が渡すディレクトリの並びと `AMENT_PREFIX_PATH`。
+3. **RIHS01 の型ハッシュ(REP-2011)の計算**と、DataWriter・DataReader の USER_DATA に `typehash=RIHS01_…;` を載せること。ほかの `key=value;`(§9.2 の `juiz=…;`)を並べて載せられること。
+4. **`ros_discovery_info` でのノードの告知**(ParticipantEntitiesInfo。ノード名・ネームスペースと、そのノードの reader・writer の GID。足し外しのたびに出し直す)。
+5. **QoS のプロファイル名**(`default`・`sensor_data`・`system_default` など)から QoS への対応。
+6. **受け取った標本の書き手を知ること。** SampleInfo から書き手の participant の GUID と、発見した書き手の USER_DATA を引けること(§9 の輪と二重配送の規則のため)。
+7. **DynamicData と名前付きの木の値の行き来。** フィールド名で読み書きでき、数の幅・配列の長さが合わなければエラーになる API(juiz の値への変換、§7.3)。今の DynamicData の API で足りれば、それでよい。
+8. **ROS 2 の型記述サービスの client**(REP-2016、`type_description_interfaces/srv/GetTypeDescription`)。Step 6 で使う。後回しでよい。
+9. 1〜5 を ROS 2 Jazzy の Fast DDS・Cyclone DDS と両向きで確かめる試験(今の interop/ros2.sh の広げ)。Linux・macOS・Windows でビルドできること。
+
+DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今の `RpcConfig::with_topics` でできる(rustorb-dds の docs/rpc.md)。
+
+## 14. 範囲外(後で決めること)
+
+- ROS 2 の action・parameter・ライフサイクル、ノードとしての標準のサービスを出すこと。
+- ROS 2 の service と juiz の Process の対応(Step 8 #673 で決めて、この文書に足す)。
+- 画像など大きなデータ(`sensor_msgs/msg/Image`・`PointCloud2` と `image` の Topic、境界でのコピーを増やさない口)。Step 7 #672 で決めて、この文書と broker-plugin-abi.md §16 に足す。
+- `/tf`・`/tf_static` と Transformations のつなぎ。
+- DDS Security(rustorb-dds の feature `security`)。最初は平文で、信頼できる網の中で使う(Zenoh と同じ)。
+- rmw_zenoh の相手(ROS 2 側を rmw_zenoh にした網)。
+- ネーミングサービス(naming.md)で `ros2://` の名前を引くこと、DDS の発見で相手の juiz を見つけること。
+- 発見で見えた ROS 2 の topic を全部自動で取り込むこと(§2 の 3)。
+- 1 つの System で 2 つのドメインに出すこと(§6)。
+
+## 15. Step との対応
+
+| Step | issue | この文書の節 |
+|---|---|---|
+| 0 仕様書 | #665 | 全体、broker-plugin-abi.md §16 |
+| 1 rustorb-dds の ROS 2 層 | #666(rustorb-dds で作業) | §13 |
+| 2 ABI の Topic の口とホスト | #667 | §5.1・§5.2 のホストの側、§9、§12、broker-plugin-abi.md §16 |
+| 3 juiz_ros2_broker と juiz 同士の CRUD、install | #668 | §3、§4、§6 の `name`・`timeout_ms`、§11 |
+| 4 ROS 2 の Topic の層(両向き)と CI | #669 | §5、§6、§7.1〜§7.6、§7.8、§9、§10、§11 |
+| 5 `juiz idl export-ros2` と汎用の型 | #670 | §7.1 の export、§7.8、§8 |
+| 6 型記述サービス | #671 | §7.7 |
+| 7 画像など大きなデータ | #672 | §14 の画像(決めて足す) |
+| 8 Process ↔ ROS service | #673 | §14 の service(決めて足す) |
+| 9 公式サイトのガイド | site#131 | §6、§7.4、§7.5、§9.2 |
+| 10 サンプルとリリース | #674 | – |
+
+## 16. 計画から変えたこと・細かく決めたこと
+
+Step 0(#665)で決めたこと:
+
+- **ID は `ros2://<instance>:<domain_id>`。** DDS にはホスト・ポートが無いので、qmp・Zenoh の `<host>:<port>` の代わりにインスタンス名とドメインにした。juiz 同士の要求のトピックをインスタンスごとに分け(§4.1)、同じドメインに juiz がいくつあっても誤配しないようにした。
+- **出す Topic は、ホストが「その System の Process が publish する Topic」を全部渡し、ブローカーが conf で選ぶ。** ROS の知識をホストに持たせないため(§2 の 1)。出さないときは null のハンドルを返す。
+- **取り込む Topic は、ブローカーが一覧(`topic_imports`)で知らせ、ホストが Topic を作る。** 計画では「ROS 発の topic は conf に並べたものだけ」としていた。subscribe する Process が無くても Topic と型が見える(type/list・管理画面)ようにするため、ホストがブローカーから一覧をもらう形にした。
+- **二重配送は「書くのは値を作った System だけ」と「juiz の印のある書き手は既定で取り込まない」の 2 つで防ぐ**(§9.2)。計画では扱いを Step 0 で決めるとしていた。
+- **.msg の読み方は 2 か所。** ROS の型の記述(DynamicType・RIHS01)は rustorb-dds の ROS 2 層、juiz の schema は juiz_idl。計画 §8 の 3 で「juiz_idl か rustorb-idl か」としていたもの。juiz の schema は `juiz idl import-ros2` と同じ指紋でなければならず、RIHS01 は ROS 2 の元の型(`int32 sec` など、juiz に寄せる前の型)から計算しなければならないので、両方を 1 か所にまとめられない。値はフィールド名で対応させる(§7.2)。
+- **juiz の schema → ROS の型の記述は juiz_idl に置く**(`juiz_idl::ros2::export`)。ブローカーと `juiz idl export-ros2` で同じものを使い、RIHS01 を合わせるため(§7.1)。
+- **標準メッセージの .msg はブローカーに同梱する。** datatype.md §25.1 は「juiz-idl に ROS 2 の標準メッセージを同梱しない」としているが、ブローカーは ROS 2 を入れない機械でも juiz_std の型を標準メッセージとして出すので、§25.2 の表にある分だけ juiz_ros2_broker に入れる(§7.1)。
+- **enum は ROS の `string`、`T?` は `T[<=1]`、`map`・`any` は出さない**(§7.1)。ROS 2 のメッセージに列挙・省略可能・辞書が無いため。
+- **型名が ROS の規則に合わないときは自動で直さず、対応表で書いてもらう**(§7.8)。

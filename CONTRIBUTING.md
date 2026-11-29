@@ -398,6 +398,7 @@ Hackage への公開には、Hackage のアカウント(アップロード権限
 - [Transformations(Container の位置姿勢と座標変換)](docs/spec/transformations.md)(issue #366)
 - [Container の 3D モデル(ContainerModel)](docs/spec/container-model.md)(issue #379)
 - [Zenoh ブローカー](docs/spec/zenoh-broker.md)(issue #487。実装は OpenJUIZ/juiz_zenoh_broker)
+- [ROS 2 ブローカー](docs/spec/ros2-broker.md)(issue #664。実装は OpenJUIZ/juiz_ros2_broker)
 - [Manifest と Profile の用語](docs/spec/manifest-profile.md)(issue #503)
 - [ネーミングサービス(名前からブローカーの接続先を引く)](docs/spec/naming.md)(issue #289)
 
