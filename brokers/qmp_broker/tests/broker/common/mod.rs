@@ -24,4 +24,5 @@ pub const QMP: RemoteBroker = RemoteBroker {
             manifest,
         )?))
     },
+    address: juiz_broker_suite::remote::host_port,
 };

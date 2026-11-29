@@ -35,6 +35,8 @@ const NAME_TABLE: &[(&str, &str)] = &[
     ("zenoh", "OpenJUIZ/juiz_zenoh_broker"),
     // juiz の外に出した qmp (#661)。juiz に組み込んだ qmp があるうちは組み込みが先に使われる (§6.4)
     ("qmp", "OpenJUIZ/juiz_qmp_broker"),
+    // ROS 2 ブローカー (#668、docs/spec/ros2-broker.md §11)
+    ("ros2", "OpenJUIZ/juiz_ros2_broker"),
 ];
 
 #[derive(Debug, Subcommand, Clone)]
@@ -856,6 +858,7 @@ pub(crate) mod tests {
         );
         assert_eq!(repo_of("zenoh"), Some("OpenJUIZ/juiz_zenoh_broker"));
         assert_eq!(repo_of("qmp"), Some("OpenJUIZ/juiz_qmp_broker"));
+        assert_eq!(repo_of("ros2"), Some("OpenJUIZ/juiz_ros2_broker"));
         assert!(not_in_table("foo").to_string().contains("--from <URL>"));
     }
 

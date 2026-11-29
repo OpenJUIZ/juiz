@@ -467,6 +467,7 @@ juiz は、種類名から取得先のリポジトリへの小さな表を持つ
 |---|---|
 | `zenoh` | `https://github.com/OpenJUIZ/juiz_zenoh_broker` |
 | `qmp` | `https://github.com/OpenJUIZ/juiz_qmp_broker`(#661。juiz に組み込んだ qmp があるうちは、§6.4 のとおり組み込みが先に使われる) |
+| `ros2` | `https://github.com/OpenJUIZ/juiz_ros2_broker`(#668、ros2-broker.md) |
 
 表に無い種類は `--from` で入れる。第三者のブローカーの登録先(表を外に置くか)は後で決める(§13)。
 

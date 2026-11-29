@@ -24,4 +24,5 @@ pub const TCPTEST: RemoteBroker = RemoteBroker {
             manifest,
         )?))
     },
+    address: juiz_broker_suite::remote::host_port,
 };

@@ -37,6 +37,15 @@ pub struct RemoteBroker {
     pub register: fn(),
     /// テストから直接作る CRUD の BrokerProxy (QuicBrokerProxy::new など)。引数は `{"name": <住所>}`
     pub new_crud_proxy: fn(&Value) -> JuizResult<Box<dyn CRUDBrokerProxy>>,
+    /// テストのホスト (`127.0.0.1` か `localhost`) とポートから、ブローカーの名前 (conf の name、ID の住所) を作る。
+    /// qmp・Zenoh は [`host_port`]。ホスト・ポートを持たないブローカー (ros2 の `<instance>:<domain_id>`、#668) は
+    /// ポートから自分の形の名前を作る。サーバーが起動の後に返す実際の名前も、これと同じでなければならない
+    pub address: fn(&str, i64) -> String,
+}
+
+/// `<host>:<port>`。qmp・Zenoh の [`RemoteBroker::address`]
+pub fn host_port(host: &str, port: i64) -> String {
+    format!("{host}:{port}")
 }
 
 impl RemoteBroker {
@@ -54,7 +63,7 @@ impl RemoteBroker {
     }
 
     fn broker_entry(&self, port: i64) -> Value {
-        jvalue!({ "type_name": self.type_name, "name": format!("127.0.0.1:{port}"), "host": "127.0.0.1", "port": port })
+        jvalue!({ "type_name": self.type_name, "name": (self.address)("127.0.0.1", port), "host": "127.0.0.1", "port": port })
     }
 
     /// このブローカーを持ち、[`RUST_ONLY`] の Process / Container / EC を読み込んだ System の設定
@@ -170,7 +179,7 @@ impl RemoteBroker {
     /// ブローカーは起動後、実際の住所を名前にする
     fn assert_broker_listed(&self, system: &System, port: i64) -> JuizResult<()> {
         let brokers = system.core_broker().lock()?.broker_list(false)?;
-        let suffix = format!("/broker/127.0.0.1:{port}::{}", self.type_name);
+        let suffix = format!("/broker/{}::{}", (self.address)("127.0.0.1", port), self.type_name);
         assert!(
             brokers.iter().any(|id| id.ends_with(&suffix)),
             "{brokers:?}"
@@ -197,7 +206,7 @@ impl Drop for ServerProcess {
 /// クライアント → サーバー → CRUDBroker → CoreBroker の経路で [`api::check_all`] を走らせる
 pub fn broker_api_in_same_process(b: &RemoteBroker) -> JuizResult<()> {
     let port = b.port(5012);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let name = format!("{}_broker_api_test", b.type_name);
     System::new(b.server_manifest(&name, port, b.port(8032), true))?
         .setup()?
@@ -214,7 +223,7 @@ pub fn broker_api_in_same_process(b: &RemoteBroker) -> JuizResult<()> {
 pub fn broker_api_between_processes(b: &RemoteBroker) -> JuizResult<()> {
     let port = b.port(5013);
     let mut server = b.spawn_server(port, b.port(8033), true);
-    let broker_name = format!("127.0.0.1:{port}");
+    let broker_name = (b.address)("127.0.0.1", port);
     let name = format!("{}_broker_test_client", b.type_name);
     System::new(b.client_manifest(&name, true))?
         .setup()?
@@ -231,7 +240,7 @@ pub fn broker_api_between_processes(b: &RemoteBroker) -> JuizResult<()> {
 pub fn sends_images_and_arrays(b: &RemoteBroker) -> JuizResult<()> {
     (b.register)();
     let port = b.port(5023);
-    let broker_name = format!("127.0.0.1:{port}");
+    let broker_name = (b.address)("127.0.0.1", port);
     let topic = format!("{}_image_topic", b.type_name);
     System::new(jvalue!({
         "name": format!("{}_broker_data_test", b.type_name),
@@ -266,7 +275,7 @@ fn register_once(b: &RemoteBroker) {
 pub fn builtin_in_same_process(b: &RemoteBroker) -> JuizResult<()> {
     register_once(b);
     let port = b.port(5014);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let name = format!("{}_builtin_test", b.type_name);
     System::new(b.server_manifest(&name, port, b.port(8034), false))?
         .setup()?
@@ -287,7 +296,7 @@ pub fn builtin_between_processes(b: &RemoteBroker) -> JuizResult<()> {
     register_once(b);
     let port = b.port(5015);
     let mut server = b.spawn_server(port, b.port(8035), false);
-    let broker_name = format!("127.0.0.1:{port}");
+    let broker_name = (b.address)("127.0.0.1", port);
     let name = format!("{}_builtin_test_client", b.type_name);
     System::new(b.client_manifest(&name, false))?
         .setup()?
@@ -304,7 +313,7 @@ pub fn builtin_between_processes(b: &RemoteBroker) -> JuizResult<()> {
 pub fn builtin_with_plugin(b: &RemoteBroker) -> JuizResult<()> {
     register_once(b);
     let port = b.port(5016);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let name = format!("{}_builtin_plugin_test", b.type_name);
     System::new(b.server_manifest(&name, port, b.port(8036), true))?
         .setup()?
@@ -386,7 +395,7 @@ pub fn namespaced_objects_over_subsystem(b: &RemoteBroker) -> JuizResult<()> {
     let mut master = b.client_manifest(&format!("{}_namespace_master", b.type_name), false);
     master["brokers"] = jvalue!([b.broker_entry(master_port)]);
     master["subsystems"] = jvalue!([
-        { "type_name": b.type_name, "name": format!("127.0.0.1:{port}") }
+        { "type_name": b.type_name, "name": (b.address)("127.0.0.1", port) }
     ]);
 
     System::new(sub)?.setup()?.run_and_do_once(|_sub| {
@@ -438,7 +447,7 @@ fn check_call_over_subsystem(b: &RemoteBroker, master: &System) -> JuizResult<()
 }
 
 fn check_list_filter(b: &RemoteBroker, port: i64) -> JuizResult<()> {
-    let proxy = (b.new_crud_proxy)(&jvalue!({ "name": format!("127.0.0.1:{port}") }))?;
+    let proxy = (b.new_crud_proxy)(&jvalue!({ "name": (b.address)("127.0.0.1", port) }))?;
     let list =
         |class_name: &str, namespace: &str| list_in_namespace(&*proxy, class_name, namespace);
     assert_eq!(
@@ -473,7 +482,7 @@ fn composite(v: Value) -> CompositeManifest {
 /// (docs/spec/composition.md の §8.2)。HTTP は juiz_core の composition::display
 pub fn composite_profile(b: &RemoteBroker) -> JuizResult<()> {
     let port = b.port(5019);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let mut m = b.server_manifest(
         &format!("{}_composite_test", b.type_name),
         port,
@@ -555,7 +564,7 @@ pub fn composite_profile(b: &RemoteBroker) -> JuizResult<()> {
 /// (docs/spec/composition.md の §9)。HTTP は juiz_core の composition::api
 pub fn composite_api(b: &RemoteBroker) -> JuizResult<()> {
     let port = b.port(5021);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let manifest = b.server_manifest(
         &format!("{}_composite_api_test", b.type_name),
         port,
@@ -641,7 +650,7 @@ fn make_twist(_: CapsuleMap) -> JuizResult<Capsule> {
 /// HTTP は juiz_core の datatype::type_check
 pub fn type_api(b: &RemoteBroker) -> JuizResult<()> {
     let port = b.port(5022);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let manifest = b.server_manifest(
         &format!("{}_type_api_test", b.type_name),
         port,
@@ -699,7 +708,7 @@ fn record(args: CapsuleMap) -> JuizResult<Capsule> {
 /// 数値は docs/spec/transformations.md §3.5 の例。HTTP とローカルブローカーは juiz_core の transformations::api
 pub fn transformations_api(b: &RemoteBroker) -> JuizResult<()> {
     let port = b.port(5025);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let manifest = b.server_manifest(
         &format!("{}_transformations_api_test", b.type_name),
         port,
@@ -840,7 +849,7 @@ pub fn container_model(b: &RemoteBroker) -> JuizResult<()> {
     let glb = glb_bytes(1000);
     std::fs::write(dir.0.join("models/pantilt.glb"), &glb)?;
     let port = b.port(5026);
-    let broker_name = format!("localhost:{port}");
+    let broker_name = (b.address)("localhost", port);
     let manifest = b.manifest_with_models(
         &format!("{}_container_model_test", b.type_name),
         port,
