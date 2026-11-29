@@ -112,7 +112,7 @@ conf にブローカーを 1 つ足すだけで、今ある juiz のアプリの
 3. ホストは `topic_subscribe` で、値の渡し先(sink)を渡す。ブローカーは DataReader を作り、標本が来るたびに値を MessagePack にして sink に渡す。ホストはそれを juiz の Topic に push する(その System の subscribe 側とサブシステムへ届く)。
 4. 取り込んだ Topic の型は type/list・type/schema に載り(datatype.md §19.4 を Step 2 で広げる、broker-plugin-abi.md §16.6)、接続時の型検査と管理画面の呼び出しフォームが型どおりに働く。
 
-- ROS の型は、conf の `type`(`geometry_msgs/msg/Twist`)で書く。.msg の探し方は §7.6。Step 6(#671)からは、書かなければ ROS 2 の型記述サービスから取る(§7.7)。
+- ROS の型は、conf の `type`(`geometry_msgs/msg/Twist`)で書く。.msg の探し方は §7.6。書かなかったときと .msg が見つからないときは、書き手のノードの ROS 2 の型記述サービスから取る(§7.7、Step 6)。その Topic は型が取れたときに一覧に足す(broker-plugin-abi.md §16.10)。
 - juiz の型は、ROS の型から datatype.md §25 の取り込みと同じ規則で作る(§7.2)。`juiz idl import-ros2` で作った .jidl の型と **同じ指紋** になるので、その型を引数に持つ Process をそのまま subscribe 側にできる。
 
 ### 5.3 名前の対応
@@ -151,7 +151,7 @@ qos:
 ### 5.5 ノードとしての見え方
 
 - ブローカーは ROS 2 のノード 1 つとして `ros_discovery_info` で告知する(無いと `ros2 node list` に出ず、`ros2 topic info -v` のノード名が `_NODE_NAME_UNKNOWN_` になる)。ノード名は conf の `node_name`(既定 `juiz_` + `instance` の使えない字を `_` にしたもの)、ノードのネームスペースは `ros_namespace`。
-- ROS 2 の parameter・型記述サービス(§7.7 の提供側)・ライフサイクルなど、ノードが普通に出すサービスは出さない(§14)。
+- ノードが普通に出すサービスのうち、型記述サービス `~/get_type_description` だけを出す(§7.7、Step 6。conf の `type_description_service`)。parameter・ライフサイクルなどは出さない(§14)。
 
 ### 5.6 対応するディストリ
 
@@ -159,7 +159,7 @@ qos:
 |---|---|
 | Jazzy | 正。CI(ros:jazzy の docker イメージ、Step 4)で Fast DDS(既定)と Cyclone DDS の両方と、両向きを確かめる |
 | Kilted 以降 | Jazzy と同じ形の間は動く想定。確認は出たときに足す |
-| Humble | 動作の確認だけ(CI に入れない)。Humble は型ハッシュ(RIHS01)を見ないので、書いても害はない。型記述サービスが無いので、取り込みには .msg が要る(§7.7) |
+| Humble | 動作の確認だけ(CI に入れない)。Humble は型ハッシュ(RIHS01)を見ないので、書いても害はない。型記述サービスが無く、書き手は型ハッシュを載せないので、取り込みには .msg が要る(§7.7) |
 
 ディストリごとにビルドを分けない(ROS 2 に依存しないため)。
 
@@ -177,6 +177,7 @@ brokers:
       node_name: juiz_robot1     # §5.5
       generic_value: false       # 型の無い Topic を juiz_msgs/msg/Value で出す(§8)
       schema_service: true       # 型の名前から schema を返すサービス /juiz/get_schema(§8.3)
+      type_description_service: true  # ノードの型記述サービス ~/get_type_description(§7.7)
       from_juiz: false           # ほかの juiz が出した ROS 2 の topic も取り込む(§9.2)
       msg_paths: [./msg]         # .msg を探す場所(§7.6)
       type_maps: [./ros2_types.yaml]  # 対応表(§7.4)
@@ -187,7 +188,7 @@ brokers:
           ros_name: /turtle1/cmd_vel
         - ros_name: /scan
           direction: from_ros
-          type: sensor_msgs/msg/LaserScan       # 取り込むときは必須(Step 6 からは省略可、§7.7)
+          type: sensor_msgs/msg/LaserScan       # 省くと書き手のノードの型記述サービスから取る(§7.7)
           qos: { profile: sensor_data }
         - ros_name: /map
           juiz: map
@@ -304,10 +305,35 @@ ROS の型の .msg(と .srv・.idl)は、次の順に探す。
 
 ### 7.7 型記述サービス(Step 6)
 
-- Step 6(#671)で、取り込む topic の `type` を省いたとき、または .msg が見つからないとき、その topic の書き手のノードが出している ROS 2 の型記述サービス(REP-2016、`<node>/get_type_description`)から型の記述を取る。取れた記述から ROS の型(DynamicType)と juiz の schema を作る。
-- 取れた型を .jidl として書き出す道具(`juiz idl import-ros2 --from-node` の形)も同じ Step で考える。
-- Humble にはこのサービスが無いので、.msg が要る(§5.6)。
-- サービスの応答を待つあいだは、その Topic はまだ取り込まれていない(`topic_imports` の一覧に後から足す口は broker-plugin-abi.md §16.5 で決める)。
+ROS 2 Jazzy 以降の rclcpp・rclpy のノードは、既定で型記述サービス `~/get_type_description`(REP-2016、型 `type_description_interfaces/srv/GetTypeDescription`)を出し、自分の publisher・subscription・service の型の記述(REP-2011 の型の記述、RIHS01 を計算する元)を答える。ブローカーはこれを取る側と出す側の両方で使う。
+
+**取る(ROS → juiz)。**
+
+1. 取り込む topic の `type` を省いたとき、または `type` の .msg が §7.6 で見つからないとき、その取り込みを待たせる(起動の時点の `topic_imports` の一覧には入れない)。info のログに 1 回出す。
+2. 待っている取り込みは、ブローカーのスレッドが 0.5 秒ごとに見直す。DDS の発見(SEDP)で、その topic(`rt/<name>`)のほかの participant の書き手を探す。書き手の型の名前は DDS の型の名前(`pkg::msg::dds_::Name_`)から、型ハッシュは書き手の USER_DATA の `typehash=RIHS01_…;` から取る。`type` を書いていれば、その型の書き手だけを見る。
+3. `type` を省いていて、書き手の型の .msg が手元にあり(§7.6)型ハッシュが合えば、それを使う(サービスは聞かない)。
+4. そうでなければ、書き手と同じ participant にある `rq/<…>/get_type_descriptionRequest` の読み手(そのプロセスのノードの型記述サービス)を順に試し、型の名前と型ハッシュで聞く(`include_type_sources: true`)。サービスの型は juiz_ros2_broker に同梱した Jazzy の .msg・.srv から作る。書き手のノードを `ros_discovery_info` から引かず、participant のサービスを順に試すのは、1 つのプロセスにノードがいくつもあっても、どれかが答えるため。
+5. 答えの記述の型ハッシュが書き手のものと同じことを確かめ、型と参照している型の .msg の文を作る。`type_sources` に encoding `msg` の文があればそれを使い(定数・コメントが残る)、無い型は記述から書く(既定値は記述の `default_value` を書く。読めなければ書かない)。作った文から組み直した型の RIHS01 が書き手のものと同じでなければ使わない。
+6. 文を TypeLibrary(ROS の型)と juiz_idl の `Ros2ImportOptions::texts`(juiz の型)に渡し、§7.2 と同じに取り込む。juiz の型は、その .msg を `juiz idl import-ros2` で取り込んだ型と同じ指紋になる(記述から書いた文に定数とコメントは無いので、`type_sources` が無ければ定数(`juiz.constants`)と説明は入らない)。
+7. 一覧に足して、ホストに知らせる(broker-plugin-abi.md §16.10)。ホストは Topic を作り、型を型の登録所に載せ、先に subscribe していた Process にもつなぐ。
+- 書き手が見えない・サービスが見えないあいだは、黙って待つ(trace のログ)。書き手が型ハッシュを載せていない(Humble)・答えが `successful: false`・型を組めないときは、warn のログを 1 回出し(以後は debug)、5 秒ごとに試し直す。
+- ホストが古く、知らせる口が無い(§16.10 より前の juiz)ときは warn のログを 1 回出す。その Topic は取り込まれない。
+- 取った型を .jidl にするのは `juiz idl import-ros2 --from-system`(動いている juiz の型の登録所から、§7.9 の export-ros2 の `--from-system` と同じ形)。ブローカーが型の登録所に載せた `ros2.<pkg>.msg` の型を、`juiz idl import-ros2` が .msg から書くのと同じ .jidl にする(`juiz_idl::ros2::import_ros2_types`)。`-t <pkg>/msg/<Name>`(か juiz の完全名)で選ぶ。省けば ROS 2 のメッセージの型を全部。
+
+```sh
+juiz -s http://robot1:8000 idl import-ros2 --from-system -o types/
+juiz -s http://robot1:8000 idl import-ros2 --from-system -t acme_msgs/msg/Foo -o types/
+```
+
+**出す(juiz → ROS)。** ブローカーのノードは `~/get_type_description`(`/<ros_namespace>/<node_name>/get_type_description`)を出す。
+
+- 答えるのは、ブローカーが出している・取り込んでいる Topic の ROS の型(要求の `type_hash` で引き、`type_name` も合うもの。`type_hash` が空なら名前だけで引く)。型の記述は rustorb-dds-ros2 の型の記述(RIHS01 の元と同じ。`default_value` は空)。`include_type_sources` なら、知っている .msg の文(探し先のファイル、出すときに juiz の型から作った文、同梱の文、型記述サービスから取った文)を encoding `msg` の `type_sources` に入れる。
+- 知らない型には `successful: false`、`failure_reason: "Type not currently in use by this node"`(rcl と同じ文)で答える。
+- conf の `type_description_service: false` で出さない。
+
+**Humble。** 型記述サービスが無く、書き手は USER_DATA に型ハッシュを載せないので、取り込みには .msg が要る(§5.6)。書き手が型ハッシュを載せていないときは、warn のログで `msg_paths` に .msg を置くよう案内する。
+
+**DDS の TypeObject。** DDS-XTypes の TypeObject(SEDP の `PID_TYPE_INFORMATION` と TypeLookup サービス)からも型は組めるが、ROS 2 の型の記述(RIHS01・フィールドの型の ID)は DDS の型からは一意に戻らない(`char` と `uint8`、`.msg` の `byte` と `octet` など)ので、取る道には使わない。rmw ごとに TypeObject が出ているかは juiz_ros2_broker の ROS 2 の CI で調べた(§16 の Step 6)。
 
 ### 7.8 型名の規則(独自型)
 
@@ -456,7 +482,7 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 
 ## 14. 範囲外(後で決めること)
 
-- ROS 2 の action・parameter・ライフサイクル、ノードとしての標準のサービスを出すこと。
+- ROS 2 の action・parameter・ライフサイクル、ノードとしての標準のサービスを出すこと(型記述サービスだけは出す、§7.7)。
 - ROS 2 の service と juiz の Process の対応(Step 8 #673 で決めて、この文書に足す)。
 - 画像など大きなデータ(`sensor_msgs/msg/Image`・`PointCloud2` と `image` の Topic、境界でのコピーを増やさない口)。Step 7 #672 で決めて、この文書と broker-plugin-abi.md §16 に足す。
 - `/tf`・`/tf_static` と Transformations のつなぎ。
@@ -483,6 +509,17 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 10 サンプルとリリース | #674 | – |
 
 ## 16. 計画から変えたこと・細かく決めたこと
+
+Step 6(#671)で決めたこと:
+
+- **取り込む Topic を後から足す口は、ホストへの知らせ `topic_imports_changed` にした**(broker-plugin-abi.md §16.10)。ホストは知らせを受けたら `topic_imports` を読み直し、まだ見ていない名前だけを取り込む。一覧から消えた Topic は取り込みをやめない(ブローカーは足すだけ)。Step 0 では「後から一覧が変わるときに知らせる口は `juiz_broker_server_host` の後ろに足す(Step 6 で決める)」としていた。
+- **起動の時点で待たない**(§7.7)。サービスの応答を `server_start` の中で待つと、ROS 2 のノードが juiz より後に起動したときに取り込めないため、書き手が見えるまで待ち続ける。
+- **書き手のノードは `ros_discovery_info` から引かず、書き手と同じ participant の型記述サービスを順に試す**(§7.7 の 4)。
+- **`type` を省いても、.msg が手元にあり型ハッシュが合えば、それを使う**(§7.7 の 3)。
+- **組み直した型の RIHS01 が書き手のものと同じことを確かめる**(§7.7 の 5)。記述から書く .msg の文が元と違っても(既定値の書き方など)、型として同じことを保つため。
+- **`--from-node` でなく `juiz idl import-ros2 --from-system` にした**(§7.7)。`juiz` コマンドに DDS を持ち込まないため。型はブローカーが取り込んだ型を、動いている juiz の型の登録所から読む(export-ros2 の `--from-system` と同じ形)。
+- **出す側の型記述サービスは既定で出す**(conf の `type_description_service`、既定 true)。§5.5・§14 で「型記述サービスは出さない」としていたのを変えた。ROS 2 の道具(`ros2 service call`)と、ほかの juiz の取り込み(§7.7 の取る側)が .msg なしで型を読めるため。
+- **サービスの型(`type_description_interfaces`)の .msg・.srv は juiz_ros2_broker に同梱する**(§7.1 の標準メッセージと同じ扱い、NOTICE)。
 
 Step 5(#670)で決めたこと:
 

@@ -181,6 +181,9 @@ typedef struct juiz_broker_server_host {
     /* 要求を 1 つ処理する。request から要求を読み、reply に応答を送ってから戻る */
     int64_t (*handle)(void* ctx, juiz_bytes peer_addr,
                       const juiz_frame_reader* request, const juiz_frame_sender* reply);
+    /* 取り込む Topic の一覧 (topic_imports) が変わったことを知らせる (§16.10)。
+       struct_size がこの項目を含むときだけある */
+    void (*topic_imports_changed)(void* ctx);
 } juiz_broker_server_host;
 ```
 
@@ -747,7 +750,7 @@ typedef struct juiz_topic_sink {
 - `deliver` は、1 つの `subscriber` について 1 つのスレッドから順に呼ぶ(値の順番を保つため)。`deliver` は Topic の push(subscribe 側の Process の実行)が終わるまで戻らないので、ブロックしてよいスレッドから呼ばなければならない(§5.3 の `handle` と同じ)。
 - `juiz_topic_sink` と、その `ctx` は `topic_unsubscribe` が戻るまで有効(§4 の例外に足す)。`topic_unsubscribe` は、処理中の `deliver` が戻るのを待ってから戻らなければならない。戻った後は `deliver` を呼んではならない。
 - `topic_unpublish` の後、そのハンドルは使わない。ホストは `topic_unpublish` の後に同じハンドルで `topic_write` を呼ばない。
-- `topic_imports` の一覧は起動のときの 1 回だけ読む。後から一覧が変わる(ros2-broker.md §7.7 の型記述サービス、Step 6)ときに知らせる口は、`juiz_broker_server_host` の後ろに足す(Step 6 で決める)。
+- `topic_imports` の一覧は起動のときに 1 回読む。後から一覧に Topic を足したら、プラグインは `juiz_broker_server_host` の `topic_imports_changed` でホストに知らせる(§16.10、Step 6)。
 - panic は §7.2 と同じく境界を越えない。グルーは 6 つの関数を `catch_unwind` で囲み、ホストは `deliver` を囲む。
 
 ### 16.6 型の登録所
@@ -810,3 +813,14 @@ pub trait TopicSubscriber: Send {}                                              
 - 値の MessagePack は `rmp-serde`(juiz_core の依存に足した)。qmp は #234 で MessagePack をやめているので、§16.3 の「qmp・メッセンジャー系と同じ形」という書き方は直した。
 - `conf_dir` を manifest に足すことにした(§5.5)。ros2-broker.md §6 では「相対パスを絶対パスにするのはホストがする」としていたが、ホストは種類ごとのキーのどれがパスかを知らないので、ディレクトリを渡してプラグインが解決する形にした。
 - 試験: `tcptest` の `topic_loopback` は 1 組だけ(`from` と `to` が同じでもよい)。取り込みの値は専用のスレッドから順に `deliver` する。juiz_sdk の単体テストは `broker_cabi::topic_tests`(メモリの中のブローカー `memtopic`)、System を通した確認は `brokers/tcp_test_broker/tests/broker/topic.rs`。ほかの System から転送されてきた値を書かないこと(`PUSHED_FROM`)は、既存の転送の仕組み(#478)の印をそのまま使うので、ここでは試していない。
+
+### 16.10 取り込む Topic を後から足す(ROS 2 ブローカー Step 6、#671)
+
+ros2-broker.md §7.7 の型記述サービスのように、起動の後で取り込めるようになる Topic のための口。`juiz_broker_server_host` の後ろに `topic_imports_changed` を足す(§4)。表の後ろに項目を足すので、ABI の版は 1 のまま(§9.1)。
+
+- プラグインは、`topic_imports` の一覧に Topic を足したら `topic_imports_changed(ctx)` を呼ぶ。どのスレッドから呼んでもよく、ホストはすぐに戻る(読み直しはホストの別のスレッドでする)。`server_start` の中(戻る前)に呼んでもよい。
+- ホストは知らせを受けたら、別のスレッドで `topic_imports` を読み直し、それまでの一覧で見ていない名前の Topic だけを §16.4 の取り込むの 2・3 と同じに取り込む(Topic を作り、型の登録所に載せ、`topic_subscribe`)。前に見た名前は、型が変わっていても取り込み直さない(取り込めなかった名前も試し直さない)。一覧から消えた名前の取り込みはやめない。
+- 起動の取り込み(§16.4 の取り込むの 1)より前に来た知らせは覚えておき、起動の取り込みの後に読み直す(取りこぼさないため)。`stop` の後の知らせは何もしない。
+- 古いホストとの組み合わせ: ホストの表の `struct_size` が `topic_imports_changed` を含まない(§16.10 より前の juiz)ときは、プラグインは呼ばない。プラグインは表の大きさを `handle` まで(`juiz_sdk::broker_cabi::BROKER_SERVER_HOST_BASE_SIZE`)と比べ、それより小さいときだけエラーにする(§16.9 の「古い表も読む」と同じ)。
+- グルー: プラグインは `ServerHost::topic_imports_changed()` を呼ぶ(ホストが口を持たなければ何もせずに false)。ホストの道具(`juiz_sdk::broker_cabi::host`)は `ServerHandler::topic_imports_changed` で知らせを受ける(既定は何もしない)。juiz_core は `ImportsWatch` で知らせを受け、`CabiTopicPort::reimport` で読み直す。
+- 試験: `tcptest` の `topic_loopback` に `delay_ms` を足した。起動の時点では `to` を一覧に入れず、その時間の後に足して知らせる(`brokers/tcp_test_broker/tests/broker/topic.rs` の `topics_added_later_are_imported`)。グルーの単体テストは `broker_cabi::topic_tests` の `imports_changed_reaches_the_host`・`old_host_table_has_no_imports_changed`。

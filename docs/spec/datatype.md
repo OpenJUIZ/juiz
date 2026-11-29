@@ -922,7 +922,7 @@ juiz-idl(`juiz_idl/std/juiz_std/*.jidl`)に組み込み、どこからでも `im
 
 ## 25. ROS 2 の型の取り込み(Step 13 #201 で決めたこと)
 
-§10 の方針の実装。コマンドは `juiz idl import-ros2`(`juiz-idl import-ros2` も同じ)、API は `juiz_idl::ros2::import_ros2`。
+§10 の方針の実装。コマンドは `juiz idl import-ros2`(`juiz-idl import-ros2` も同じ)、API は `juiz_idl::ros2::import_ros2`。動いている juiz の型の登録所から、ROS 2 ブローカーが取り込んだ型(`.msg` の手元に無いものを含む)を書き出す `juiz idl import-ros2 --from-system` もある(`juiz idl` だけ、ros2-broker.md §7.7)。
 
 ```sh
 # ROS 2 の環境 (AMENT_PREFIX_PATH) から参照先を探す
