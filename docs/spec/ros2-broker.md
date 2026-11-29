@@ -434,6 +434,24 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 
 ## 16. 計画から変えたこと・細かく決めたこと
 
+Step 4(#669)で変えたこと・決めたこと:
+
+- **基本型の Topic は std_msgs のフィールド 1 つの型で出す**(§5.1・§7.1)。`boolean`・`int`・`long`・`float`・`double`・`string` の Topic は `std_msgs/msg/Bool`・`Int32`・`Int64`・`Float32`・`Float64`・`String` に、enum の Topic は `std_msgs/msg/String` にして、値をその `data` に入れる。§7.1 はレコードの型だけを書いていたが、demo の talker / listener(`/chatter`)とそのまま通じるようにした。取り込みは §7.2 のまま(`std_msgs/msg/String` は `ros2.std_msgs.msg.String { data }` のレコード)。
+- **値がレコードでなく、ROS の型のフィールドが 1 つだけなら、そのフィールドに入れる**(§7.3)。上の基本型と、次の `type` で使う。取り込みで juiz の型がレコードでないときも、1 つのフィールドを開く。
+- **出す Topic にも `topics[].type` を書ける**(§6)。書けば、その ROS の型で出す(.msg が要る。値はフィールド名で対応させる)。`direction: both` の Topic の型をそろえるのに使う。
+- **対応表で `juiz` と `ros` を両方書き、ROS の型の .msg が見つからないときは、名前だけ変える**(§7.4)。Step 0 では「出さず warn」としていたが、§7.4 の例の「独自型の ROS の名前を変える」と同じ書き方なので、.msg があれば対応(文を作らない)、無ければ juiz の型から §7.1 の規則で文を作ってその名前で出す(info のログ)。
+- **対応表で ROS の型を juiz の型に取り込むのは、juiz の型が juiz_std の型のときだけ**(§7.4)。ブローカーは juiz の型の登録所を持たないので、ほかの juiz の型の schema を知らない。それ以外は warn のログを出し、.msg から作った型(`ros2.*`)で取り込む。
+- **指紋を書いた対応表の項目(`juiz: X@sha256:…`)は、Topic の型の中の X の指紋が同じときだけ使う**(違えば warn のログ、規則の名前に戻る)。
+- **書き出す .msg に既定値を書かない**(§7.1)。RIHS01 に入らず、値はブローカーが juiz の既定値で埋めてから書くため。enum の記号の定数は `<フィールド名>_<記号>` を大文字にした名前(`string MODE_RUN="RUN"`)。ROS の定数名の規則に合わない記号は定数にしない。取り込んだ型の定数(`juiz.constants`)は書き戻す。
+- **juiz_idl の API**(§7.1・§7.2): `juiz_idl::ros2::export_ros2(&DataType, &Ros2ExportOptions { std_map, names, renames })` が `Ros2Export { ros_type, messages: [Ros2Message { ros_type, juiz_type, text }] }`(参照される型が先)を返す。`names` は文を作らない対応、`renames` は名前だけ変える対応。取り込みは `juiz_idl::ros2::import_message("<pkg>/msg/<Name>", &Ros2ImportOptions)`(`import_ros2` で書き出した .jidl を読んだ型と同じ指紋)。`Ros2ImportOptions` に、ファイルの無いメッセージの文 `texts` と、型ごとに juiz_std へ置き換えない `no_std_map` を足した。ブローカーは juiz_idl を juiz の git の依存(juiz_sdk と同じ rev)にする。§11 は crates.io の版でよいとしていたが、export_ros2 が次の版まで crates.io に無いため(次の版の後に crates.io にしてよい)。
+- **`export: typed` でも、`direction: from_ros` の項目の Topic は出さない**(§5.1)。
+- **conf の `topics[].juiz` は Topic の完全な名前(ネームスペース付き)と比べる**(§5.3)。
+- **自分の participant の書いた標本は、書き手の GUID の participant の部分(prefix)で見分ける**(§9.1)。conf を使わずに作った System などで `system_uuid` が無いときは、印を `juiz=-;` にする(§9.2)。
+- **ROS → juiz で NaN・Infinity を含む標本は捨てる**(§7.3)。juiz の値(datatype.md §4)に表せないため。`sensor_msgs/msg/LaserScan` の `ranges` の `inf`(届かない)が届かなくなるので、扱いは後で決める。
+- **QoS の不一致は、DataWriter・DataReader の incompatible QoS の状態で見て、Topic ごとに 1 回 warn**(§5.4)。
+- **ROS 2 との確認**(§11): ros:jazzy のコンテナのジョブ(juiz_ros2_broker の `.github/workflows/ros2.yml`、`scripts/ros2-interop.sh`)で、Fast DDS と Cyclone DDS それぞれについて、`ros2 topic echo`・`ros2 topic pub`・demo_nodes_cpp の talker / listener と、`std_msgs/msg/String`・`geometry_msgs/msg/Twist`・独自型(`acme.robot.Status` → `acme_robot_msgs/msg/Status`)を両向きに確かめる。独自型は書き出した .msg を colcon でビルドしたパッケージで読み、`ros2 topic info -v` で juiz の書き手と ROS 2 の読み手の型ハッシュが同じことも見る(Step 5 の確かめの先取り)。USER_DATA の `juiz=…;` を ROS 2 の rmw が気にしないこと(§9.2)は、これらが通ることで確かめる。
+- **同梱する標準メッセージ**(§7.1): `builtin_interfaces`(Time・Duration)、`std_msgs`(Header と、上の基本型の 6 つ)、`geometry_msgs`(Point・Vector3・Quaternion・Pose・Twist・PoseStamped・Transform・TransformStamped)、`sensor_msgs`(Imu・LaserScan・Range)。ROS 2 Jazzy のファイルをそのまま `ros2_msgs/` に置き、ライブラリに埋め込む。
+
 Step 3(#668)で変えたこと・決めたこと:
 
 - **rustorb-dds-ros2 も使う**(§11)。participant を Step 3 から `RosParticipant` で作り(§4.4)、Step 4 で同じ participant に Topic の層を載せるため。rustorb-dds-ros2 と、それが使う rustorb-dds 本体の追加(発見した書き手の USER_DATA を引く口)は 0.4.0 で crates.io に出たので、両方を 0.4.0 にする(最初の PR では出る前だったので git の依存にしていた)。

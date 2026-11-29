@@ -199,7 +199,7 @@ impl Exporter<'_> {
         let package = ros_type.split('/').next().unwrap_or_default().to_owned();
         visiting.push(full.clone());
         let mut lines = vec![format!(
-            "# {full} (juiz の型、docs/spec/ros2-broker.md §7.1 の規則で作った)"
+            "# {full}: made from the juiz type by juiz_idl::ros2::export_ros2 (docs/spec/ros2-broker.md 7.1)"
         )];
         if let Some(doc) = &r.doc {
             lines.extend(doc.lines().map(|l| format!("# {l}")));
