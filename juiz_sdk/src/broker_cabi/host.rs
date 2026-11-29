@@ -38,6 +38,8 @@ pub struct BrokerInfo {
     pub plugin_version: String,
     pub build_info: Option<String>,
     pub default_port: Option<u16>,
+    /// Topic の口の版 (§16.1)。info に `"topic"` が無ければ None
+    pub topic: Option<u32>,
 }
 
 impl BrokerInfo {
@@ -67,9 +69,18 @@ impl BrokerInfo {
                     .ok_or_else(|| format!("info.default_port is not a port ({p})"))?,
             ),
         };
+        let topic = match v.get("topic") {
+            None | Some(Value::Null) => None,
+            Some(t) => Some(
+                t.as_u64()
+                    .and_then(|x| u32::try_from(x).ok())
+                    .ok_or_else(|| format!("info.topic is not a version number ({t})"))?,
+            ),
+        };
         Ok(BrokerInfo {
             type_name,
             abi_version,
+            topic,
             plugin_name: s("plugin_name")?,
             plugin_version: s("plugin_version")?,
             build_info: v.get("build_info").and_then(|x| x.as_str()).map(|x| x.to_owned()),
@@ -94,6 +105,8 @@ pub struct BrokerEntry {
     client_connect: JuizBrokerClientConnectFn,
     client_request: JuizBrokerClientRequestFn,
     client_close: JuizBrokerClientCloseFn,
+    /// Topic の口 (§16)。info に `"topic": 1` があるときだけ
+    topic: Option<TopicFns>,
     /// ライブラリを外さないために持つもの (juiz_core の `Arc<Library>`)。組み込みなら None
     _keep: Option<Arc<dyn Any + Send + Sync>>,
 }
@@ -105,6 +118,20 @@ impl std::fmt::Debug for BrokerEntry {
             .field("info", &self.info)
             .finish()
     }
+}
+
+/// このホストが使える Topic の口の版 (§16.1)
+pub const SUPPORTED_TOPIC_PORT_VERSIONS: &[u32] = &[TOPIC_PORT_VERSION];
+
+/// Topic の口の 6 つの関数 (§16.1)
+#[derive(Clone, Copy)]
+struct TopicFns {
+    imports: JuizBrokerTopicImportsFn,
+    publish: JuizBrokerTopicPublishFn,
+    write: JuizBrokerTopicWriteFn,
+    unpublish: JuizBrokerTopicUnpublishFn,
+    subscribe: JuizBrokerTopicSubscribeFn,
+    unsubscribe: JuizBrokerTopicUnsubscribeFn,
 }
 
 fn load_error(plugin: &str, message: impl Into<String>) -> anyhow::Error {
@@ -169,18 +196,25 @@ impl BrokerEntry {
             }));
         }
         let struct_size = std::ptr::addr_of!((*p).struct_size).read() as usize;
-        let known = std::mem::size_of::<JuizBrokerEntry>();
+        // Topic の口 (§16) の前までがあればよい。Topic の口を持たない古いプラグインの表はこの大きさ
+        let known = BROKER_ENTRY_BASE_SIZE;
         if struct_size < known {
             return Err(load_error(
                 plugin,
                 format!("the entry table is {struct_size} bytes, smaller than {known} bytes of broker plugin ABI {abi_version}"),
             ));
         }
-        // SAFETY: 版と大きさを確かめた。表はプラグインを外すまで有効 (§3.1)
-        let e = &*p;
+        // SAFETY: 版と大きさを確かめた。表はプラグインを外すまで有効 (§3.1)。
+        // 表が Topic の口の分より小さいことがあるので、項目は 1 つずつ読む
+        macro_rules! field {
+            ($f:ident) => {
+                std::ptr::addr_of!((*p).$f).read()
+            };
+        }
         let missing = |what: &str| load_error(plugin, format!("the entry table has no '{what}' (null)"));
-        let info_fn = e.info.ok_or_else(|| missing("info"))?;
-        let init_fn = e.init.ok_or_else(|| missing("init"))?;
+        let info_fn = field!(info).ok_or_else(|| missing("info"))?;
+        let init_fn = field!(init).ok_or_else(|| missing("init"))?;
+        let has_topic_fields = struct_size >= std::mem::size_of::<JuizBrokerEntry>();
         let entry = BrokerEntry {
             plugin: plugin.to_owned(),
             info: BrokerInfo {
@@ -190,12 +224,14 @@ impl BrokerEntry {
                 plugin_version: String::new(),
                 build_info: None,
                 default_port: None,
+                topic: None,
             },
-            server_start: e.server_start.ok_or_else(|| missing("server_start"))?,
-            server_stop: e.server_stop.ok_or_else(|| missing("server_stop"))?,
-            client_connect: e.client_connect.ok_or_else(|| missing("client_connect"))?,
-            client_request: e.client_request.ok_or_else(|| missing("client_request"))?,
-            client_close: e.client_close.ok_or_else(|| missing("client_close"))?,
+            server_start: field!(server_start).ok_or_else(|| missing("server_start"))?,
+            server_stop: field!(server_stop).ok_or_else(|| missing("server_stop"))?,
+            client_connect: field!(client_connect).ok_or_else(|| missing("client_connect"))?,
+            client_request: field!(client_request).ok_or_else(|| missing("client_request"))?,
+            client_close: field!(client_close).ok_or_else(|| missing("client_close"))?,
+            topic: None,
             _keep: keep,
         };
 
@@ -221,6 +257,39 @@ impl BrokerEntry {
             ));
         }
 
+        // Topic の口 (§16.1)。info に "topic" があるときだけ見る
+        let topic = match info.topic {
+            None => None,
+            Some(v) if !SUPPORTED_TOPIC_PORT_VERSIONS.contains(&v) => {
+                // 知らない版なら口を使わない。juiz 同士の通り道は使えるので読み込みはエラーにしない
+                log::warn!(
+                    "broker plugin ({plugin}) '{}' has topic port version {v}, which this juiz does not support. The topic port is not used. Update juiz.",
+                    info.type_name
+                );
+                None
+            }
+            Some(_) => {
+                if !has_topic_fields {
+                    return Err(load_error(
+                        plugin,
+                        format!(
+                            "info has \"topic\": {} but the entry table is {struct_size} bytes, smaller than {} bytes",
+                            TOPIC_PORT_VERSION,
+                            std::mem::size_of::<JuizBrokerEntry>()
+                        ),
+                    ));
+                }
+                Some(TopicFns {
+                    imports: field!(topic_imports).ok_or_else(|| missing("topic_imports"))?,
+                    publish: field!(topic_publish).ok_or_else(|| missing("topic_publish"))?,
+                    write: field!(topic_write).ok_or_else(|| missing("topic_write"))?,
+                    unpublish: field!(topic_unpublish).ok_or_else(|| missing("topic_unpublish"))?,
+                    subscribe: field!(topic_subscribe).ok_or_else(|| missing("topic_subscribe"))?,
+                    unsubscribe: field!(topic_unsubscribe).ok_or_else(|| missing("topic_unsubscribe"))?,
+                })
+            }
+        };
+
         // init は表ごとに 1 回だけ (§3.4)
         let key = p as usize;
         let mut inited = INITIALIZED.lock().unwrap_or_else(|e| e.into_inner());
@@ -242,7 +311,12 @@ impl BrokerEntry {
             info.plugin_version,
             info.build_info.as_deref().unwrap_or("unknown")
         );
-        Ok(Arc::new(BrokerEntry { info, ..entry }))
+        Ok(Arc::new(BrokerEntry { info, topic, ..entry }))
+    }
+
+    /// Topic の口 (§16) を使えるか
+    pub fn has_topic_port(&self) -> bool {
+        self.topic.is_some()
     }
 
     pub fn info(&self) -> &BrokerInfo {
@@ -301,11 +375,25 @@ impl BrokerEntry {
         }
         let name = name.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         if name.is_empty() {
-            let r = RunningServer { entry: self.clone(), handle, _table: table, _ctx: ctx, name: String::new() };
+            let r = RunningServer {
+                entry: self.clone(),
+                handle,
+                _table: table,
+                _ctx: ctx,
+                name: String::new(),
+                topic_handles: Mutex::new(Vec::new()),
+            };
             drop(r);
             return Err(self.call_error("server_start", "returned no name".to_owned()));
         }
-        Ok(RunningServer { entry: self.clone(), handle, _table: table, _ctx: ctx, name })
+        Ok(RunningServer {
+            entry: self.clone(),
+            handle,
+            _table: table,
+            _ctx: ctx,
+            name,
+            topic_handles: Mutex::new(Vec::new()),
+        })
     }
 
     /// クライアントを作る (§5.4)
@@ -675,6 +763,8 @@ pub struct RunningServer {
     _table: Box<JuizBrokerServerHost>,
     _ctx: Box<Arc<dyn ServerHandler>>,
     name: String,
+    /// Topic の口で作ったハンドル。server_stop の前に閉じる (§16.4)
+    topic_handles: Mutex<Vec<Arc<TopicHandleInner>>>,
 }
 
 // SAFETY: handle はプラグインのサーバーで、server_stop はどのスレッドから呼んでもよい (§5.3)
@@ -695,6 +785,8 @@ impl RunningServer {
 
 impl Drop for RunningServer {
     fn drop(&mut self) {
+        // Topic の口のハンドルをすべて閉じてから server_stop を呼ぶ (§16.4)
+        self.close_topic_handles();
         let h = std::mem::replace(&mut self.handle, std::ptr::null_mut());
         if !h.is_null() {
             let stop = self.entry.server_stop;
@@ -709,6 +801,262 @@ impl std::fmt::Debug for RunningServer {
             .field("type_name", &self.entry.type_name())
             .field("name", &self.name)
             .finish()
+    }
+}
+
+// ---- Topic の口 (§16) ----
+
+/// 取り込んだ値を受ける関数 (§16.4 の deliver)。引数は encoding と値のバイト列。
+/// 戻り値は 0 か負のコード (読めなければ `JUIZ_BROKER_HOST_REFUSED`)。プラグインのスレッドから呼ばれる
+pub type TopicDeliverFn = dyn Fn(u32, &[u8]) -> i64 + Send + Sync;
+
+/// publisher・subscriber のハンドル。閉じたら null にする
+struct HandlePtr(*mut c_void);
+// SAFETY: プラグインのハンドルはどのスレッドから使ってもよい (§16.5)。閉じるのは RwLock の書き込みで 1 回だけ
+unsafe impl Send for HandlePtr {}
+unsafe impl Sync for HandlePtr {}
+
+/// 取り込みでプラグインに渡した sink と、その ctx。topic_unsubscribe が戻るまで持つ (§16.5)
+struct SinkKeep {
+    _table: Box<JuizTopicSink>,
+    _ctx: Box<Arc<TopicDeliverFn>>,
+}
+// SAFETY: 中身は作った後に読むだけ。ctx の関数は Send + Sync
+unsafe impl Send for SinkKeep {}
+unsafe impl Sync for SinkKeep {}
+
+struct TopicHandleInner {
+    entry: Arc<BrokerEntry>,
+    topic: String,
+    subscriber: bool,
+    ptr: std::sync::RwLock<HandlePtr>,
+    _sink: Option<SinkKeep>,
+}
+
+impl TopicHandleInner {
+    fn fns(&self) -> TopicFns {
+        self.entry.topic.expect("the handle is made only through the topic port")
+    }
+
+    fn is_closed(&self) -> bool {
+        self.ptr.read().map(|p| p.0.is_null()).unwrap_or(true)
+    }
+
+    /// topic_unpublish・topic_unsubscribe を 1 回だけ呼ぶ。書いている最中の topic_write が戻るのを待つ
+    fn close(&self) {
+        let mut guard = self.ptr.write().unwrap_or_else(|e| e.into_inner());
+        let h = std::mem::replace(&mut guard.0, std::ptr::null_mut());
+        if h.is_null() {
+            return;
+        }
+        let fns = self.fns();
+        let f = if self.subscriber { fns.unsubscribe } else { fns.unpublish };
+        if catch_unwind(|| f(h)).is_err() {
+            let what = if self.subscriber { "topic_unsubscribe" } else { "topic_unpublish" };
+            log::error!("broker plugin ({}) '{ENTRY_SYMBOL}.{what}' ({}) panicked", self.entry.plugin, self.topic);
+        }
+    }
+}
+
+/// 出している Topic (§16.4)。落とすと topic_unpublish を呼ぶ。サーバーを止めるときにも閉じられる
+pub struct TopicPublisherHandle {
+    inner: Arc<TopicHandleInner>,
+}
+
+impl TopicPublisherHandle {
+    /// 値を 1 つ書く (topic_write)。閉じた後なら何もせずにエラー
+    pub fn write(&self, encoding: u32, value: &[u8]) -> Result<(), CallFailure> {
+        let guard = self.inner.ptr.read().unwrap_or_else(|e| e.into_inner());
+        if guard.0.is_null() {
+            return Err(CallFailure { code: JUIZ_BROKER_ERROR, message: "the topic publisher is closed".to_owned() });
+        }
+        let write = self.inner.fns().write;
+        let sample = JuizTopicSample::new(encoding, value);
+        let h = guard.0;
+        let (code, error) = collect_bytes(|err| guard_call(|| write(h, &sample, err)));
+        if code < 0 {
+            return Err(CallFailure { code, message: message_of(code, error) });
+        }
+        Ok(())
+    }
+
+    /// topic_unpublish を呼ぶ。2 回目からは何もしない
+    pub fn close(&self) {
+        self.inner.close()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+
+    pub fn topic(&self) -> &str {
+        &self.inner.topic
+    }
+}
+
+impl Drop for TopicPublisherHandle {
+    fn drop(&mut self) {
+        self.inner.close()
+    }
+}
+
+/// 取り込んでいる Topic (§16.4)。落とすと topic_unsubscribe を呼ぶ。サーバーを止めるときにも閉じられる
+pub struct TopicSubscriberHandle {
+    inner: Arc<TopicHandleInner>,
+}
+
+impl TopicSubscriberHandle {
+    /// topic_unsubscribe を呼ぶ。処理中の deliver が戻るまで待つ。2 回目からは何もしない
+    pub fn close(&self) {
+        self.inner.close()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+
+    pub fn topic(&self) -> &str {
+        &self.inner.topic
+    }
+}
+
+impl Drop for TopicSubscriberHandle {
+    fn drop(&mut self) {
+        self.inner.close()
+    }
+}
+
+extern "C" fn host_deliver(ctx: *mut c_void, sample: *const JuizTopicSample) -> i64 {
+    // SAFETY: ctx は TopicHandleInner の SinkKeep の Box<Arc<TopicDeliverFn>> を指し、topic_unsubscribe が戻るまで有効
+    let f = unsafe { &*(ctx as *const Arc<TopicDeliverFn>) };
+    // SAFETY: プラグインは sample を呼び出しの間有効に保つ
+    let Some(sample) = (unsafe { sample.as_ref() }) else {
+        return JUIZ_BROKER_NULL_ARGUMENT;
+    };
+    if (sample.struct_size as usize) < std::mem::size_of::<JuizTopicSample>() {
+        return JUIZ_BROKER_HOST_REFUSED;
+    }
+    // SAFETY: プラグインは value を呼び出しの間有効に保つ
+    let Some(value) = (unsafe { sample.value.as_slice() }) else {
+        return JUIZ_BROKER_NULL_ARGUMENT;
+    };
+    // ホストの panic を境界の外へ出さない (§16.5)
+    match catch_unwind(AssertUnwindSafe(|| f(sample.encoding, value))) {
+        Ok(code) => code,
+        Err(p) => {
+            let m = super::panic_message(p.as_ref());
+            let _ = catch_unwind(|| log::error!("broker plugin host: delivering a topic value {m}"));
+            JUIZ_BROKER_HOST_REFUSED
+        }
+    }
+}
+
+impl RunningServer {
+    /// Topic の口 (§16) を使えるか
+    pub fn has_topic_port(&self) -> bool {
+        self.entry.topic.is_some()
+    }
+
+    fn topic_fns(&self, func: &str) -> JuizResult<TopicFns> {
+        self.entry
+            .topic
+            .ok_or_else(|| self.entry.call_error(func, "the broker has no topic port".to_owned()))
+    }
+
+    fn keep_handle(&self, inner: &Arc<TopicHandleInner>) {
+        let mut hs = self.topic_handles.lock().unwrap_or_else(|e| e.into_inner());
+        hs.retain(|h| !h.is_closed());
+        hs.push(inner.clone());
+    }
+
+    /// 閉じていない Topic の口のハンドルをすべて閉じる (§16.4 の「止める」)
+    pub fn close_topic_handles(&self) {
+        let hs = std::mem::take(&mut *self.topic_handles.lock().unwrap_or_else(|e| e.into_inner()));
+        for h in hs {
+            h.close();
+        }
+    }
+
+    /// 取り込む Topic の一覧 (topic_imports、§16.2)
+    pub fn topic_imports(&self) -> JuizResult<Vec<TopicDecl>> {
+        let fns = self.topic_fns("topic_imports")?;
+        let h = self.handle;
+        let mut out: Option<Vec<u8>> = None;
+        let (code, error) = collect_bytes(|err| {
+            let (code, o) = collect_bytes(|out_sink| guard_call(|| (fns.imports)(h, out_sink, err)));
+            out = o;
+            code
+        });
+        if code < 0 {
+            return Err(self.entry.call_error("topic_imports", message_of(code, error)));
+        }
+        let bytes = out.ok_or_else(|| self.entry.call_error("topic_imports", "wrote nothing".to_owned()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| self.entry.call_error("topic_imports", format!("wrote an invalid list ({e})")))
+    }
+
+    /// Topic を出し始める (topic_publish、§16.4)。プラグインが出さないなら None
+    pub fn topic_publish(&self, topic: &TopicInfo) -> JuizResult<Option<TopicPublisherHandle>> {
+        let fns = self.topic_fns("topic_publish")?;
+        let json = serde_json::to_vec(topic)?;
+        let h = self.handle;
+        let mut publisher: *mut c_void = std::ptr::null_mut();
+        let (code, error) =
+            collect_bytes(|err| guard_call(|| (fns.publish)(h, JuizBytes::from_slice(&json), &mut publisher, err)));
+        if code < 0 {
+            return Err(self.entry.call_error("topic_publish", format!("{} ({})", message_of(code, error), topic.name)));
+        }
+        if publisher.is_null() {
+            return Ok(None);
+        }
+        let inner = Arc::new(TopicHandleInner {
+            entry: self.entry.clone(),
+            topic: topic.name.clone(),
+            subscriber: false,
+            ptr: std::sync::RwLock::new(HandlePtr(publisher)),
+            _sink: None,
+        });
+        self.keep_handle(&inner);
+        Ok(Some(TopicPublisherHandle { inner }))
+    }
+
+    /// 取り込みを始める (topic_subscribe、§16.4)。deliver はプラグインのスレッドから呼ばれる。
+    /// プラグインが取り込まないなら None
+    pub fn topic_subscribe(
+        &self,
+        topic: &TopicInfo,
+        deliver: Arc<TopicDeliverFn>,
+    ) -> JuizResult<Option<TopicSubscriberHandle>> {
+        let fns = self.topic_fns("topic_subscribe")?;
+        let json = serde_json::to_vec(topic)?;
+        let ctx: Box<Arc<TopicDeliverFn>> = Box::new(deliver);
+        let table = Box::new(JuizTopicSink {
+            abi_version: 1,
+            struct_size: std::mem::size_of::<JuizTopicSink>() as u32,
+            ctx: &*ctx as *const Arc<TopicDeliverFn> as *mut c_void,
+            deliver: Some(host_deliver),
+        });
+        let h = self.handle;
+        let mut subscriber: *mut c_void = std::ptr::null_mut();
+        let (code, error) = collect_bytes(|err| {
+            guard_call(|| (fns.subscribe)(h, JuizBytes::from_slice(&json), &*table, &mut subscriber, err))
+        });
+        if code < 0 {
+            return Err(self.entry.call_error("topic_subscribe", format!("{} ({})", message_of(code, error), topic.name)));
+        }
+        if subscriber.is_null() {
+            // 取り込まないなら sink は持たれない (topic_unsubscribe が無いので)
+            return Ok(None);
+        }
+        let inner = Arc::new(TopicHandleInner {
+            entry: self.entry.clone(),
+            topic: topic.name.clone(),
+            subscriber: true,
+            ptr: std::sync::RwLock::new(HandlePtr(subscriber)),
+            _sink: Some(SinkKeep { _table: table, _ctx: ctx }),
+        });
+        self.keep_handle(&inner);
+        Ok(Some(TopicSubscriberHandle { inner }))
     }
 }
 

@@ -21,4 +21,5 @@ mod composite;
 mod container_model;
 mod datatype;
 mod namespace;
+mod topic;
 mod transformations;

@@ -270,6 +270,9 @@ typedef struct juiz_broker_server_host {
 ### 5.5 manifest
 
 - manifest は conf の項目の JSON そのもの(ホストが `{target}` の置き換えなどを済ませたもの)。ホストは `type_name`・`name` を足す。種類ごとのキー(`zenoh_config`・`shared_memory` など)はプラグインが読む。
+- サーバー(`brokers` の項目)の manifest には、ホストが次も足す(#667)。
+  - `system_uuid`: その System の UUID の文字列(§16.2)。
+  - `conf_dir`: conf のファイルの親ディレクトリの絶対パス。conf を使わずに System を作ったときと、conf に `conf_dir` を書いたときは足さない。ホストはプラグインのキーの意味を知らないので、種類ごとのキーにある相対パス(ros2 の `msg_paths` など)は、プラグインが `conf_dir` からの相対として解決する。`http` には足さない(`static_filepaths` はホストが解決する、app-package.md)。
 - ホストも読むキー: `name`(§5.3)、`max_frame_bytes`(読み取りの上限、large-data.md §3.5)。プラグインも同じ値を自分の通り道の上限に使ってよい(Zenoh の `transport/link/rx/max_message_size` など)。
 - プラグインは知らないキーを無視してよい。
 
@@ -689,7 +692,7 @@ typedef struct juiz_topic_sink {
 
 ### 16.3 値
 
-- `encoding: 1` の `value` は、juiz の値(datatype.md §4 の辞書の表し方)を MessagePack にしたもの。qmp・メッセンジャー系が Value を MessagePack にするのと同じ形(`bytes` の型も base64 の文字列のまま)。
+- `encoding: 1` の `value` は、juiz の値(datatype.md §4 の辞書の表し方)を MessagePack にしたもの。辞書は MessagePack の map(キーは文字列)、配列は array、整数・浮動小数・文字列・真偽・null はそれぞれの型。`bytes` の型も base64 の文字列のまま(MessagePack の bin は使わない。ホストは bin・ext を読めずに断る)。ホストは `rmp-serde` で `serde_json::Value` と行き来する(§16.9)。
 - ホストは `Capsule::Value` の値だけを渡す。`Capsule::Image` と `Capsule::Native` は Step 7(#672)まで渡さず、Topic ごとに 1 回 debug のログを出す。
 - ブローカーは、型参照があれば値をその型で読んでよい(datatype.md §4 のレコードの読み方)。
 
@@ -749,3 +752,36 @@ trait TopicSubscriber: Send { }                                                 
 ```
 
 - 名前と形は Step 2 で決めてよい。グルーは juiz_core にも juiz_sdk の型(`TypeSchema` など)にも依存しなくてよい(schema は JSON のまま渡す)。
+
+Step 2(#667)で決めた形:
+
+```rust
+pub trait ServerHandle: Send + Sync + 'static {
+    fn stop(self);
+    const TOPICS: bool = false;
+    fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> { Ok(vec![]) }
+    fn topic_publish(&self, topic: TopicInfo) -> Result<Option<Box<dyn TopicPublisher>>, BrokerError> { Ok(None) }
+    fn topic_subscribe(&self, topic: TopicInfo, sink: TopicSink) -> Result<Option<Box<dyn TopicSubscriber>>, BrokerError> { Ok(None) }
+}
+pub struct TopicDecl { pub name: String, pub schema: Option<serde_json::Value> }
+pub struct TopicInfo { pub name: String, pub namespace: String, pub short_name: String, pub schema: Option<serde_json::Value> }
+pub trait TopicPublisher: Send + Sync { fn write(&self, value: &[u8]) -> Result<(), BrokerError>; }   // Drop で unpublish
+pub trait TopicSubscriber: Send {}                                                                    // Drop で unsubscribe
+// TopicSink: Clone + Copy + Send + Sync。sink.deliver(&[u8]) -> Result<(), BrokerError>
+```
+
+- `export_broker_plugin!`・`define_broker_entry!` は、6 つの関数を常に表に入れる(`JuizBrokerEntry::with_topic_port`)。`TOPICS` が false なら info に `"topic"` を書かず、関数はエラーを返す。
+- `topic_write` のグルーは `encoding` が 1 でなければ断る。`TopicPublisher::write` には値のバイト列だけを渡す。
+
+### 16.9 実装で決めたこと(Step 2、#667)
+
+- **古い表も読む。** ホストは表の大きさを Topic の口の前(`client_close` まで、`juiz_sdk::broker_cabi::BROKER_ENTRY_BASE_SIZE`)と比べ、それより小さいときだけエラーにする。項目は 1 つずつ読み、Topic の口の項目は `struct_size` が足りるときだけ読む。Topic の口を足す前の juiz_sdk で作ったプラグイン(置き場所の Zenoh など)は今までどおり読める。
+- **ホスト側の受け渡し**は `juiz_sdk::broker_cabi::host` の `RunningServer::topic_imports`・`topic_publish`・`topic_subscribe` と、ハンドル `TopicPublisherHandle`(`write`・`close`)・`TopicSubscriberHandle`(`close`)。落とすと unpublish・unsubscribe する。`RunningServer` は作ったハンドルを覚えていて、落とされたとき(`server_stop` の前)に閉じていないものを閉じる。閉じた後の `write` は何もせずにエラーを返す。
+- **juiz_core** は、Topic の口のあるサーバーが起動したら `CabiTopicPort` を作り、`topic_imports` からの取り込みと、起動より前からある Topic への `topic_publish` を済ませてから System(`CoreStore::topic_ports`)に登録し、その後で起動済みにする。後から publish を始めた Process は `CoreWorker::process_publish_topic` が口に知らせる。起動より前からある Topic に出すときの型は、その Topic の型付きの publish 側のうち Process の ID の順で最初のもの。
+- **書き戻しの止め方**: 口の鍵はブローカーの ID(`<type_name>://<name>`)。`deliver` から来た値は、Topic の関数のスレッドに鍵を置いて(`TopicPtr::push_from_external`)push し、Topic の関数は同じ鍵の口へは書かない。`PUSHED_FROM` がある値はどの口へも書かない。
+- **取り込んだ Topic の型は、subscribe 側の型検査でも publish 側として比べる**(後から subscribe を始めた Process が互換でなければつながらない)。取り込むときに、すでにつながっている subscribe 側と互換でなければ、その Topic は取り込まない(`topic_subscribe` を呼ばない)。
+- **`deliver` の戻り値**: 値が MessagePack として読めない・`encoding` が 1 でないときだけ `JUIZ_BROKER_HOST_REFUSED`。読めた値の push が失敗した(subscribe 側の Process の失敗など)ときは debug のログを出して 0 を返す(ブローカーの責任ではないため)。
+- 型の登録所は呼ばれるたびに作り直すもの(datatype.md §19.4)なので、止まった口(`is_closed`)の分を載せないことで「止めたら外す」(§16.6)にした。
+- 値の MessagePack は `rmp-serde`(juiz_core の依存に足した)。qmp は #234 で MessagePack をやめているので、§16.3 の「qmp・メッセンジャー系と同じ形」という書き方は直した。
+- `conf_dir` を manifest に足すことにした(§5.5)。ros2-broker.md §6 では「相対パスを絶対パスにするのはホストがする」としていたが、ホストは種類ごとのキーのどれがパスかを知らないので、ディレクトリを渡してプラグインが解決する形にした。
+- 試験: `tcptest` の `topic_loopback` は 1 組だけ(`from` と `to` が同じでもよい)。取り込みの値は専用のスレッドから順に `deliver` する。juiz_sdk の単体テストは `broker_cabi::topic_tests`(メモリの中のブローカー `memtopic`)、System を通した確認は `brokers/tcp_test_broker/tests/broker/topic.rs`。ほかの System から転送されてきた値を書かないこと(`PUSHED_FROM`)は、既存の転送の仕組み(#478)の印をそのまま使うので、ここでは試していない。

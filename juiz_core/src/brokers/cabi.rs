@@ -26,6 +26,7 @@ use crate::brokers::{
     localize_request, Broker, BrokerFactory, BrokerProxy, BrokerProxyFactory, BrokerPtr, CRUDBroker,
     CRUDBrokerProxy, CRUDBrokerProxyHolder, CoreBrokerPtr,
 };
+use crate::brokers::cabi_topic::CabiTopicPort;
 use crate::core::CoreWorker;
 use crate::prelude::*;
 
@@ -120,6 +121,8 @@ impl BrokerFactory for CabiBrokerFactory {
             crud: Arc::new(Mutex::new(CRUDBroker::new(self.core_broker.clone(), manifest)?)),
             server: Arc::new(Mutex::new(None)),
             starting: None,
+            core_broker: self.core_broker.clone(),
+            topic_port: Arc::new(Mutex::new(None)),
         }))
     }
 }
@@ -132,6 +135,9 @@ pub struct CabiBroker {
     server: Arc<Mutex<Option<RunningServer>>>,
     /// server_start を呼んでいるスレッド
     starting: Option<std::thread::JoinHandle<()>>,
+    core_broker: CoreBrokerPtr,
+    /// Topic の口 (§16)。プラグインが持っていて、サーバーが起動したときだけ
+    topic_port: Arc<Mutex<Option<Arc<CabiTopicPort>>>>,
 }
 
 impl std::fmt::Debug for CabiBroker {
@@ -158,7 +164,14 @@ impl Broker for CabiBroker {
         let entry = self.entry.clone();
         let crud = self.crud.clone();
         let server = self.server.clone();
-        let manifest = juiz_lock(&self.crud)?.manifest();
+        let mut manifest = juiz_lock(&self.crud)?.manifest();
+        // ブローカーが外へ書くときの印などに使えるよう、System の UUID を足す (§16.2)
+        let system_uuid = self.core_broker.lock()?.worker().system_uuid().to_string();
+        if let Some(obj) = manifest.as_object_mut() {
+            obj.insert("system_uuid".to_owned(), jvalue!(system_uuid));
+        }
+        let core_broker = self.core_broker.clone();
+        let topic_port = self.topic_port.clone();
         let handler = Arc::new(CabiServerHandler {
             crud: crud.clone(),
             type_name: type_name.clone(),
@@ -170,13 +183,33 @@ impl Broker for CabiBroker {
             .spawn(move || match start_with_port_policy(&entry, &manifest, handler, &crud) {
                 Ok(running) => {
                     let name = normalize_name(running.name());
+                    let has_topic_port = running.has_topic_port();
                     match server.lock() {
                         Ok(mut s) => *s = Some(running),
                         Err(e) => log::error!("{type_name} broker: {e}"),
                     }
-                    match crud.lock() {
+                    let key = match crud.lock() {
                         Ok(mut c) => {
                             let _ = c.update_broker_name(&name);
+                            format!("{type_name}://{}", c.name())
+                        }
+                        Err(e) => {
+                            log::error!("{type_name} broker: {e}");
+                            format!("{type_name}://{name}")
+                        }
+                    };
+                    // Topic の口: 取り込みを始め、publish している Topic に出す (§16.4)。起動済みにする前に済ませる
+                    if has_topic_port {
+                        let port = CabiTopicPort::new(key, server.clone());
+                        if let Err(e) = port.attach(&core_broker) {
+                            log::error!("{type_name} broker: the topic port can not be used. {e:#}");
+                        }
+                        if let Ok(mut p) = topic_port.lock() {
+                            *p = Some(port);
+                        }
+                    }
+                    match crud.lock() {
+                        Ok(mut c) => {
                             c.set_started();
                             log::info!("{type_name} broker: listening on {name}");
                         }
@@ -219,6 +252,10 @@ impl Broker for CabiBroker {
         log::trace!("CabiBroker::stop(type_name={}) called", self.entry.type_name());
         if let Some(t) = self.starting.take() {
             let _ = t.join();
+        }
+        // Topic の口のハンドルを閉じてから server_stop を呼ぶ (§16.4)
+        if let Some(port) = juiz_lock(&self.topic_port)?.take() {
+            port.close();
         }
         // server_stop は処理中の要求が終わるまで待つ (§5.3)
         let running = juiz_lock(&self.server)?.take();

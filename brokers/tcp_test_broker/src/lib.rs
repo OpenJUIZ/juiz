@@ -6,18 +6,23 @@
 //! 速さは考えていない。conf の種類名は `tcptest`、プラグインの名前は `tcp_test_broker`。
 //!
 //! manifest のキー: `host` (既定 0.0.0.0)、`port` (既定 7510、0 は空いているポート)、`name` (クライアント)、
-//! `timeout_ms` (クライアントの応答の待ち時間、既定 10000)
+//! `timeout_ms` (クライアントの応答の待ち時間、既定 10000)、
+//! `topic_loopback` (サーバー、`{ from: <Topic>, to: <Topic>, schema: <型参照> }`)
+//!
+//! Topic の口 (§16.7): `topic_loopback` があると、`from` の Topic に書かれた値を `to` の Topic の取り込みとして
+//! 返す。同じ System の中で、出す・取り込むの両方と、取り込んだ値を書き戻さないこと (§16.4) を試せる。
+//! 取り込みの値は専用のスレッドから順に deliver する (§16.5)。
 
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use juiz_sdk::broker_cabi::{
-    BrokerError, BrokerPlugin, ClientHandle, FrameReceiver, FrameSource, ServerHandle, ServerHost,
-    JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED,
+    BrokerError, BrokerPlugin, ClientHandle, FrameReceiver, FrameSource, ServerHandle, ServerHost, TopicDecl,
+    TopicInfo, TopicPublisher, TopicSink, TopicSubscriber, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED,
 };
 use juiz_sdk::log;
 use serde_json::Value;
@@ -81,7 +86,8 @@ impl BrokerPlugin for TcpTestBroker {
                 .spawn(move || accept_loop(listener, host, stop, conns))?
         };
         log::info!("tcptest: listening on {name}");
-        Ok((Server { stop, accept: Some(accept), conns }, name))
+        let loopback = Loopback::from_manifest(&manifest)?;
+        Ok((Server { stop, accept: Some(accept), conns, loopback, route: Arc::default() }, name))
     }
 
     fn connect(manifest: Value) -> Result<Client, BrokerError> {
@@ -109,7 +115,81 @@ pub struct Server {
     stop: Arc<AtomicBool>,
     accept: Option<JoinHandle<()>>,
     conns: Arc<Mutex<Vec<JoinHandle<()>>>>,
+    loopback: Option<Loopback>,
+    /// `to` の取り込みのスレッドへの送り口。取り込んでいる間だけ
+    route: Route,
 }
+
+type Route = Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>;
+
+/// conf の topic_loopback
+struct Loopback {
+    from: String,
+    to: String,
+    schema: Option<Value>,
+}
+
+impl Loopback {
+    fn from_manifest(manifest: &Value) -> Result<Option<Loopback>, BrokerError> {
+        let Some(lb) = manifest.get("topic_loopback").filter(|v| !v.is_null()) else {
+            return Ok(None);
+        };
+        let name = |k: &str| {
+            lb.get(k)
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_owned())
+                .ok_or_else(|| BrokerError::error(format!("topic_loopback has no '{k}' ({lb})")))
+        };
+        Ok(Some(Loopback { from: name("from")?, to: name("to")?, schema: lb.get("schema").filter(|v| !v.is_null()).cloned() }))
+    }
+}
+
+/// `from` に出した値を `to` の取り込みのスレッドへ送る
+struct LoopbackPublisher {
+    route: Route,
+}
+
+impl TopicPublisher for LoopbackPublisher {
+    fn write(&self, value: &[u8]) -> Result<(), BrokerError> {
+        LOOPBACK_WRITTEN.fetch_add(1, Ordering::SeqCst);
+        // 待たずに戻る (§16.5)
+        if let Some(tx) = self.route.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let _ = tx.send(value.to_vec());
+        }
+        Ok(())
+    }
+}
+
+/// `to` の取り込み。落とすと送り口を外し、deliver のスレッドが終わるのを待つ (§16.5)
+struct LoopbackSubscriber {
+    route: Route,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl TopicSubscriber for LoopbackSubscriber {}
+
+impl Drop for LoopbackSubscriber {
+    fn drop(&mut self) {
+        self.route.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// `from` に書かれた値の数 (テスト用。プロセスの中の tcptest のサーバー全部の合計)
+pub fn loopback_written() -> u64 {
+    LOOPBACK_WRITTEN.load(Ordering::SeqCst)
+}
+
+static LOOPBACK_WRITTEN: AtomicU64 = AtomicU64::new(0);
+
+/// `from` に topic_publish が呼ばれた回数分の、渡された型の名前 (型が無ければ None。テスト用)
+pub fn loopback_published() -> Vec<Option<String>> {
+    LOOPBACK_PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+static LOOPBACK_PUBLISHED: Mutex<Vec<Option<String>>> = Mutex::new(Vec::new());
 
 fn accept_loop(listener: TcpListener, host: ServerHost, stop: Arc<AtomicBool>, conns: Arc<Mutex<Vec<JoinHandle<()>>>>) {
     while !stop.load(Ordering::SeqCst) {
@@ -197,6 +277,48 @@ fn serve(stream: TcpStream, peer: SocketAddr, host: ServerHost, stop: &AtomicBoo
 }
 
 impl ServerHandle for Server {
+    const TOPICS: bool = true;
+
+    fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> {
+        Ok(self
+            .loopback
+            .iter()
+            .map(|lb| TopicDecl { name: lb.to.clone(), schema: lb.schema.clone() })
+            .collect())
+    }
+
+    fn topic_publish(&self, topic: TopicInfo) -> Result<Option<Box<dyn TopicPublisher>>, BrokerError> {
+        match self.loopback.as_ref() {
+            Some(lb) if lb.from == topic.name => {
+                let schema = topic.schema.as_ref().and_then(|s| s["name"].as_str()).map(|s| s.to_owned());
+                LOOPBACK_PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).push(schema);
+                log::debug!("tcptest: publishing topic '{}' (schema: {:?})", topic.name, topic.schema.as_ref().map(|s| &s["name"]));
+                Ok(Some(Box::new(LoopbackPublisher { route: self.route.clone() })))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn topic_subscribe(&self, topic: TopicInfo, sink: TopicSink) -> Result<Option<Box<dyn TopicSubscriber>>, BrokerError> {
+        match self.loopback.as_ref() {
+            Some(lb) if lb.to == topic.name => {
+                let (tx, rx) = mpsc::channel::<Vec<u8>>();
+                *self.route.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+                let name = topic.name.clone();
+                let thread = std::thread::Builder::new().name("tcptest_topic".to_owned()).spawn(move || {
+                    // 送り口が外れると rx が終わる
+                    for v in rx {
+                        if let Err(e) = sink.deliver(&v) {
+                            log::debug!("tcptest: topic '{name}': deliver failed. {e}");
+                        }
+                    }
+                })?;
+                Ok(Some(Box::new(LoopbackSubscriber { route: self.route.clone(), thread: Some(thread) })))
+            }
+            _ => Ok(None),
+        }
+    }
+
     fn stop(mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(t) = self.accept.take() {

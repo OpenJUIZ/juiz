@@ -10,7 +10,9 @@ use crate::{
 use juiz_sdk::{anyhow::anyhow, identifier::split_namespace, types::TypeSchema};
 use uuid::Uuid;
 
+pub mod external;
 pub mod shared_memory;
+pub use external::{ExternalTopicWriter, TopicPort};
 pub use shared_memory::{SharedMemoryConfig, SharedMemoryStats, TopicSharedMemory};
 
 pub type TopicName = String;
@@ -93,6 +95,10 @@ pub struct Topic {
     shared_memory: Option<Arc<TopicSharedMemory>>,
     /// 転送先への push の失敗の記録 (issue #301)
     push_failures: Arc<Mutex<PushFailures>>,
+    /// juiz の外 (ROS 2 など) へ値を書く口。C ABI のブローカーの Topic の口 (broker-plugin-abi.md §16.4)
+    external_writers: Vec<Arc<dyn ExternalTopicWriter>>,
+    /// juiz の外から値を取り込むブローカー (口の鍵 → 型)。subscribe 側の型検査に使う (§16.4 の取り込むの 2)
+    external_publishers: HashMap<String, TypeSchema>,
 }
 
 #[allow(unused)]
@@ -105,6 +111,8 @@ impl Topic {
             typed_subscribers: HashMap::new(),
             shared_memory: None,
             push_failures: Arc::new(Mutex::new(PushFailures::default())),
+            external_writers: Vec::new(),
+            external_publishers: HashMap::new(),
         }
     }
 
@@ -156,6 +164,9 @@ thread_local! {
     /// 今 [`TopicPtr::push`] で受け取っているデータを送ってきた System。
     /// Topic の Process の関数は push と同じスレッドで呼ばれるので、そこで読んで送り返さないようにする (issue #478)
     static PUSHED_FROM: std::cell::Cell<Option<Uuid>> = const { std::cell::Cell::new(None) };
+    /// 今 [`TopicPtr::push_from_external`] で受け取っているデータを取り込んだ口の鍵。
+    /// その口へは書き戻さない (broker-plugin-abi.md §16.4、ros2-broker.md §9.1)
+    static DELIVERED_BY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 impl TopicPtr {
@@ -180,6 +191,7 @@ impl TopicPtr {
             check_topic_capsule(&v)?;
             // 送ってきた System へは送り返さない。星形や輪につなぐと、送り返したデータがまた戻ってきて回り続ける (issue #478)
             let pushed_from = PUSHED_FROM.with(|c| c.take());
+            let delivered_by = DELIVERED_BY.with(|c| c.borrow_mut().take());
             let mut dropped: Vec<Uuid> = Vec::new();
             match my_topic.read() {
                 Ok(t) => {
@@ -243,6 +255,16 @@ impl TopicPtr {
                                     dropped.push(*subsystem.uuid());
                                 }
                             },
+                        }
+                    }
+                    // juiz の外へ書く。ほかの System から転送されてきた値は、値を作った System のブローカーが
+                    // 書くので書かない。取り込んだ口へは書き戻さない (broker-plugin-abi.md §16.4 の出すの 2)
+                    if pushed_from.is_none() {
+                        for w in t.external_writers.iter() {
+                            if delivered_by.as_deref() == Some(w.key()) {
+                                continue;
+                            }
+                            w.write(&my_topic_name, &v);
                         }
                     }
                 }
@@ -333,6 +355,54 @@ impl TopicPtr {
         r
     }
 
+    /// juiz の外から取り込んだ値を push する (broker-plugin-abi.md §16.4 の取り込むの 3)。
+    /// key は取り込んだ口の鍵で、その口へは書き戻さない
+    pub fn push_from_external(&self, capsule: CapsulePtr, key: &str) -> JuizResult<()> {
+        DELIVERED_BY.with(|c| *c.borrow_mut() = Some(key.to_owned()));
+        let r = self.push(capsule, None);
+        DELIVERED_BY.with(|c| *c.borrow_mut() = None);
+        r
+    }
+
+    /// juiz の外へ書く口を足す。同じ鍵の口があれば置き換える
+    pub fn add_external_writer(&self, writer: Arc<dyn ExternalTopicWriter>) -> JuizResult<()> {
+        let mut t = self.write_topic()?;
+        t.external_writers.retain(|w| w.key() != writer.key());
+        t.external_writers.push(writer);
+        Ok(())
+    }
+
+    /// juiz の外へ書く口を外す
+    pub fn remove_external_writer(&self, key: &str) -> JuizResult<()> {
+        self.write_topic()?.external_writers.retain(|w| w.key() != key);
+        Ok(())
+    }
+
+    /// juiz の外へ書く口の数
+    pub fn num_external_writers(&self) -> JuizResult<usize> {
+        Ok(self.read_topic()?.external_writers.len())
+    }
+
+    /// juiz の外から取り込むブローカーを、型の付いた publish 側として覚える。None なら外す
+    pub fn set_external_publisher(&self, key: &str, schema: Option<TypeSchema>) -> JuizResult<()> {
+        let mut t = self.write_topic()?;
+        match schema {
+            Some(s) => t.external_publishers.insert(key.to_owned(), s),
+            None => t.external_publishers.remove(key),
+        };
+        Ok(())
+    }
+
+    /// この System の型付きの publish 側の型のうちの 1 つ (Process の ID の順で最初)。無ければ None。
+    /// Topic の口に後から出すときの型 (§16.4 の出すの 1)
+    pub fn local_publisher_schema(&self) -> JuizResult<Option<TypeSchema>> {
+        let t = self.read_topic()?;
+        Ok(t.typed_publishers
+            .iter()
+            .min_by(|a, b| a.0.cmp(b.0))
+            .map(|(_, s)| s.clone()))
+    }
+
     /// publish を始める Process の戻り値の型 (writer) を、今つながっている subscribe 側の引数の型 (reader)
     /// それぞれと比べる。互換でない組があれば `TypeIncompatibleError` (仕様 docs/spec/datatype.md §8、issue #193)
     pub fn check_publisher(&self, schema: Option<&TypeSchema>) -> JuizResult<()> {
@@ -377,6 +447,11 @@ impl TopicPtr {
                 crate::types::check_connectable(Some(writer), Some(reader))
                     .map_err(|e| self.topic_type_error("subscribe", id, e))?;
             }
+        }
+        // juiz の外から取り込むブローカーも publish 側として比べる (broker-plugin-abi.md §16.4)
+        for (key, writer) in t.external_publishers.iter() {
+            crate::types::check_connectable(Some(writer), Some(reader))
+                .map_err(|e| self.topic_type_error("subscribe", key, e))?;
         }
         Ok(())
     }

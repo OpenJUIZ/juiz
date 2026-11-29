@@ -38,9 +38,13 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 pub use crate::cabi::{JuizBytes, JuizBytesSink};
 
 pub mod host;
+mod topic;
+pub use topic::{TopicDecl, TopicInfo, TopicPublisher, TopicSink, TopicSubscriber};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod topic_tests;
 
 /// この juiz_sdk が作る入口の表の、ブローカーの ABI の版 (§9)。Rust プラグインの ABI の版とは別に数える
 pub const BROKER_ABI_VERSION: u32 = 1;
@@ -167,6 +171,37 @@ pub struct JuizBrokerServerHost {
     >,
 }
 
+/// Topic の値 1 つ (§16.1)
+#[repr(C)]
+pub struct JuizTopicSample {
+    /// sizeof(JuizTopicSample)。Step 7 で後ろに足す
+    pub struct_size: u32,
+    /// 1: MessagePack の値 (§16.3、[`TOPIC_ENCODING_MSGPACK`])
+    pub encoding: u32,
+    pub value: JuizBytes,
+}
+
+impl JuizTopicSample {
+    /// encoding と値から作る。value は使い終わるまで有効でなければならない
+    pub fn new(encoding: u32, value: &[u8]) -> Self {
+        JuizTopicSample {
+            struct_size: std::mem::size_of::<JuizTopicSample>() as u32,
+            encoding,
+            value: JuizBytes::from_slice(value),
+        }
+    }
+}
+
+/// 取り込んだ値の渡し先 (§16.1)。ホストが用意し、topic_unsubscribe が戻るまで有効
+#[repr(C)]
+pub struct JuizTopicSink {
+    pub abi_version: u32,
+    pub struct_size: u32,
+    pub ctx: *mut c_void,
+    /// 値を 1 つ juiz の Topic に push する。push が終わるまで戻らない
+    pub deliver: Option<extern "C" fn(ctx: *mut c_void, sample: *const JuizTopicSample) -> i64>,
+}
+
 /// info: プラグインの情報の JSON を out に書く (§3.3)
 pub type JuizBrokerInfoFn = extern "C" fn(out: *const JuizBytesSink) -> i64;
 /// init: 読み込んだ直後に 1 回だけ呼ぶ (§3.4)
@@ -198,6 +233,37 @@ pub type JuizBrokerClientRequestFn = extern "C" fn(
 /// client_close (§5.4)
 pub type JuizBrokerClientCloseFn = extern "C" fn(handle: *mut c_void);
 
+/// topic_imports: 取り込む Topic の一覧の JSON を out に書く (§16.1・§16.2)
+pub type JuizBrokerTopicImportsFn =
+    extern "C" fn(server: *mut c_void, out: *const JuizBytesSink, error: *const JuizBytesSink) -> i64;
+/// topic_publish: Topic を出し始める。出さないなら *publisher を null にして 0 を返す (§16.1)
+pub type JuizBrokerTopicPublishFn = extern "C" fn(
+    server: *mut c_void,
+    topic_json: JuizBytes,
+    publisher: *mut *mut c_void,
+    error: *const JuizBytesSink,
+) -> i64;
+/// topic_write: 値を 1 つ書く (§16.1)
+pub type JuizBrokerTopicWriteFn =
+    extern "C" fn(publisher: *mut c_void, sample: *const JuizTopicSample, error: *const JuizBytesSink) -> i64;
+/// topic_unpublish (§16.1)
+pub type JuizBrokerTopicUnpublishFn = extern "C" fn(publisher: *mut c_void);
+/// topic_subscribe: 取り込みを始める。取り込まないなら *subscriber を null にして 0 を返す (§16.1)
+pub type JuizBrokerTopicSubscribeFn = extern "C" fn(
+    server: *mut c_void,
+    topic_json: JuizBytes,
+    sink: *const JuizTopicSink,
+    subscriber: *mut *mut c_void,
+    error: *const JuizBytesSink,
+) -> i64;
+/// topic_unsubscribe (§16.1)
+pub type JuizBrokerTopicUnsubscribeFn = extern "C" fn(subscriber: *mut c_void);
+
+/// Topic の口の版 (§16.1)。info の `"topic"` に書く
+pub const TOPIC_PORT_VERSION: u32 = 1;
+/// [`JuizTopicSample::encoding`] の 1: MessagePack の値 (§16.3)
+pub const TOPIC_ENCODING_MSGPACK: u32 = 1;
+
 /// 入口の表 (§3.2)。プラグイン側が static に置き、`broker_factory_cabi()` がそのポインタを返す。
 /// 並びと型を変えるときは ABI の版を上げる (§9.1)
 #[repr(C)]
@@ -216,7 +282,18 @@ pub struct JuizBrokerEntry {
     pub client_connect: Option<JuizBrokerClientConnectFn>,
     pub client_request: Option<JuizBrokerClientRequestFn>,
     pub client_close: Option<JuizBrokerClientCloseFn>,
+    // ---- Topic の口 (§16.1)。info の "topic": 1 のときだけホストが使う ----
+    pub topic_imports: Option<JuizBrokerTopicImportsFn>,
+    pub topic_publish: Option<JuizBrokerTopicPublishFn>,
+    pub topic_write: Option<JuizBrokerTopicWriteFn>,
+    pub topic_unpublish: Option<JuizBrokerTopicUnpublishFn>,
+    pub topic_subscribe: Option<JuizBrokerTopicSubscribeFn>,
+    pub topic_unsubscribe: Option<JuizBrokerTopicUnsubscribeFn>,
 }
+
+/// Topic の口 (§16) より前の表の大きさ (client_close まで)。これより小さい表は読まない。
+/// Topic の口を持たない古いプラグインの表はこの大きさ
+pub const BROKER_ENTRY_BASE_SIZE: usize = std::mem::offset_of!(JuizBrokerEntry, topic_imports);
 
 // SAFETY: 表は static に置く読むだけのもので、abi_marker は静的な C 文字列を指す
 unsafe impl Sync for JuizBrokerEntry {}
@@ -244,7 +321,32 @@ impl JuizBrokerEntry {
             client_connect: Some(client_connect),
             client_request: Some(client_request),
             client_close: Some(client_close),
+            topic_imports: None,
+            topic_publish: None,
+            topic_write: None,
+            topic_unpublish: None,
+            topic_subscribe: None,
+            topic_unsubscribe: None,
         }
+    }
+
+    /// Topic の口の 6 つの関数を足す (§16.1)。export_broker_plugin! が使う
+    pub const fn with_topic_port(
+        mut self,
+        topic_imports: JuizBrokerTopicImportsFn,
+        topic_publish: JuizBrokerTopicPublishFn,
+        topic_write: JuizBrokerTopicWriteFn,
+        topic_unpublish: JuizBrokerTopicUnpublishFn,
+        topic_subscribe: JuizBrokerTopicSubscribeFn,
+        topic_unsubscribe: JuizBrokerTopicUnsubscribeFn,
+    ) -> Self {
+        self.topic_imports = Some(topic_imports);
+        self.topic_publish = Some(topic_publish);
+        self.topic_write = Some(topic_write);
+        self.topic_unpublish = Some(topic_unpublish);
+        self.topic_subscribe = Some(topic_subscribe);
+        self.topic_unsubscribe = Some(topic_unsubscribe);
+        self
     }
 }
 
@@ -641,8 +743,30 @@ pub trait BrokerPlugin: 'static {
 
 /// 待ち受け中のサーバー
 pub trait ServerHandle: Send + Sync + 'static {
-    /// 受け取りをやめ、処理中の `host.handle(…)` がすべて戻るまで待ってから戻る
+    /// 受け取りをやめ、処理中の `host.handle(…)` がすべて戻るまで待ってから戻る。
+    /// ホストは、Topic の口のハンドル ([`TopicPublisher`]・[`TopicSubscriber`]) をすべて落としてから呼ぶ
     fn stop(self);
+
+    /// Topic の口 (§16) を持つか。true にすると info に `"topic": 1` を書き、ホストが下の 3 つを呼ぶ。
+    /// false (既定) なら Topic の口は無い
+    const TOPICS: bool = false;
+
+    /// 取り込む Topic の一覧 (§16.2)。起動の後に 1 回だけ呼ばれる
+    fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> {
+        Ok(Vec::new())
+    }
+
+    /// Topic を出し始める (§16.4)。出さないなら None。返した値を落とすと topic_unpublish
+    fn topic_publish(&self, _topic: TopicInfo) -> Result<Option<Box<dyn TopicPublisher>>, BrokerError> {
+        Ok(None)
+    }
+
+    /// 取り込みを始める (§16.4)。取り込まないなら None。返した値を落とすと topic_unsubscribe。
+    /// 値は sink.deliver で渡す。1 つの取り込みについて 1 つのスレッドから順に呼び、
+    /// 落とされたら処理中の deliver が戻るのを待ち、以後は呼ばない (§16.5)
+    fn topic_subscribe(&self, _topic: TopicInfo, _sink: TopicSink) -> Result<Option<Box<dyn TopicSubscriber>>, BrokerError> {
+        Ok(None)
+    }
 }
 
 /// クライアント。同じ値で同時にいくつ request を呼んでもよいように作る (§5.4)
@@ -708,6 +832,7 @@ fn read_manifest(manifest_json: JuizBytes) -> Result<serde_json::Value, BrokerEr
 #[doc(hidden)]
 pub mod glue {
     use super::*;
+    pub use super::topic::glue::*;
 
     /// info の JSON (§3.3)
     pub fn info<T: BrokerPlugin>(out: *const JuizBytesSink, plugin_name: &str, plugin_version: &str) -> i64 {
@@ -721,6 +846,9 @@ pub mod glue {
             });
             if let Some(port) = T::DEFAULT_PORT {
                 v["default_port"] = serde_json::json!(port);
+            }
+            if <T::Server as ServerHandle>::TOPICS {
+                v["topic"] = serde_json::json!(TOPIC_PORT_VERSION);
             }
             let bytes = serde_json::to_vec(&v).map_err(|e| BrokerError::error(e.to_string()))?;
             write_sink(out, &bytes);
@@ -916,6 +1044,14 @@ macro_rules! define_broker_entry {
                 $crate::broker_cabi::glue::client_connect::<$t>,
                 $crate::broker_cabi::glue::client_request::<$t>,
                 $crate::broker_cabi::glue::client_close::<$t>,
+            )
+            .with_topic_port(
+                $crate::broker_cabi::glue::topic_imports::<$t>,
+                $crate::broker_cabi::glue::topic_publish::<$t>,
+                $crate::broker_cabi::glue::topic_write,
+                $crate::broker_cabi::glue::topic_unpublish,
+                $crate::broker_cabi::glue::topic_subscribe::<$t>,
+                $crate::broker_cabi::glue::topic_unsubscribe,
             );
             &__JUIZ_BROKER_ENTRY
         }

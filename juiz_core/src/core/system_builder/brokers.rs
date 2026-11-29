@@ -103,11 +103,27 @@ pub fn setup_brokers(system: &mut System, manifest: &Value) -> JuizResult<()> {
                 &mut p,
                 system.get_working_dir().as_deref(),
             );
+        } else {
+            add_conf_dir(&mut p, system.get_working_dir().as_deref());
         }
         let _ = system.create_broker(&p)?;
         log::info!("Broker({:}:{:}) Created", name, type_name);
     }
     Ok(())
+}
+
+/// C ABI のブローカーなどが conf からの相対パス (ros2 の msg_paths など) を解決できるよう、manifest に
+/// conf の親ディレクトリの絶対パス `conf_dir` を足す (docs/spec/broker-plugin-abi.md §5.5、#667)。
+/// conf を使わずに System を作ったときと、conf に書いてあるときは足さない
+fn add_conf_dir(manifest: &mut Value, working_dir: Option<&std::path::Path>) {
+    let (Some(dir), Some(obj)) = (working_dir, manifest.as_object_mut()) else {
+        return;
+    };
+    if obj.contains_key("conf_dir") {
+        return;
+    }
+    let abs = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    obj.insert("conf_dir".to_owned(), jvalue!(abs.to_string_lossy()));
 }
 
 pub fn setup_broker_proxies(system: &mut System, manifest: &Value) -> JuizResult<()> {
@@ -130,4 +146,26 @@ pub fn cleanup_brokers(system: &mut System) -> JuizResult<()> {
     system.cleanup_brokers()?;
     log::trace!("system_builder::cleanup_brokers() exit");
     r
+}
+
+#[cfg(test)]
+mod conf_dir_tests {
+    use super::*;
+
+    #[test]
+    fn conf_dir_is_added_as_absolute_path() {
+        let mut m = jvalue!({ "type_name": "ros2" });
+        add_conf_dir(&mut m, Some(std::path::Path::new("confs")));
+        let dir = m["conf_dir"].as_str().unwrap();
+        assert!(std::path::Path::new(dir).is_absolute(), "{dir}");
+        assert!(dir.ends_with("confs"), "{dir}");
+        // conf に書いてあれば、そのまま
+        let mut m = jvalue!({ "type_name": "ros2", "conf_dir": "/x" });
+        add_conf_dir(&mut m, Some(std::path::Path::new("confs")));
+        assert_eq!(m["conf_dir"], jvalue!("/x"));
+        // conf を使わないときは足さない
+        let mut m = jvalue!({ "type_name": "ros2" });
+        add_conf_dir(&mut m, None);
+        assert!(m.get("conf_dir").is_none());
+    }
 }

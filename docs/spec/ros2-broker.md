@@ -203,7 +203,7 @@ broker_proxies:
 - `direction: none` は `export: typed` のときにその Topic を出さないために書く。
 - `topics` に同じ juiz の名前・同じ ROS 名を 2 度書いたらエラー(サーバーが起動しない)。
 - 知らないキーは warn のログに出して無視する(conf の知らないキーの警告、#401 と同じ扱い)。
-- conf の相対パス(`msg_paths`・`type_maps`)は conf のファイルからの相対(app-package.md の conf 相対の規則、#284)。ホストが `{target}` などを置き換えた後の manifest をプラグインが読むので、相対パスを絶対パスにするのはホストがする(Step 2 で `broker-plugin-abi.md` §5.5 に足す)。
+- conf の相対パス(`msg_paths`・`type_maps`)は conf のファイルからの相対(app-package.md の conf 相対の規則、#284)。ホストは manifest に conf の親ディレクトリの絶対パス `conf_dir` を足すので(broker-plugin-abi.md §5.5、#667)、ブローカーは相対パスを `conf_dir` からの相対として解決する。`conf_dir` が無い(conf を使わずに System を作った)ときはカレントディレクトリからの相対。
 
 ## 7. 型の対応
 
@@ -431,6 +431,10 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 10 サンプルとリリース | #674 | – |
 
 ## 16. 計画から変えたこと・細かく決めたこと
+
+Step 2(#667)で変えたこと:
+
+- **conf の相対パスはブローカーが `conf_dir` から解決する**(§6)。Step 0 では「ホストが絶対パスにする」としていたが、ホストは `ros2:` のどのキーがパスかを知らないので、ホストは `conf_dir` を渡すだけにした(broker-plugin-abi.md §16.9)。
 
 Step 0(#665)で決めたこと:
 
