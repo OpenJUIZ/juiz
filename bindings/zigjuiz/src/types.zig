@@ -33,6 +33,8 @@ pub fn typeName(comptime T: type, comptime what: []const u8) []const u8 {
         // datatype.md §6 の表 (record は Object、enum は String)
         return if (@typeInfo(T) == .@"enum") "String" else "Object";
     }
+    // 型付きの型の ?T (戻り値の T?、conditional-dataflow.md §8)。type_name は T と同じ
+    if (comptime datatype.isOptionalTyped(T)) return typeName(@typeInfo(T).optional.child, what);
     switch (@typeInfo(T)) {
         .int => |info| {
             if (info.bits > 64) @compileError(what ++ ": " ++ @typeName(T) ++ " is too large (zigjuiz supports integers up to 64 bits)");
@@ -51,6 +53,7 @@ pub fn typeName(comptime T: type, comptime what: []const u8) []const u8 {
 /// T の値を Value にする (既定値をマニフェストに書くとき・戻り値を書くとき)。juiz.Image は値にならない (呼ばない)
 pub fn toValue(comptime T: type, allocator: std.mem.Allocator, v: T) error{OutOfMemory}!Value {
     if (comptime datatype.isTyped(T)) return datatype.toValue(T, allocator, v);
+    if (comptime datatype.isOptionalTyped(T)) return if (v) |x| datatype.toValue(@typeInfo(T).optional.child, allocator, x) else .null;
     if (T == Value) return v;
     if (T == string_type) return .{ .string = v };
     switch (@typeInfo(T)) {

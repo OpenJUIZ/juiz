@@ -81,7 +81,8 @@ newTypeInfo avro = BS.useAsCString (TE.encodeUtf8 avro) $ \cs -> alloca $ \pt ->
             JObject m
               | Just schema <- Map.lookup "schema" m
               , Just (JString typeName) <- Map.lookup "type_name" m ->
-                  pure (TypeInfo t schema typeName)
+                  -- T? は使うときに作る (型付きの型の TypeInfo はトップレベルの値なので、型ごとに 1 度だけ)
+                  pure (TypeInfo t schema typeName (unsafePerformIO (newTypeInfo ("[\"null\"," <> avro <> "]"))))
             _ -> throwJuiz juizValueConverterError "juiz_type_describe returned an unexpected value"
 
 -- | トップレベルの値として型を作る ('newTypeInfo' を 'unsafePerformIO' で呼ぶ)。

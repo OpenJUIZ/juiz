@@ -39,6 +39,13 @@ fn poseMove(args: struct { pose: Pose2D = origin, dx: f64 = 1 }) Pose2D {
     return p;
 }
 
+/// 戻り値 ?Pose2D は output_schema が Pose2D? になり、null は値なし (conditional-dataflow.md §8、issue #648)。
+/// x が threshold 未満なら null
+fn poseFar(args: struct { pose: Pose2D = origin, threshold: f64 = 1 }) ?Pose2D {
+    if (args.pose.position.x < args.threshold) return null;
+    return args.pose;
+}
+
 /// 既定値の無い型付きの引数 (pose) と、既定値のある型付きの引数 (offset)
 fn poseX(args: struct { pose: Pose2D, offset: Pose2D = origin }) f64 {
     return args.pose.position.x + args.offset.position.x;
@@ -107,6 +114,7 @@ comptime {
         .parts = .{
             juiz.processPart(poseMake, .{ .type_name = "zig_pose_make", .args = .{ .x = "" } }),
             juiz.processPart(poseMove, .{ .type_name = "zig_pose_move", .args = .{ .pose = "", .dx = "" } }),
+            juiz.processPart(poseFar, .{ .type_name = "zig_pose_far", .args = .{ .pose = "", .threshold = "" } }),
             juiz.processPart(poseX, .{ .type_name = "zig_pose_x", .args = .{ .pose = "", .offset = "" } }),
             juiz.processPart(poseFrame, .{ .type_name = "zig_pose_frame", .args = .{ .pose = "" } }),
             juiz.processPart(everythingEcho, .{ .type_name = "zig_everything_echo", .args = .{ .value = "" } }),

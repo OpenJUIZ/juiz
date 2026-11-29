@@ -3,6 +3,7 @@
 mod composite_type_check;
 mod cpp;
 mod haskell;
+mod optional_return;
 mod python;
 mod python_none;
 mod rust_native;

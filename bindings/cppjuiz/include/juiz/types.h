@@ -60,7 +60,7 @@ namespace juiz {
     // 型 1 つ。Avro のスキーマから libjuiz_sdk が型のモデルと指紋を作る (Rust・Python と同じ指紋になる)
     class TypeInfo {
     public:
-        explicit TypeInfo(const char* avro_json) {
+        explicit TypeInfo(const char* avro_json) : avro_json_(avro_json) {
             if (juiz_type_new(avro_json, &handle_) != JUIZ_OK) {
                 throw TypeSchemaInvalidError(std::string("invalid type schema: ") + avro_json);
             }
@@ -88,8 +88,11 @@ namespace juiz {
         const std::string& argument_type_name() const { return type_name_; }
         // <完全名>@sha256:<64 桁> (仕様 §5.2)
         std::string identifier() const { return name_ + "@" + fingerprint_; }
+        // 型を作った Avro のスキーマ (JSON の文字列)
+        const std::string& avro_json() const { return avro_json_; }
 
     private:
+        std::string avro_json_;
         juiz_type* handle_ = nullptr;
         juiz::Value schema_;
         std::string type_name_;
@@ -273,6 +276,25 @@ namespace juiz {
 
     template<typename T>
     inline constexpr bool is_typed_v = is_typed<std::remove_cv_t<std::remove_reference_t<T>>>::value;
+
+    // 型付きの型 T の std::optional<T> か (戻り値の T?、docs/spec/conditional-dataflow.md §8)
+    template<typename T>
+    struct is_optional_typed : std::false_type {};
+
+    template<typename T>
+    struct is_optional_typed<std::optional<T>> : std::bool_constant<is_typed_v<T>> {};
+
+    template<typename T>
+    inline constexpr bool is_optional_typed_v = is_optional_typed<std::remove_cv_t<std::remove_reference_t<T>>>::value;
+
+    namespace detail {
+        // T? (null と T の union) の TypeInfo。型ごとに 1 つ作り、プロセスの終わりまで持つ
+        template<typename T>
+        const TypeInfo& optional_type_info() {
+            static const TypeInfo info(("[\"null\"," + type_traits<T>::type_info().avro_json() + "]").c_str());
+            return info;
+        }
+    }
 
     // ---- ネイティブ値 (遅延評価 L3) ----
 

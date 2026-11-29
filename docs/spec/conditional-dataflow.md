@@ -1,6 +1,6 @@
 # 条件付きデータフロー仕様
 
-- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で実装した
+- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で、§8 の C++・Haskell・Zig と §9 のサンプルは Step 4(#648)で実装した
 - 親 issue: #643。計画と経緯はプロジェクトの計画書 conditional-dataflow-plan.md(2026-11-27 確定)にある
 - 関連: [datatype.md](datatype.md) §3.1・§7.2・§8・§11(`T?` と型の互換性)、[manifest-profile.md](manifest-profile.md)(Process の manifest と profile)、[composition.md](composition.md)、[broker-plugin-abi.md](broker-plugin-abi.md)
 - この文書は Step 1〜4(#645〜#648)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 5(union と `case`、#649)・Step 6(Composite の `match`、#650)は Step 4 のリリースの後に計画を詰め、この文書に書き足す
@@ -258,12 +258,16 @@ Pull 以外の接続(push・apply)の上流の `is_updated` は数えない(Step
 |---|---|---|
 | Rust | `Option<T>` | `None` |
 | Python | `T \| None`(`Optional[T]`) | `None` |
-| C++ | `std::optional<T>` | `std::nullopt` |
+| C++ | `returns<std::optional<T>>()` と、関数の戻り値 `std::optional<T>` | `std::nullopt` |
 | Haskell | `Maybe T` | `Nothing` |
 | Zig | `?T` | `null` |
 
 - 戻り値が型付き(`output_schema` を持つ)でなければ、§4.1 の 1 に当たらない。各言語の SDK が上の宣言から `output_schema` に `T?` を出すことを、Step 2(Rust・Python)と Step 4(C++・Haskell・Zig のサンプル)で確かめる。出ていなければその Step で直す。
 - Rust: `#[juiz_process]` 系の `JuizResult<Option<T>>` は、もとから `output_schema` が `T?` になる(Step 2 で確かめた)。
+- C++・Haskell・Zig(Step 4 で SDK に足した。テストは `juiz_core/tests/integration/datatype/optional_return.rs`。T は型付きの型だけ):
+  - C++: manifest に `.returns<std::optional<T>>()` と書くと `output_schema` が `T?` になり、関数の `std::nullopt` は null になる。C++ の関数は前から `std::optional<R>` を返し、`std::nullopt` はエラー(`JUIZ_PROCESS_FUNCTION_NULL_OPT_RETURNED`)だったので、`returns<std::optional<T>>()` と書いたときだけ null にする(書かなければ今のままエラー)。`TypeInfo` は作ったときの Avro の JSON を覚え(`avro_json()`)、`T?` の型は `["null", <T の Avro>]` から作る。
+  - Haskell: 関数の結果を `Maybe T` にすると、`output_schema` が `T?` になる(`ToCapsule (Maybe a)` の `toCapsuleType`)。`TypeInfo` に、使うときに作る `T?` の型(`typeInfoOptional`、遅延)を足した。引数の `Maybe T` は今のまま型なし。
+  - Zig: 関数の戻り値を `?T` にすると、`output_schema` が `T?` になる(`datatype.isOptionalTyped`)。
 - Python の型なしの戻り値(注釈なし、または `dataclass` を使わない dict)は型なしのまま。値なしにしたいときは生成コードの型か基本型で `T | None` と注釈する。
 - Python の `T | None`・`typing.Optional[T]`(Step 2 で pyjuiz に足した):
   - T は juiz-idl が生成した型か、`int`・`float`・`bool`・`str`(それぞれ `long`・`double`・`boolean`・`string`)。ほかの型は今のとおり未対応の型のエラー。
@@ -292,14 +296,18 @@ connections:
     destination: { name: integrator0, type_name: odometry_integrator }
     arg_name: correction
 ecs:
-  - { name: odom_ec, type_name: timer_ec, rate: 50.0, bind: [ { name: integrator0, type_name: odometry_integrator } ], auto_start: true }
-  - { name: reloc_ec, type_name: timer_ec, rate: 1.0, bind: [ { name: relocalize0, type_name: relocalize } ], auto_start: true }
+  - { name: odom_ec, type_name: TimerEC, rate: 50.0, bind: [ { name: integrator0, type_name: odometry_integrator } ], auto_start: true }
+  - { name: reloc_ec, type_name: TimerEC, rate: 1.0, bind: [ { name: relocalize0, type_name: relocalize } ], auto_start: true }
 ```
 
 - integrator0 は 50 Hz で動き、ほとんどの周期で null(値なし)を返す。そのとき relocalize0 には何も送られない(§4.2)。
 - 閾値を超えた周期だけ hint が relocalize0 のバッファに入り、updated が立つ(§3.1)。integrator0 の EC は relocalize0 の重い処理を待たない。
 - relocalize0 は 1 Hz の周期のうち、hint が届いた周期だけ動く(§5)。結果は integrator0 の `correction` に apply され、integrator0 は次の周期で位置を直して積算を 0 に戻す。`correction` は省略可能な引数なので、relocalize0 から値が来ない間は既定値の null で動く。
 - integrator0 と relocalize0 は apply の輪になるが、apply は読み出しロックで行うので止まらない(§3.2)。
+- Step 4 のサンプル(juiz_examples_rust・juiz_examples_python の `relocalization.conf`)を動かすために、次も直した(Step 4 の実装で決めた):
+  - `TimerEC` を juiz_core に組み込んだ(周期の違う EC を 2 つ使うため。前は ecs/timer_ec のプラグインだけで、pip・cargo の juiz には入っていなかった)。type_name は今と同じ `TimerEC`。conf の `ec_factories` で同じ type_name のプラグインを読み込んだときは、main_loop_ec と同じくプラグインを使う。
+  - conf の `connections` の `source`・`destination` に `container_name` を書けるようにした(ecs の `bind` と同じ。前は無視され、ContainerProcess を名前でつなげなかった)。
+  - Python の Component の manifest の型参照(`T | None`)にも、Process と同じく指紋を埋める。Component の `option.pythonpath` は、Process と同じくプラグインのファイルのあるディレクトリからの相対にした(前はファイルからの相対で効かなかった)。
 
 ## 10. Step との対応とテスト
 

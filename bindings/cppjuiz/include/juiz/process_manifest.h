@@ -134,6 +134,18 @@ public:
     const auto& info = juiz::type_traits<T>::type_info();
     output_schema_ = info.schema();
     output_type_name_ = info.argument_type_name();
+    output_optional_ = false;
+    return *this;
+  }
+
+  // 戻り値の型を T? にする (returns<std::optional<T>>()、T は型付きの型)。
+  // 関数が std::nullopt を返すと、エラーではなく null (値なし) になる (docs/spec/conditional-dataflow.md §4・§8)
+  template<typename O, std::enable_if_t<juiz::is_optional_typed_v<O>, bool> = true>
+  ProcessManifest returns() {
+    const auto& info = juiz::detail::optional_type_info<typename O::value_type>();
+    output_schema_ = info.schema();
+    output_type_name_ = info.argument_type_name();
+    output_optional_ = true;
     return *this;
   }
 
@@ -195,6 +207,8 @@ public:
   // 戻り値の型参照 (returns<T>()、docs/spec/datatype.md §6)
   std::optional<juiz::Value> output_schema_;
   std::string output_type_name_;
+  // 戻り値が T? (returns<std::optional<T>>())。関数の std::nullopt を null にする
+  bool output_optional_ = false;
   std::string type_name_;
   std::string description_;
   std::vector<ArgumentManifest> arguments_;

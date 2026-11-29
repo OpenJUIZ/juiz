@@ -40,6 +40,18 @@ poseMoveManifest = processManifest "hs_pose_move"
 poseMove :: Pose2D -> Double -> Pose2D
 poseMove pose dx = pose { pose2DPosition = (pose2DPosition pose) { point2DX = point2DX (pose2DPosition pose) + dx } }
 
+-- 結果が Maybe Pose2D なら output_schema は Pose2D? になり、Nothing は値なし
+-- (docs/spec/conditional-dataflow.md §8、issue #648)。x が threshold 未満なら Nothing
+poseFarManifest :: ProcessManifest
+poseFarManifest = processManifest "hs_pose_far"
+  & addTypedArg "pose" "" origin
+  & addFloatArg "threshold" "" 1
+
+poseFar :: Pose2D -> Double -> Maybe Pose2D
+poseFar pose threshold
+  | point2DX (pose2DPosition pose) < threshold = Nothing
+  | otherwise = Just pose
+
 poseXManifest :: ProcessManifest
 poseXManifest = processManifest "hs_pose_x"
   & addTypedArgNoDefault (Proxy :: Proxy Pose2D) "pose" ""
@@ -119,6 +131,7 @@ holderLast ref = T.pack . show . point2DX . pose2DPosition <$> readIORef ref
 juizComponent 'component
   [ componentProcess 'poseMake 'poseMakeManifest
   , componentProcess 'poseMove 'poseMoveManifest
+  , componentProcess 'poseFar 'poseFarManifest
   , componentProcess 'poseX 'poseXManifest
   , componentProcess 'poseFrame 'poseFrameManifest
   , componentProcess 'everythingEcho 'everythingEchoManifest

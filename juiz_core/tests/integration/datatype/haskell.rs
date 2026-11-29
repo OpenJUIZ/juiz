@@ -39,7 +39,7 @@ fn plugin_file(name: &str) -> std::path::PathBuf {
 }
 
 /// Haskell の例がビルドされていなければ true (テストを飛ばす)
-fn skip_without_haskell_examples() -> bool {
+pub(super) fn skip_without_haskell_examples() -> bool {
     let missing: Vec<_> = ["typed_component_hs", "broken_typed_process_hs"]
         .iter()
         .map(|n| plugin_file(n))

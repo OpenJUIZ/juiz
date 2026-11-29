@@ -191,10 +191,10 @@ pub fn argumentManifest(comptime T: type, a: std.mem.Allocator, name: []const u8
     return .{ .object = members };
 }
 
-/// 戻り値が型付きの型なら、マニフェストに足す output_schema と、古いクライアント向けの type_name だけの outputs (datatype.md §6)。
-/// そうでなければ空
+/// 戻り値が型付きの型 (か、型付きの型の ?T) なら、マニフェストに足す output_schema と、古いクライアント向けの type_name だけの outputs (datatype.md §6)。
+/// ?T なら output_schema は T? になり、null を返すと値なし (conditional-dataflow.md §4・§8)。そうでなければ空
 pub fn outputMembers(comptime R: type, a: std.mem.Allocator) ![]const Value.Member {
-    if (comptime !datatype.isTyped(R)) return &.{};
+    if (comptime !datatype.isTyped(R) and !datatype.isOptionalTyped(R)) return &.{};
     const d = try datatype.describe(R, a);
     const outputs = try a.dupe(Value.Member, &.{
         .{ .key = "enum_type", .value = .{ .string = "Primitive" } },
