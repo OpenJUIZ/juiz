@@ -153,5 +153,27 @@ plugins:
         "{all}"
     );
 
+    // 動いている juiz の型を ROS 2 のパッケージに書き出す (ROS 2 ブローカー Step 5、#670)
+    let out_dir = dir.join("ros2");
+    let written = run_ok(
+        &client,
+        &[
+            "idl",
+            "export-ros2",
+            "--from-system",
+            "-o",
+            out_dir.to_str().unwrap(),
+        ],
+    );
+    assert!(written.contains("robot_geometry_msgs"), "{written}");
+    let pose = std::fs::read_to_string(out_dir.join("robot_geometry_msgs/msg/Pose2D.msg")).unwrap();
+    assert!(
+        pose.contains("\nPoint2D position\nfloat64 theta\n"),
+        "{pose}"
+    );
+    assert!(out_dir.join("robot_geometry_msgs/package.xml").exists());
+    // juiz_std の型は起点にしない
+    assert!(!out_dir.join("juiz_std_geometry_msgs").exists());
+
     let _ = std::fs::remove_dir_all(&dir);
 }

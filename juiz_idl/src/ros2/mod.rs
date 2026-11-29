@@ -10,11 +10,13 @@
 mod export;
 mod idl;
 mod msg;
+mod package;
 
 pub use export::{
     export_ros2, is_field_name, is_message_name, is_package_name, ros_type_name, std_ros_type,
     Ros2Export, Ros2ExportOptions, Ros2Message,
 };
+pub use package::{export_ros2_packages, message_depends, Ros2PackageOptions, Ros2Packages};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

@@ -191,6 +191,23 @@ juiz-idl -I idl -g rust,python -o gen idl/ros2/my_msgs/msg/Status.jidl idl/ros2/
 
 詳しくは仕様書 docs/spec/datatype.md の §25 を見てください。
 
+## juiz の型を ROS 2 のメッセージに書き出す
+
+`juiz idl export-ros2` (`juiz-idl export-ros2`) で、juiz の型を ROS 2 のメッセージのパッケージ (`<パッケージ>/package.xml`・`CMakeLists.txt`・`msg/<名前>.msg`) に書き出せます。ROS 2 ブローカー (juiz_ros2_broker) が juiz の Topic を出すときと同じ型になるので、ROS 2 の側の型付きのコードでそのまま読み書きできます。
+
+```sh
+juiz idl export-ros2 robot.jidl -o ros2_ws/src            # acme.robot.Status → acme_robot_msgs/msg/Status
+juiz idl export-ros2 app-0.1.0.juizapp -o ros2_ws/src     # .juizapp の types/ から (juiz idl だけ)
+juiz -s http://robot1:8000 idl export-ros2 --from-system -o ros2_ws/src   # 動いている juiz から (juiz idl だけ)
+cd ros2_ws && colcon build
+```
+
+- 名前は `<名前空間の . を _ にしたもの>_msgs/msg/<型の名前>`。標準メッセージに置き換わる juiz_std の型 (`juiz_std.geometry.Twist` → `geometry_msgs/msg/Twist`) と、import-ros2 で取り込んだ型は書かずに依存にします。
+- `-t <完全名>` で型を選べます。`--map`・`--rename`・`--no-std-map` はブローカーの対応表と同じにしてください。
+- juiz の型を変えたら (既定値つきのフィールドを足すなど、juiz では互換な変更でも) 書き出し直してビルドし直します。
+
+詳しくは仕様書 docs/spec/ros2-broker.md の §7.9 を見てください。
+
 ## import の探し先とほかのパッケージの型
 
 - `-I <dir>` (build.rs は `.import_dir(dir)`、環境変数 `JUIZ_IDL_PATH` も) で import の探し先を足せます。相対パス → 探し先 → 組み込みの型の順に探します。
