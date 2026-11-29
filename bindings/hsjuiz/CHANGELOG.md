@@ -3,6 +3,12 @@
 hsjuiz の版は juiz(crates.io の juiz_app、PyPI の pyjuiz / juiz-cli)と同じ番号にそろえています。
 使う libjuiz_sdk も同じ版にしてください。
 
+## 0.5.0
+
+- 小数(`Double`・`Float`)の NaN・無限大を文字列 `"NaN"`・`"Infinity"`・`"-Infinity"` で読み書きするようにした
+  (docs/spec/datatype.md §4.1、juiz#683)。API の形は 0.4.0 から変えていない。
+- juiz 本体から qmp ブローカーを外した版(#659)に版をそろえた。
+
 ## 0.4.0
 
 - hsjuiz の API は 0.3.7 から変えていない(ブローカーの C ABI 化と juiz broker install #634 の公開に版をそろえた)。
