@@ -223,7 +223,7 @@ juiz_core/tests/integration/
 
 ### ブローカー共通のスイート
 
-どのブローカーでも同じになるべき確認は、公開しないクレート `brokers/broker_suite`(`juiz_broker_suite`)に置き、各ブローカーのテストから呼びます。juiz_core・juiz_qmp_broker・juiz_tcp_test_broker は版を書かない path の dev-dependency で使います(crates.io に公開するときには外されます)。juiz の外の OpenJUIZ/juiz_zenoh_broker は git の依存で使います。
+どのブローカーでも同じになるべき確認は、公開しないクレート `brokers/broker_suite`(`juiz_broker_suite`)に置き、各ブローカーのテストから呼びます。juiz_core・juiz_qmp_broker・juiz_tcp_test_broker は版を書かない path の dev-dependency で使います(crates.io に公開するときには外されます)。juiz の外の OpenJUIZ/juiz_zenoh_broker・OpenJUIZ/juiz_qmp_broker(#661)は git の依存で使います。
 
 C ABI のブローカー(docs/spec/broker-plugin-abi.md)は、フレームの処理を juiz_core の共通の処理(`juiz_core::cabi`)に任せるので、試験用の小さな TCP ブローカー `brokers/tcp_test_broker`(種類名 `tcptest`、juiz_core に依存しない)でスイートを走らせて、その共通の処理を確かめます。
 
