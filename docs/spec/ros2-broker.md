@@ -413,7 +413,16 @@ juiz idl export-ros2 robot.jidl -t acme.robot.Status -o ros2_ws/src       # 型�
 
 #### 7.10.4 速さ
 
-(CI の数字を足す)
+juiz_ros2_broker の ROS 2 CI(ros:jazzy、GitHub の ubuntu-24.04 ランナー、4 コア Xeon 6975P-C、2026-11-29、`scripts/ros2-image-bench.sh`)。rclpy のノードが `/image_in`(`/cloud_in`)に 1 つ書き、中継が `/image_out`(`/cloud_out`)に書き戻したものを受けるまでの時間(30 回の中央値、ms)。「juiz」は juiz の中継(取り込み → `image` の Process → 出す、`examples/ros2_image_relay.rs`)、「rclpy」は同じことを rclpy のノードでした ROS 2 同士の中継(同じ rmw 同士)。同じマシンの中。
+
+| 値 | juiz(Cyclone DDS) | rclpy(Cyclone DDS) | juiz(Fast DDS) | rclpy(Fast DDS) |
+|---|---|---|---|---|
+| 720p rgb8 の画像(2.8 MB) | 5.6 | 5.1 | 5.7 | 6.0 |
+| 4K rgb8 の画像(24.9 MB) | 137 | 89 | 86 | 54 |
+| PointCloud2 10 万点(1.6 MB、値の道) | 9.0 | 3.1 | 8.0 | 1.9 |
+
+- 720p は ROS 2 同士とほぼ同じ。4K は 1.5 倍ほどかかる(rustorb-dds の UDP での分割と組み立て。ROS 2 同士は同じマシンの共有メモリの経路を使えることがある)。速くするのは rustorb-dds の側(大きな標本の送り方、共有メモリの経路)。
+- PointCloud2 は値の道(`data` が MessagePack の中で base64 の文字列になる)なので 3〜4 倍かかる。生バイトの道は §14。
 
 ## 8. 汎用の型 juiz_msgs/msg/Value(Step 5)
 
