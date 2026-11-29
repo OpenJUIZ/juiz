@@ -18,6 +18,7 @@ conf にブローカーを 1 つ足すだけで、今ある juiz のアプリの
 |---|---|---|
 | juiz 同士の通り道(§4) | 今の ABI のまま、CRUD のフレームを DDS-RPC で運ぶ。Zenoh ブローカーと同じ形 | 見えない |
 | ROS 2 の Topic の層(§5〜§9) | broker-plugin-abi.md §16 で足した Topic の口で、juiz の Topic を ROS 2 の topic として書き、ROS 2 の topic を juiz の Topic に届ける | 見える |
+| ROS 2 の service の層(§17) | broker-plugin-abi.md §17 で足した Process の口で、ROS 2 の service を juiz の Process として呼び、juiz の Process を ROS 2 の service として出す | 見える |
 
 | 用語 | 意味 |
 |---|---|
@@ -199,6 +200,11 @@ brokers:
           direction: to_ros
           frame_id: camera_optical              # header.frame_id(既定は空)
           qos: { profile: sensor_data }
+      export_services: listed    # juiz の Process を ROS 2 の service として出す(§17.3)
+      services:                  # ROS 2 の service と Process(§17.1)
+        - ros_name: /add_two_ints
+          direction: from_ros
+          type: example_interfaces/srv/AddTwoInts
 
 broker_proxies:
   - type_name: ros2
@@ -536,13 +542,15 @@ ROS 2 一般の部分。rustorb-dds の小さなクレート(案 `rustorb-dds-ro
 7. **DynamicData と名前付きの木の値の行き来。** フィールド名で読み書きでき、数の幅・配列の長さが合わなければエラーになる API(juiz の値への変換、§7.3)。今の DynamicData の API で足りれば、それでよい。
 8. **ROS 2 の型記述サービスの client**(REP-2016、`type_description_interfaces/srv/GetTypeDescription`)。Step 6 で使う。後回しでよい。
 9. 1〜5 を ROS 2 Jazzy の Fast DDS・Cyclone DDS と両向きで確かめる試験(今の interop/ros2.sh の広げ)。Linux・macOS・Windows でビルドできること。
+10. **service の endpoint をノードに数えること**(Step 8 で足した、#673)。DDS-RPC の Replier・Requester の読み手・書き手を `Node` の endpoint として `ros_discovery_info` に載せる口(`ros2 node info` に service が並ぶように)。まだ無い(§17.3)。
 
 DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今の `RpcConfig::with_topics` でできる(rustorb-dds の docs/rpc.md)。
 
 ## 14. 範囲外(後で決めること)
 
 - ROS 2 の action・parameter・ライフサイクル、ノードとしての標準のサービスを出すこと(型記述サービスだけは出す、§7.7)。
-- ROS 2 の service と juiz の Process の対応(Step 8 #673 で決めて、この文書に足す)。
+- ROS 2 の service の型を、相手のノードの型記述サービスから取ること(取り込みの `type` を省くこと、§17.1)。
+- ROS 2 の service の要求を並行に処理すること(§17.3 はサービスごとに 1 つのスレッド)。
 - `PointCloud2` などの `uint8[]` を、MessagePack(base64)を通さずに生バイトで運ぶこと。`CompressedImage` を開いて juiz の `image` にすること(§7.10.3)。
 - juiz に無い画素の形式(`32FC1` の深度画像、Bayer、YUV)を `image` にすること(§7.10.2)。
 - `/tf`・`/tf_static` と Transformations のつなぎ。
@@ -564,11 +572,20 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 5 `juiz idl export-ros2` と汎用の型 | #670 | §7.1 の export、§7.8、§7.9、§8 |
 | 6 型記述サービス | #671 | §7.7 |
 | 7 画像など大きなデータ | #672 | §6 の `frame_id`、§7.10、broker-plugin-abi.md §16.11 |
-| 8 Process ↔ ROS service | #673 | §14 の service(決めて足す) |
+| 8 Process ↔ ROS service | #673 | §17、broker-plugin-abi.md §17 |
 | 9 公式サイトのガイド | site#131 | §6、§7.4、§7.5、§9.2 |
 | 10 サンプルとリリース | #674 | – |
 
 ## 16. 計画から変えたこと・細かく決めたこと
+
+Step 8(#673)で決めたこと:
+
+- **取り込んだ Process の戻り値は Response のレコード**(§17.2 の 4)。フィールドが 1 つでも開かない。`juiz idl import-ros2` が .srv から書く process の宣言と同じ形・同じ指紋にするため。
+- **出すのは既定で conf に書いたものだけ**(`export_services: listed`、§17.3)。Topic と違い、service は呼ぶと Process が動くため。
+- **自動の .srv は Request = 引数、Response = `result` 1 つ**(§17.4)。名前は Process の型の名前から作り、合わなければ直さずに出さない(§7.8 と同じ)。`juiz_idl::ros2::export_ros2_service` をブローカーと `juiz idl export-ros2 --services` で共有する。
+- **失敗した呼び出しには応答を返さない**(§17.3)。ROS 2 の service に失敗を返す形が無いため(rclpy と同じ)。
+- **型の無い引数は、Bool・Int・Float・String・Image なら決まった型として扱う**(broker-plugin-abi.md §17.2、`ArgumentManifest::effective_schema`)。Array・Object の型の無い引数と、型の無い戻り値を持つ Process は出さない。
+- **`--from-system --services` は ROS 2 から取り込んだ Process(language `ros2`)と、image の引数・戻り値の Process を書かない**(§17.4)。
 
 Step 7(#672)で決めたこと:
 
@@ -643,3 +660,76 @@ Step 0(#665)で決めたこと:
 - **標準メッセージの .msg はブローカーに同梱する。** datatype.md §25.1 は「juiz-idl に ROS 2 の標準メッセージを同梱しない」としているが、ブローカーは ROS 2 を入れない機械でも juiz_std の型を標準メッセージとして出すので、§25.2 の表にある分だけ juiz_ros2_broker に入れる(§7.1)。
 - **enum は ROS の `string`、`T?` は `T[<=1]`、`map`・`any` は出さない**(§7.1)。ROS 2 のメッセージに列挙・省略可能・辞書が無いため。
 - **型名が ROS の規則に合わないときは自動で直さず、対応表で書いてもらう**(§7.8)。
+
+## 17. ROS 2 の service と Process(Step 8、#673)
+
+broker-plugin-abi.md §17 の Process の口で、ROS 2 の service を juiz の Process として呼び、juiz の Process を ROS 2 の service として出す。action・parameter は範囲外(§14)。
+
+### 17.1 conf
+
+```yaml
+ros2:                            # §6 の brokers[] の ros2: の中
+  export_services: listed        # typed / listed / none(既定 listed、§17.3)
+  services:
+    - ros_name: /add_two_ints    # ROS 2 の service を juiz の Process にする
+      direction: from_ros
+      type: example_interfaces/srv/AddTwoInts   # 必須
+      juiz: ros/add_two_ints     # 作る Process の名前。省略時は ROS 名から頭の / を除いたもの
+      timeout_ms: 10000          # 応答の待ち時間。省略時はブローカーの timeout_ms
+    - juiz: math/add             # juiz の Process を ROS 2 の service にする
+      direction: to_ros
+      ros_name: /juiz/add        # 省略時は §5.3 の規則(ros_namespace + Process の名前)
+      type: example_interfaces/srv/AddTwoInts   # 省略時は Process の型から作る(§17.4)
+```
+
+- `direction` は `from_ros` / `to_ros` / `none`(`export_services: typed` のときに出さないために書く)。Topic の `both` は無い(エラー)。
+- `from_ros` の `type` は必須(サービスの型を ROS 2 の型記述サービスから取ることは §14 に残した)。.srv の探し方は .msg と同じ(§7.6。`<dir>/<package>/srv/<Name>.srv`)。
+- `services` に同じ juiz の名前・同じ ROS 名を 2 度書いたらエラー(サーバーが起動しない)。Topic と service で同じ ROS 名を使ってよい(DDS の topic の名前が違う)。
+- 知らないキーは warn のログに出して無視する(§6)。
+
+### 17.2 取り込む(ROS → juiz)
+
+1. ブローカーは `server_start` の中で、conf の `from_ros` の項目ごとに .srv から ROS の型(Request・Response)と juiz の型を作り、`service_imports` の一覧にする。型が作れない項目は一覧に入れず、warn のログを出す(ほかの項目は取り込む)。
+2. Process の名前は `juiz`(省略時は ROS 名から頭の `/` を除いたもの)、型の名前は `ros2.<package>.srv.<Name>`。
+3. 引数は Request のフィールドを順に並べたもの。引数の名前はフィールドの名前(対応表のフィールド名の付け替え、§7.4 を当てたもの)、型は §7.2 の規則でフィールドの型から作った juiz の型、既定値は .srv の既定値(無ければその型の 0 の値)。
+4. 戻り値は Response のレコード `ros2.<package>.srv.<Name>_Response`(フィールドが 1 つでも開かない)。`juiz idl import-ros2` が .srv から書く process の宣言(datatype.md §25)と同じ形・同じ指紋にするため。
+5. Process を呼ぶと、ブローカーは引数の辞書を §7.3 の規則で Request にし、サービスの server を `connect_timeout_ms` まで待ってから要求を送り、`timeout_ms` まで応答を待つ。server が見つからなければ `JUIZ_BROKER_UNAVAILABLE`(`ros2: service /add_two_ints is not available`)、応答が来なければ `JUIZ_BROKER_TIMEOUT`(`ros2: service /add_two_ints: no response within <ms> ms`)。引数が変換できない(§7.3)ときは `JUIZ_BROKER_ERROR` と理由。どれも Process の呼び出しのエラーになる。
+6. 要求は呼び出しのたびに 1 つ送り、送り直さない。同じ Process を並行に呼んでよい(要求の SampleIdentity で応答を見分ける)。
+
+### 17.3 出す(juiz → ROS)
+
+出す Process の決まり方(conf の `export_services`):
+
+| `export_services` | 出す Process |
+|---|---|
+| `listed`(既定) | conf の `services` に `to_ros` で書いたものだけ |
+| `typed` | 引数と戻り値がすべて型付き(`any`・`image` を含まない)の Process 全部。`direction: none` と `from_ros` の項目の名前を除く |
+| `none` | 出さない |
+
+- 既定を `listed` にしたのは、Topic と違い service は呼ぶと Process が動く(副作用がある)ので、外から呼べるものを明示して選ぶため。
+- conf の `juiz` は Process の完全な名前(ネームスペース付き、Container の Process はその名前)と比べる。
+- ROS 名は `ros_name`、無ければ §5.3 の規則で `ros_namespace` + Process の名前から作る。2 つの Process が同じ ROS 名になったら、後から来たものを出さずにエラーのログを出す。
+- 型が組めない(§17.4)Process は出さず、warn のログに理由を出す。`typed` で選んだ Process が組めないときは debug のログ(数が多くなるため)。
+- 要求が来たら、ブローカーは Request を §7.3 の規則で引数の辞書にして Process を呼び(broker-plugin-abi.md §17.4 の `call`)、戻り値を Response にして応答を返す。サービスごとに 1 つのスレッドで、要求を順に処理する(rclcpp・rclpy の single threaded executor と同じ)。
+- Process の呼び出しが失敗したとき、戻り値が Response にできないときは、応答を返さない(rclpy の server が例外のときと同じ。呼んだ側は待ち時間切れになる)。サービスごとに最初の 1 回は warn、以後は debug のログ。
+- `ros2 service list` に出る(DDS の topic `rq/<name>Request`・`rr/<name>Reply` から)。ブローカーのノードの `ros_discovery_info` には載せない(`ros2 node info` のノードの service に並ばない。型記述サービス §7.7 と同じ。rustorb-dds-ros2 の `Node` に、自分で作った Replier の endpoint を足す口が無いため、§13 の 10)。QoS は ROS 2 の services の既定(RELIABLE・VOLATILE・KEEP_LAST 10)。
+
+### 17.4 出すときのサービスの型
+
+- `type` を書いたら、その .srv の型で出す。引数は Request のフィールドと名前(対応表の付け替えを当てたもの)で対応させ、Request に無い引数は Process の既定値になる(引数に無い Request のフィールドは捨てる)。戻り値は §7.3 で Response にする(レコードならフィールド名で、レコードでなく Response のフィールドが 1 つならそのフィールドに入れる)。
+- `type` を書かなければ、Process の型から .srv を作る。
+  - 型の名前: Process の型の名前 `t` を `.` で分け、最後の部分を CamelCase にしたもの(`_`・`-` で区切り、各部分の頭を大文字に)を `<Name>` にする。前の部分があれば `_` でつないで `_msgs` を付けたものを、無ければ `juiz_srvs` をパッケージにする(`acme.robot.move_to` → `acme_robot_msgs/srv/MoveTo`、`add` → `juiz_srvs/srv/Add`)。§7.8 の型の名前の規則と同じく、ROS の規則に合わないときは自動で直さず、出さない(`type` を書くか、Process の型の名前を変える)。
+  - Request: 引数を順に、引数の名前のフィールドにする。型は §7.1 で引数の型から作る(レコードの型は §7.1・§7.8 のメッセージになる)。引数の名前が ROS のフィールド名の規則に合わないときは出さない。
+  - Response: フィールド `result` 1 つ。型は §7.1 で戻り値の型から作る。
+  - 書き出す .srv にも既定値を書かない(§16 の Step 4 の「.msg に既定値を書かない」と同じ)。
+- `juiz idl export-ros2 --services` で、.jidl の process・container_process の宣言(`--from-system` なら動いている juiz の Process・ContainerProcess の型、同じ型は 1 つ)の .srv を、この規則で書き出せる(§7.9 のパッケージに `srv/` を足し、CMakeLists.txt の `rosidl_generate_interfaces` に並べる)。型の決まらない Process、ROS 2 から取り込んだ Process(language `ros2`)は書かずに知らせる。ROS 2 側で `ros2 service call` するには、そのパッケージを colcon でビルドしておく(独自型の .msg と同じ)。
+
+### 17.5 二重配送と輪
+
+- ブローカーが取り込んだ Process は、同じブローカーには出さない(ホストが渡さない、broker-plugin-abi.md §17.4 の出すの 1)。
+- ほかの juiz が出した ROS 2 の service を取り込むことはできる(ROS 2 の service に juiz の印は無い。Topic の §9.2 の 2 は当てない)。同じ網の juiz の Process は juiz 同士の通り道(§4)で呼べるので、そちらを使う(ガイドに書く)。
+
+### 17.6 試験
+
+- 本体の CI(ROS 2 を使わない): `tests/broker/ros_service.rs`。ブローカーの出した service を rustorb-dds の Requester から呼ぶ、rustorb-dds の Replier を conf の `from_ros` で取り込んで juiz から呼ぶ、同じブローカーが出した service を別の名前で `from_ros` で取り込んで呼ぶ、の 3 つ(ポート 8709〜8711)。
+- ROS 2 の CI(ros:jazzy、Fast DDS と Cyclone DDS): demo_nodes_cpp の `add_two_ints_server` を取り込んで juiz から呼ぶ、juiz の Process を `example_interfaces/srv/AddTwoInts` で出して `add_two_ints_client` と `ros2 service call` から呼ぶ、独自の service(`juiz idl export-ros2 --services` で書いた .srv を colcon でビルドしたもの)を `ros2 service call` で呼ぶ。Cyclone DDS の要求のヘッダ(Fast DDS と違う形の要求の印)は rustorb-dds の DDS-RPC が両方読む(§13)。

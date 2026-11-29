@@ -111,6 +111,8 @@ typedef struct juiz_broker_entry {
 | `build_info` | | `juiz_sdk::build_info` の文字列。ホストはログ(debug)に出すだけで比べない |
 | `default_port` | | conf にポートを書かないときに使うポート。ホストが仮の名前と案内の文に使う(§5.3) |
 | `topic` | | Topic の口の版(今は `1`)。あればホストが Topic の口を使う(§16.1、#665 で追加) |
+| `topic_encodings` | | Topic の値の形の一覧(§16.11、#672 で追加) |
+| `service` | | Process の口の版(今は `1`)。あればホストが Process の口を使う(§17.1、#673 で追加) |
 
 知らないキーは無視する。
 
@@ -541,6 +543,7 @@ juiz broker remove <名前> [--version <版>]
 | 6 サイト | site#127 | `juiz broker` のガイド、ブローカーの作り方(§8) |
 | 7 リリース | #641 | |
 | ROS 2 ブローカー Step 0・2(Topic の口) | #665・#667 | §16 |
+| ROS 2 ブローカー Step 8(Process の口) | #673 | §17 |
 
 qmp を juiz の外に出す計画(親 #659)の Step。
 
@@ -838,3 +841,175 @@ ros2-broker.md §7.7 の型記述サービスのように、起動の後で取�
 - **型。** 画像の Topic の型参照は、datatype.md §3.3 の `image`(`TypeSchema::from_data_type(&DataType::Image)`、名前 `image`)。`topic_publish` には、その Topic に publish する `image` の戻り値の Process の型が渡る。取り込むときは `topic_imports` の `schema` にそれを書けば、`image` の引数の Process とつながる(datatype.md §7 の互換)。
 - **グルー**(§16.8): プラグインは `ServerHandle::TOPIC_BODIES = true` にし、`TopicPublisher::write_body(&BodyDesc, &[u8])` を実装する(既定は断る)。取り込みは `TopicSink::deliver_body(&BodyDesc, &[u8])`。ホストが受け取るかは `juiz_sdk::broker_cabi::host_accepts_topic_bodies(&manifest)`。ホストの道具は `RunningServer::topic_accepts_bodies`・`TopicPublisherHandle::write_body`、`deliver` の関数は `(encoding, value, body_desc)` を受ける。`BodyDesc` は juiz_sdk の `frame::BodyDesc`(フレームの本体の説明と同じ型)。
 - **試験**: `tcptest` の `topic_loopback` は本体もそのまま返す(`brokers/tcp_test_broker/tests/broker/topic.rs` の `images_go_as_bodies`)。グルーの単体テストは `broker_cabi::topic_tests` の `publish_write_and_deliver`(本体の往復)・`old_topic_samples_are_read`(古い表)・`host_bodies_in_manifest`。
+
+## 17. Process の口(ROS 2 ブローカー Step 8、#673)
+
+外のミドルウェアの「要求を送って応答を待つ」仕組み(ROS 2 の service など)と juiz の Process をつなぐ口。§16 の Topic の口と同じ形で、入口の表の後ろに項目を足すので、ABI の版は 1 のまま(§9.1)。最初の使い手は ROS 2 ブローカー(ros2-broker.md §17)。
+
+向きは 2 つある。
+
+| 向き | 中身 |
+|---|---|
+| 取り込む(外 → juiz) | ブローカーが一覧(`service_imports`)で知らせた外のサービスを、ホストがその System の Process として作る。Process を呼ぶと、ホストが `service_call` でブローカーに引数を渡し、ブローカーが外のサービスを呼んで戻り値を返す |
+| 出す(juiz → 外) | ホストがその System の Process を `service_export` でブローカーに渡し、ブローカーが外のサービスの server になる。外から要求が来たら、ブローカーがホストの `call` を呼び、ホストが Process を呼ぶ |
+
+この口も juiz 同士の通り道(§5)とは別のもの。juiz 同士の Process の呼び出しは今までどおり CRUD の要求・応答で運ぶ。
+
+### 17.1 入口の表に足す項目
+
+```c
+typedef struct juiz_broker_entry {
+    /* …§3.2 の項目、§16.1 の Topic の口(topic_unsubscribe まで)… */
+
+    /* Process の口(§17)。info の "service": 1 のときだけ使う */
+    /* 取り込むサービスの一覧の JSON を out に書く(§17.2) */
+    int64_t (*service_imports)(void* server, const juiz_bytes_sink* out,
+                               const juiz_bytes_sink* error);
+    /* 取り込むサービスを使い始める。使わないなら *client を NULL にして 0 を返す */
+    int64_t (*service_open)(void* server, juiz_bytes service_json, void** client,
+                            const juiz_bytes_sink* error);
+    /* 呼ぶ。応答が来るか待ち時間が切れるまで戻らない(§17.3) */
+    int64_t (*service_call)(void* client, juiz_bytes args, const juiz_bytes_sink* out,
+                            const juiz_bytes_sink* error);
+    void (*service_close)(void* client);
+    /* Process を外のサービスとして出し始める。出さないなら *service を NULL にして 0 を返す */
+    int64_t (*service_export)(void* server, juiz_bytes process_json,
+                              const juiz_service_handler* handler, void** service,
+                              const juiz_bytes_sink* error);
+    void (*service_unexport)(void* service);
+} juiz_broker_entry;
+
+/* 出した Process の呼び出し口。ホストが用意する */
+typedef struct juiz_service_handler {
+    uint32_t abi_version;   /* 1 */
+    uint32_t struct_size;
+    void* ctx;
+    /* Process を呼ぶ。args・戻り値は §17.3。Process が戻るまで戻らない */
+    int64_t (*call)(void* ctx, juiz_bytes args, const juiz_bytes_sink* out,
+                    const juiz_bytes_sink* error);
+} juiz_service_handler;
+```
+
+- `server` は `server_start` が返したハンドル。Process の口もサーバーのもの(conf の `brokers` の項目)で、ブローカープロキシには無い。
+- `info` の JSON に `"service": 1`(Process の口の版)を足す(§3.3)。ホストは、`info` に `"service": 1` があり、かつ `struct_size` が `service_unexport` までを含むときだけ、この口を使う。`"service": 1` があるのに `struct_size` が足りないか、6 つの関数ポインタのどれかが null なら `BrokerPluginLoadError`。`"service"` が無ければ、表に項目があっても使わない(null でもよい)。知らない版なら、この口を使わずに warn のログを出す(§16.1 の `"topic"` と同じ)。
+- Topic の口と Process の口は別に持てる(片方だけでもよい)。ただし表の並びは決まっているので、Process の口だけを持つプラグインも Topic の口の 6 つの項目を置く(null でよい)。
+- 読む側は、表が Process の口の前(`topic_unsubscribe` まで、`juiz_sdk::broker_cabi::BROKER_ENTRY_TOPIC_SIZE`)までしかなくても読む(§16.9 の「古い表も読む」と同じ)。
+
+### 17.2 JSON
+
+`service_imports` の `out`(取り込むサービスの一覧)と、`service_open` の `service_json`(その要素 1 つ):
+
+```json
+[
+  {
+    "name": "ros/add_two_ints",
+    "type_name": "ros2.example_interfaces.srv.AddTwoInts",
+    "description": "ROS 2 service /add_two_ints (example_interfaces/srv/AddTwoInts)",
+    "arguments": [
+      { "name": "a", "schema": { "name": "long", … }, "default": 0, "description": "" },
+      { "name": "b", "schema": { "name": "long", … }, "default": 0, "description": "" }
+    ],
+    "output_schema": { "name": "ros2.example_interfaces.srv.AddTwoInts_Response", "fingerprint": "sha256:…", "avro": { … } }
+  }
+]
+```
+
+| キー | 意味 |
+|---|---|
+| `name` | 作る Process の完全な名前(ネームスペース付き、#149)。Process の ID は `core://core/process/<name>::<type_name>` |
+| `type_name` | 作る Process の型の名前。juiz の Process の型の名前の規則に従う |
+| `description` | Process の説明(管理画面と `profile_full` に出す)。省略時は空 |
+| `arguments` | 引数の並び。`schema` は型参照(datatype.md §6 の形)、`default` は既定値(省略時は `null`)、`description` は省略時は空 |
+| `output_schema` | 戻り値の型参照。型の無い戻り値なら `null` |
+
+- 取り込むサービスが無ければ `[]`。
+- 一覧は `server_start` の後に 1 回読む(§16.10 の後から足す口は、Process の口には足さない。§17.7)。
+
+`service_export` の `process_json`(出す Process 1 つ):
+
+```json
+{
+  "name": "math/add",
+  "namespace": "math",
+  "short_name": "add",
+  "type_name": "add",
+  "identifier": "core://core/process/math/add::add",
+  "kind": "process",
+  "arguments": [ { "name": "a", "schema": { … }, "default": 0, "description": "" } ],
+  "output_schema": { … }
+}
+```
+
+| キー | 意味 |
+|---|---|
+| `name` / `namespace` / `short_name` | Process の完全な名前と、それを `split_namespace` で分けたもの |
+| `type_name` | Process の型の名前 |
+| `identifier` | Process の ID |
+| `kind` | `process`(普通の Process と Composite)か `container_process`(Container の Process) |
+| `arguments` / `output_schema` | 取り込むの一覧と同じ形。型の無い引数は、Bool・Int・Float・String・Image なら対応する型(`boolean`・`long`・`double`・`string`・`image`)をホストが入れ、Array・Object なら `null`(`ArgumentManifest::effective_schema`)。型の無い戻り値は `output_schema` が `null` |
+
+### 17.3 値
+
+- `service_call` と `call` の `args` は、引数の名前から値への辞書を MessagePack にしたもの(§16.3 の値と同じ表し方)。辞書に無い引数は既定値を使う(ホストの Process の呼び出しと同じ)。
+- 戻り値は、`out` に 1 回書く MessagePack の値(§16.3)。書かなければ `null`。
+- 画像(`Capsule::Image`)と `Capsule::Native` は、引数にも戻り値にも渡さない(この口で運ぶのは値だけ)。ホストは画像の戻り値を返す Process の呼び出しを、`call` のエラーにする(`the process returned an image, which can not be passed as a service reply`)。
+- エラーは負のコードと文(`error` に書く)。`service_call` で外のサービスが見つからないときは `JUIZ_BROKER_UNAVAILABLE`、応答が待ち時間のうちに来ないときは `JUIZ_BROKER_TIMEOUT`、ほかは `JUIZ_BROKER_ERROR`。`call` で Process が失敗したときは `JUIZ_BROKER_HOST_REFUSED` と、その文。引数が読めないときも `JUIZ_BROKER_HOST_REFUSED`。
+
+### 17.4 ホストのすること
+
+取り込む:
+
+1. ホストは、Process の口のあるサーバーが起動した後に `service_imports` を 1 回呼ぶ。
+2. 一覧の各項目について、`service_open` を呼び、ハンドルが返ったら、その名前と型の Process を System に作る(Process の型の factory は登録しない。conf の `processes` からは作れない)。同じ ID の Process がもうあるときは作らず、error のログを出す。作った Process は、ほかの Process と同じく呼べ、接続でき、`process/list`・管理画面に出る。引数と戻り値の型は型の登録所(datatype.md §19.4)に載る。
+3. その Process を呼ぶと(`call`・`execute`、EC・接続からも)、ホストは引数を MessagePack の辞書にして `service_call` を呼び、戻り値を読んで Process の戻り値にする。`service_call` が負の値を返したら、Process の呼び出しのエラーにする(文は `<broker>: service '<name>' failed. <プラグインの文>`)。
+4. `service_call` は呼び出し元のスレッド(Process を呼んだスレッド)から呼ぶ。同じ `client` に並行に呼んでよい。
+
+出す:
+
+1. ホストは、Process の口のあるサーバーが起動した後、その System の Process(`processes`・`container_processes` にあるもの。Process のプロキシと、このブローカーが取り込んだ Process は除く)それぞれについて `service_export` を 1 回呼ぶ。後から作られた Process(`CoreWorker::create_process_ref`・`create_container_process_ref`)にも、その時に 1 回呼ぶ。返ったハンドルを覚える(null なら、その Process はもう渡さない)。
+2. Process が消されたら(`destroy_process_ref`・`destroy_container_process_ref`)、そのハンドルに `service_unexport` を呼ぶ。
+3. `call` が呼ばれたら、ホストは引数を読み、Process を呼び(引数を渡して実行する。`call` の HTTP API と同じ)、戻り値を MessagePack にして `out` に書く。
+
+止める:
+
+- `stop`(と `Drop`)では、ホストは覚えているハンドルすべてに `service_close`・`service_unexport` を呼んでから `server_stop` を呼ぶ(§16.4 の Topic の口のハンドルと一緒に)。取り込んだ Process は System に残るが、呼ぶとエラーになる(`<broker>: the broker is stopped`)。
+
+### 17.5 プラグインの守ること
+
+- `service_call` は、外の相手の応答を待ってよい(ブロックしてよい)。待ち時間はプラグインが決める(conf に書かせる)。同じ `client` に並行に呼ばれてよい。
+- `call` は Process の実行が終わるまで戻らないので、ブロックしてよいスレッドから呼ばなければならない(§5.3 の `handle` と同じ)。並行に呼んでよい(ホストは呼び出しごとに Process を呼ぶ。Process の中の排他は Process の側の決まり)。
+- `juiz_service_handler` と、その `ctx` は `service_unexport` が戻るまで有効(§4 の例外に足す)。`service_unexport` は、処理中の `call` が戻るのを待ってから戻らなければならない。戻った後は `call` を呼んではならない。
+- `service_close` は処理中の `service_call` が戻るのを待ってから戻ってよい(ホストは閉じる前に新しい呼び出しを止める)。`service_close`・`service_unexport` の後、そのハンドルは使わない。
+- panic は §7.2 と同じく境界を越えない。グルーは 6 つの関数を `catch_unwind` で囲み、ホストは `call` を囲む。
+
+### 17.6 グルー
+
+```rust
+pub trait ServerHandle: Send + Sync + 'static {
+    // …§16.8 の Topic の口…
+    const SERVICES: bool = false;   // true にすると info に "service": 1 を書く
+    fn service_imports(&self) -> Result<Vec<ServiceDecl>, BrokerError> { Ok(vec![]) }
+    fn service_open(&self, service: ServiceDecl) -> Result<Option<Box<dyn ServiceClient>>, BrokerError> { Ok(None) }
+    fn service_export(&self, process: ProcessInfo, handler: ServiceHandler) -> Result<Option<Box<dyn ServiceExport>>, BrokerError> { Ok(None) }
+}
+pub struct ServiceDecl { pub name: String, pub type_name: String, pub description: String,
+                         pub arguments: Vec<ServiceArgument>, pub output_schema: Option<serde_json::Value> }
+pub struct ServiceArgument { pub name: String, pub schema: Option<serde_json::Value>, pub default: serde_json::Value, pub description: String }
+pub struct ProcessInfo { pub name: String, pub namespace: String, pub short_name: String, pub type_name: String,
+                         pub identifier: String, pub kind: String,
+                         pub arguments: Vec<ServiceArgument>, pub output_schema: Option<serde_json::Value> }
+pub trait ServiceClient: Send + Sync { fn call(&self, args: &[u8]) -> Result<Vec<u8>, BrokerError>; }   // Drop で service_close
+pub trait ServiceExport: Send {}                                                                      // Drop で service_unexport
+// ServiceHandler: Clone + Copy + Send + Sync。handler.call(&[u8]) -> Result<Vec<u8>, BrokerError>
+```
+
+- `export_broker_plugin!`・`define_broker_entry!` は、6 つの関数を常に表に入れる(`JuizBrokerEntry::with_service_port`)。`SERVICES` が false なら info に `"service"` を書かず、関数はエラーを返す。
+- ホスト側の道具は `juiz_sdk::broker_cabi::host` の `RunningServer::has_service_port`・`service_imports`・`service_open`・`service_export` と、ハンドル `ServiceClientHandle`(`call`・`close`)・`ServiceExportHandle`(`close`)。落とすと閉じる。`RunningServer` は作ったハンドルを覚えていて、落とされたとき(`server_stop` の前)に閉じていないものを閉じる。
+
+### 17.7 決めたこと(Step 8、#673)
+
+- **取り込みを後から足す口は作らない。** 取り込むサービスは conf に型(`.srv`)を書いて並べる(ros2-broker.md §17.2)ので、起動の時点で一覧が決まる。Topic の口の §16.10 は ROS 2 の型記述サービスで型を後から取るためのもので、サービスの型を後から取ることは ros2-broker.md §14 に残した。
+- **取り込んだ Process に factory を登録しない。** factory を置くと conf の `processes` で同じ型の Process を作れてしまうが、その Process は外のどのサービスにもつながらない。Process はブローカーが一覧に書いた分だけ作る。
+- **ハンドルを持つ形にした**(`service_open` → `client`)。名前で呼ぶ形(`service_call(server, name, …)`)にすると、ホストは呼ぶたびにサーバーのハンドルを取らなければならず、止める処理と呼び出しの間の決まりが Topic の口と揃わないため。
+- **出すかどうかはブローカーが決める**(ホストは System の Process を全部渡す)。§16.4 の Topic と同じく、外の仕組みの知識をホストに持たせないため。
+- **試験**: `brokers/tcp_test_broker` に `service_loopback: { from: <出す Process の名前>, to: <取り込む Process の名前>, type_name, arguments, output_schema }` を足した。`to` の Process を呼ぶと、`from` の Process に出した口(`call`)をそのまま呼ぶ(同じ System の中で、出す・取り込むの両方を試せる。`brokers/tcp_test_broker/tests/broker/service.rs`)。グルーの単体テストは `broker_cabi::service_tests`(メモリの中のブローカー `memservice`)。

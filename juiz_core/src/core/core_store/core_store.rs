@@ -27,6 +27,8 @@ pub struct CoreStore {
     pub topic_settings: HashMap<String, crate::topics::SharedMemoryConfig>,
     /// C ABI のブローカーの Topic の口 (docs/spec/broker-plugin-abi.md §16.4)
     pub topic_ports: Vec<std::sync::Arc<dyn crate::topics::TopicPort>>,
+    /// C ABI のブローカーの Process の口 (docs/spec/broker-plugin-abi.md §17.4)
+    pub(crate) service_ports: Vec<std::sync::Arc<crate::brokers::cabi_service::CabiServicePort>>,
 
     pub processes: Box<ObjectCollection<ProcessPtr, ProcessFactoryPtr>>,
     pub containers: Box<ObjectCollection<ContainerPtr, ContainerFactoryPtr>>,
@@ -63,6 +65,7 @@ impl CoreStore {
             topics: HashMap::new(),
             topic_settings: HashMap::new(),
             topic_ports: Vec::new(),
+            service_ports: Vec::new(),
             //processes: RwObjectCollection::new("process"),
             processes: ObjectCollection::new("process"),
             //containers: RwObjectCollection::new("container"),

@@ -26,6 +26,7 @@ use crate::brokers::{
     localize_request, Broker, BrokerFactory, BrokerProxy, BrokerProxyFactory, BrokerPtr, CRUDBroker,
     CRUDBrokerProxy, CRUDBrokerProxyHolder, CoreBrokerPtr,
 };
+use crate::brokers::cabi_service::CabiServicePort;
 use crate::brokers::cabi_topic::{CabiTopicPort, ImportsWatch};
 use crate::core::CoreWorker;
 use crate::prelude::*;
@@ -123,6 +124,7 @@ impl BrokerFactory for CabiBrokerFactory {
             starting: None,
             core_broker: self.core_broker.clone(),
             topic_port: Arc::new(Mutex::new(None)),
+            service_port: Arc::new(Mutex::new(None)),
             imports_watch: Arc::new(ImportsWatch::default()),
         }))
     }
@@ -139,6 +141,8 @@ pub struct CabiBroker {
     core_broker: CoreBrokerPtr,
     /// Topic の口 (§16)。プラグインが持っていて、サーバーが起動したときだけ
     topic_port: Arc<Mutex<Option<Arc<CabiTopicPort>>>>,
+    /// Process の口 (§17)。プラグインが持っていて、サーバーが起動したときだけ
+    service_port: Arc<Mutex<Option<Arc<CabiServicePort>>>>,
     /// プラグインが「取り込む Topic の一覧が変わった」と知らせたときに読み直す (§16.10)
     imports_watch: Arc<ImportsWatch>,
 }
@@ -180,6 +184,7 @@ impl Broker for CabiBroker {
         }
         let core_broker = self.core_broker.clone();
         let topic_port = self.topic_port.clone();
+        let service_port = self.service_port.clone();
         let imports_watch = self.imports_watch.clone();
         let handler = Arc::new(CabiServerHandler {
             crud: crud.clone(),
@@ -194,6 +199,7 @@ impl Broker for CabiBroker {
                 Ok(running) => {
                     let name = normalize_name(running.name());
                     let has_topic_port = running.has_topic_port();
+                    let has_service_port = running.has_service_port();
                     match server.lock() {
                         Ok(mut s) => *s = Some(running),
                         Err(e) => log::error!("{type_name} broker: {e}"),
@@ -210,7 +216,7 @@ impl Broker for CabiBroker {
                     };
                     // Topic の口: 取り込みを始め、publish している Topic に出す (§16.4)。起動済みにする前に済ませる
                     if has_topic_port {
-                        let port = CabiTopicPort::new(key, server.clone());
+                        let port = CabiTopicPort::new(key.clone(), server.clone());
                         if let Err(e) = port.attach(&core_broker) {
                             log::error!("{type_name} broker: the topic port can not be used. {e:#}");
                         }
@@ -219,6 +225,16 @@ impl Broker for CabiBroker {
                         }
                         // これより後の知らせ (と、これより前に来ていた知らせ) で一覧を読み直す (§16.10)
                         imports_watch.attach(port, core_broker.clone());
+                    }
+                    // Process の口: サービスを取り込んで Process を作り、System の Process を出す (§17.4)
+                    if has_service_port {
+                        let port = CabiServicePort::new(key.clone(), type_name.clone(), server.clone());
+                        if let Err(e) = port.attach(&core_broker) {
+                            log::error!("{type_name} broker: the service port can not be used. {e:#}");
+                        }
+                        if let Ok(mut p) = service_port.lock() {
+                            *p = Some(port);
+                        }
                     }
                     match crud.lock() {
                         Ok(mut c) => {
@@ -268,6 +284,9 @@ impl Broker for CabiBroker {
         // Topic の口のハンドルを閉じてから server_stop を呼ぶ (§16.4)
         self.imports_watch.detach();
         if let Some(port) = juiz_lock(&self.topic_port)?.take() {
+            port.close();
+        }
+        if let Some(port) = juiz_lock(&self.service_port)?.take() {
             port.close();
         }
         // server_stop は処理中の要求が終わるまで待つ (§5.3)
