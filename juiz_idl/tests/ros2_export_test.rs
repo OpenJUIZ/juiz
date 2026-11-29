@@ -202,3 +202,231 @@ fn export_errors() {
     assert!(export_ros2(&DataType::Double, &Ros2ExportOptions::default()).is_err());
     let _ = load_str;
 }
+
+const ROBOT_JIDL: &str = r#"
+namespace acme.robot;
+import idl "juiz_std/geometry.jidl";
+import idl "inner.jidl";
+
+enum Mode { Idle, Run } = Idle;
+
+record Wheel {
+  double speed = 0.0;
+}
+
+record Status {
+  string name = "";
+  Mode mode = "Idle";
+  array<Wheel> wheels = [];
+  juiz_std.geometry.Twist cmd;
+  ros2.demo_msgs.msg.Inner? extra = null;
+}
+
+record Bag {
+  map<string> tags = {};
+}
+"#;
+
+const INNER_JIDL: &str = r#"
+namespace ros2.demo_msgs.msg;
+record Inner {
+  int x = 0;
+}
+"#;
+
+fn robot_types(name: &str) -> Vec<DataType> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("inner.jidl"), INNER_JIDL).unwrap();
+    std::fs::write(dir.join("robot.jidl"), ROBOT_JIDL).unwrap();
+    juiz_idl::load_files(&[dir.join("robot.jidl")])
+        .unwrap()
+        .types
+}
+
+/// export-ros2 のパッケージ: 標準メッセージ・取り込んだ型は書かずに依存にし、ROS の型にできない型は飛ばす (#670)
+#[test]
+fn packages_of_all_records() {
+    use juiz_idl::ros2::{export_ros2_packages, Ros2PackageOptions};
+    let types = robot_types("ros2_export_packages_all");
+    let p = export_ros2_packages(&types, &Ros2PackageOptions::default(), false).unwrap();
+    let paths: Vec<String> = p
+        .files
+        .iter()
+        .map(|f| f.path.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        paths,
+        vec![
+            "acme_robot_msgs/package.xml",
+            "acme_robot_msgs/CMakeLists.txt",
+            "acme_robot_msgs/msg/Status.msg",
+            "acme_robot_msgs/msg/Wheel.msg",
+        ]
+    );
+    // map を含む Bag は飛ばす
+    assert!(
+        p.warnings.iter().any(|w| w.contains("acme.robot.Bag")),
+        "{:?}",
+        p.warnings
+    );
+    assert_eq!(
+        p.ros_types["acme.robot.Status"],
+        "acme_robot_msgs/msg/Status"
+    );
+    let file = |name: &str| {
+        &p.files
+            .iter()
+            .find(|f| f.path.to_string_lossy() == name)
+            .unwrap()
+            .contents
+    };
+    let xml = file("acme_robot_msgs/package.xml");
+    assert!(xml.contains("<name>acme_robot_msgs</name>"), "{xml}");
+    assert!(xml.contains("<depend>demo_msgs</depend>"), "{xml}");
+    assert!(xml.contains("<depend>geometry_msgs</depend>"), "{xml}");
+    assert!(
+        xml.contains("<member_of_group>rosidl_interface_packages</member_of_group>"),
+        "{xml}"
+    );
+    let cmake = file("acme_robot_msgs/CMakeLists.txt");
+    assert!(
+        cmake.contains(
+            "\"msg/Status.msg\"\n  \"msg/Wheel.msg\"\n  DEPENDENCIES demo_msgs geometry_msgs\n"
+        ),
+        "{cmake}"
+    );
+    let status = file("acme_robot_msgs/msg/Status.msg");
+    assert!(status.contains("\nWheel[] wheels\n"), "{status}");
+    assert!(status.contains("\ngeometry_msgs/Twist cmd\n"), "{status}");
+    assert!(
+        status.contains("\ndemo_msgs/Inner[<=1] extra\n"),
+        "{status}"
+    );
+    assert!(status.contains("string MODE_IDLE=\"Idle\""), "{status}");
+    // 書いた文は export_ros2 の文と同じ (ブローカーと同じ型ハッシュになる)
+    let t = types
+        .iter()
+        .find(|t| t.full_name().as_deref() == Some("acme.robot.Status"))
+        .unwrap();
+    let ex = export_ros2(t, &Ros2ExportOptions::default()).unwrap();
+    let m = ex
+        .messages
+        .iter()
+        .find(|m| m.ros_type == "acme_robot_msgs/msg/Status")
+        .unwrap();
+    assert_eq!(status, &m.text);
+}
+
+#[test]
+fn packages_of_selected_types_and_options() {
+    use juiz_idl::ros2::{export_ros2_packages, Ros2PackageOptions};
+    let types = robot_types("ros2_export_packages_selected");
+    let pick = |n: &str| {
+        types
+            .iter()
+            .find(|t| t.full_name().as_deref() == Some(n))
+            .unwrap()
+            .clone()
+    };
+    // 選んだ型が ROS の型にできなければエラー
+    assert!(export_ros2_packages(
+        &[pick("acme.robot.Bag")],
+        &Ros2PackageOptions::default(),
+        true
+    )
+    .is_err());
+    // 名前を変える・取り込んだ型も書く・標準メッセージにしない
+    let mut o = Ros2PackageOptions::default();
+    o.include_ros2 = true;
+    o.export.std_map = false;
+    o.export
+        .renames
+        .insert("acme.robot.Wheel".into(), "acme_msgs/msg/WheelState".into());
+    o.maintainer = "Taro <taro@example.org>".into();
+    let p = export_ros2_packages(&[pick("acme.robot.Status")], &o, true).unwrap();
+    let paths: Vec<String> = p
+        .files
+        .iter()
+        .map(|f| f.path.to_string_lossy().into_owned())
+        .collect();
+    for want in [
+        "acme_msgs/msg/WheelState.msg",
+        "acme_robot_msgs/msg/Status.msg",
+        "demo_msgs/msg/Inner.msg",
+        "juiz_std_geometry_msgs/msg/Twist.msg",
+        "juiz_std_geometry_msgs/msg/Vector3.msg",
+    ] {
+        assert!(paths.iter().any(|p| p == want), "{want} in {paths:?}");
+    }
+    let xml = &p
+        .files
+        .iter()
+        .find(|f| f.path.to_string_lossy() == "acme_robot_msgs/package.xml")
+        .unwrap()
+        .contents;
+    assert!(xml.contains("<depend>acme_msgs</depend>"), "{xml}");
+    assert!(
+        xml.contains("<maintainer email=\"taro@example.org\">Taro</maintainer>"),
+        "{xml}"
+    );
+    // 既にある ROS の型にする (文を書かない)
+    let mut o = Ros2PackageOptions::default();
+    o.export
+        .names
+        .insert("acme.robot.Wheel".into(), "acme_msgs/msg/WheelState".into());
+    let p = export_ros2_packages(&[pick("acme.robot.Status")], &o, true).unwrap();
+    assert!(!p
+        .files
+        .iter()
+        .any(|f| f.path.to_string_lossy().contains("WheelState")));
+}
+
+/// juiz-idl export-ros2 の引数
+#[test]
+fn export_ros2_command() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ros2_export_command");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("inner.jidl"), INNER_JIDL).unwrap();
+    std::fs::write(dir.join("robot.jidl"), ROBOT_JIDL).unwrap();
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        args: juiz_idl::cli::IdlArgs,
+    }
+    let out = dir.join("out");
+    let cli = Cli::try_parse_from([
+        "juiz-idl".as_ref(),
+        "export-ros2".as_ref(),
+        dir.join("robot.jidl").as_os_str(),
+        "-t".as_ref(),
+        "acme.robot.Wheel".as_ref(),
+        "--rename".as_ref(),
+        "acme.robot.Wheel=acme_msgs/WheelState".as_ref(),
+        "-o".as_ref(),
+        out.as_os_str(),
+    ])
+    .unwrap();
+    juiz_idl::cli::run(&cli.args).unwrap();
+    assert!(out.join("acme_msgs/msg/WheelState.msg").exists());
+    assert!(out.join("acme_msgs/package.xml").exists());
+    // .juizapp と --from-system は juiz idl だけ
+    let cli = Cli::try_parse_from(["juiz-idl", "export-ros2", "--from-system"]).unwrap();
+    assert!(juiz_idl::cli::run(&cli.args)
+        .unwrap_err()
+        .to_string()
+        .contains("juiz idl export-ros2"));
+    // 名前の書き方の誤り
+    let cli = Cli::try_parse_from([
+        "juiz-idl".as_ref(),
+        "export-ros2".as_ref(),
+        dir.join("robot.jidl").as_os_str(),
+        "--rename".as_ref(),
+        "acme.robot.Wheel=Wheel".as_ref(),
+    ])
+    .unwrap();
+    assert!(juiz_idl::cli::run(&cli.args).is_err());
+}

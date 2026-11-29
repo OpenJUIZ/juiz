@@ -91,6 +91,101 @@ pub(crate) fn on_type(
         })
 }
 
+/// `juiz idl export-ros2 --from-system`: 動いている juiz の型の登録所の型を ROS 2 のパッケージに書き出す
+/// (ros2-broker.md §7.9、#670)
+pub(crate) fn on_export_ros2_from_system(
+    manifest: Value,
+    working_dir: &Path,
+    export: juiz_idl::cli::ExportRos2Args,
+    args: Args,
+) -> JuizResult<()> {
+    let server = args.server.clone();
+    System::new(manifest)?
+        .set_working_dir(working_dir)
+        .start_http_broker(args.start_http_broker)
+        .setup()?
+        .run_and_do_once(|system| {
+            let proxy = crate::composite::server_proxy(system, &server)?;
+            let proxy = juiz_borrow(&proxy)?;
+            let mut types = Vec::new();
+            for e in proxy
+                .type_list()?
+                .into_iter()
+                .filter(|e| e.kind == "record")
+            {
+                let schema = proxy.type_schema(&e.identifier)?;
+                types.push(schema.validate().map_err(|e| anyhow!(JuizError::from(e)))?);
+            }
+            juiz_idl::cli::run_export_ros2_types(&export, &types).map_err(|e| anyhow!("{e}"))?;
+            Ok(())
+        })
+}
+
+/// `juiz idl export-ros2` (ファイルから)。.juizapp は types/ の .jidl・.avsc を一時ディレクトリに出して読む
+pub(crate) fn run_export_ros2_files(export: &juiz_idl::cli::ExportRos2Args) -> JuizResult<()> {
+    let tmp = std::env::temp_dir().join(format!(
+        "juiz-export-ros2-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let result = (|| -> JuizResult<()> {
+        let mut files = Vec::new();
+        let mut import_dirs = export.import_dirs.clone();
+        for (i, f) in export.files.iter().enumerate() {
+            if f.extension().is_none_or(|e| e != "juizapp") {
+                files.push(f.clone());
+                continue;
+            }
+            let dir = tmp.join(i.to_string());
+            let found = extract_package_types(f, &dir)?;
+            if found.is_empty() {
+                return Err(anyhow!(
+                    "{} has no types (.jidl or .avsc under types/)",
+                    f.display()
+                ));
+            }
+            import_dirs.push(dir.join("types"));
+            files.extend(found);
+        }
+        let load = juiz_idl::LoadOptions { import_dirs }.with_env_import_path();
+        let model = juiz_idl::load_files_with(&files, &load).map_err(|e| anyhow!("{e}"))?;
+        juiz_idl::cli::run_export_ros2_types(export, &model.types).map_err(|e| anyhow!("{e}"))
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+}
+
+/// .juizapp の types/ の .jidl・.avsc を `dir` の下に出す。出したファイルを返す
+fn extract_package_types(file: &Path, dir: &Path) -> JuizResult<Vec<std::path::PathBuf>> {
+    use std::io::Read;
+    let (mut zip, _manifest) = crate::package::run::open_package(file)?;
+    let mut out = Vec::new();
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        let Some(name) = entry.enclosed_name() else {
+            continue;
+        };
+        let is_type = name.starts_with("types")
+            && name.extension().is_some_and(|e| e == "jidl" || e == "avsc");
+        if !is_type || entry.is_dir() {
+            continue;
+        }
+        let path = dir.join(&name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data)?;
+        std::fs::write(&path, data)?;
+        out.push(path);
+    }
+    out.sort();
+    Ok(out)
+}
+
 /// `juiz type list` の出力。`long` でなければ識別子の JSON 配列 (他の list と同じ)
 pub(crate) fn format_type_list(entries: &[TypeEntry], long: bool) -> JuizResult<String> {
     if !long {
@@ -227,5 +322,58 @@ mod tests {
             serde_json::from_str(&format_type_show(&s, None, false, true).unwrap()).unwrap();
         assert_eq!(js["title"], "a.b.Pose");
         assert_eq!(js["$defs"]["a.b.Mode"]["enum"], jvalue!(["Idle", "Run"]));
+    }
+
+    /// .juizapp の types/ の型から ROS 2 のパッケージを書く (#670)
+    #[test]
+    fn export_ros2_from_a_package() {
+        use crate::package::run::tests::{tmp, write_pkg, HEAD};
+        let dir = tmp("export_ros2");
+        let pkg = dir.join("app-0.1.0.juizapp");
+        let common: &[u8] = b"namespace acme.common;\nrecord Wheel { double speed = 0.0; }\n";
+        let robot: &[u8] =
+            b"namespace acme.robot;\nimport idl \"../common/wheel.jidl\";\nrecord Status { array<acme.common.Wheel> wheels = []; }\n";
+        write_pkg(
+            &pkg,
+            HEAD,
+            &[
+                ("app.conf", b"name: app\n"),
+                ("types/common/wheel.jidl", common),
+                ("types/robot/status.jidl", robot),
+            ],
+            None,
+        );
+        let out = dir.join("out");
+        let args = juiz_idl::cli::ExportRos2Args {
+            files: vec![pkg.clone()],
+            from_system: false,
+            out_dir: out.clone(),
+            types: vec!["acme.robot.Status".into()],
+            import_dirs: vec![],
+            no_std_map: false,
+            renames: vec![],
+            maps: vec![],
+            include_ros2: false,
+            pkg_version: "0.1.0".into(),
+            maintainer: "juiz <nobody@example.com>".into(),
+            license: "TODO".into(),
+        };
+        run_export_ros2_files(&args).unwrap();
+        let status = std::fs::read_to_string(out.join("acme_robot_msgs/msg/Status.msg")).unwrap();
+        assert!(
+            status.contains("acme_common_msgs/Wheel[] wheels"),
+            "{status}"
+        );
+        assert!(out.join("acme_common_msgs/msg/Wheel.msg").exists());
+        // 型の無いパッケージはエラー
+        let empty = dir.join("empty-0.1.0.juizapp");
+        write_pkg(&empty, HEAD, &[("app.conf", b"name: app\n")], None);
+        let e = run_export_ros2_files(&juiz_idl::cli::ExportRos2Args {
+            files: vec![empty],
+            ..args
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(e.contains("has no types"), "{e}");
     }
 }

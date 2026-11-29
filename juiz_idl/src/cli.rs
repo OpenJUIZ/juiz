@@ -4,7 +4,13 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand, ValueEnum};
 
-use crate::ros2::{import_ros2, Ros2ImportOptions};
+use std::collections::HashMap;
+
+use juiz_types::DataType;
+
+use crate::ros2::{
+    export_ros2_packages, import_ros2, Ros2ExportOptions, Ros2ImportOptions, Ros2PackageOptions,
+};
 use crate::{
     generate_with, load_files_with, write_files, ExternNamespace, GenerateOptions, IdlError,
     LoadOptions, OutputKind,
@@ -101,6 +107,167 @@ pub struct IdlArgs {
 pub enum IdlCommand {
     /// ROS 2 の .msg / .srv / .idl を .jidl に変換する (ros2/<package>/msg/<Name>.jidl などに書き出す)
     ImportRos2(ImportRos2Args),
+    /// juiz の型を ROS 2 のメッセージのパッケージ (<package>/package.xml・CMakeLists.txt・msg/<Name>.msg) に書き出す。
+    /// colcon でビルドした型は、ROS 2 ブローカーが同じ型の Topic に付ける型と同じ (型ハッシュ RIHS01 も同じ)
+    ExportRos2(ExportRos2Args),
+}
+
+#[derive(Args, Clone, Debug)]
+pub struct ExportRos2Args {
+    /// 入力ファイル (.jidl・.avsc。juiz idl では .juizapp も、その types/ の型を読む)。
+    /// --from-system のときは書かない
+    #[arg(required_unless_present = "from_system")]
+    pub files: Vec<PathBuf>,
+
+    /// 動いている juiz (juiz -s <サーバー> で選ぶ) の型の登録所 (type/list・type/schema) から読む。juiz idl だけで使える
+    #[arg(long, conflicts_with = "files")]
+    pub from_system: bool,
+
+    /// 出力先のディレクトリ (この下に <package>/ を書く)
+    #[arg(short = 'o', long = "out-dir", default_value = ".")]
+    pub out_dir: PathBuf,
+
+    /// 書き出す型 (完全名、繰り返し可)。参照している型も書く。省略時は読んだレコードを全部
+    /// (juiz_std と ros2.* の型は、参照されたときだけ)
+    #[arg(short = 't', long = "type", value_name = "FULL_NAME")]
+    pub types: Vec<String>,
+
+    /// import の探し先 (繰り返し可、juiz idl の -I と同じ)
+    #[arg(short = 'I', long = "import-dir")]
+    pub import_dirs: Vec<PathBuf>,
+
+    /// juiz_std の型を ROS 2 の標準メッセージ (geometry_msgs/Twist など) にしない
+    #[arg(long)]
+    pub no_std_map: bool,
+
+    /// 名前の規則の代わりに使う ROS の型 (<juiz の完全名>=<pkg>/msg/<Name>、繰り返し可)。
+    /// ブローカーの対応表 (type_maps) で .msg の無い ROS の型に対応させた型と同じにする
+    #[arg(long = "rename", value_name = "JUIZ=ROS")]
+    pub renames: Vec<String>,
+
+    /// すでに ROS 2 の側にある ROS の型にする (<juiz の完全名>=<pkg>/msg/<Name>、繰り返し可)。.msg は書かず依存にする。
+    /// ブローカーの対応表で .msg のある ROS の型に対応させた型と同じにする
+    #[arg(long = "map", value_name = "JUIZ=ROS")]
+    pub maps: Vec<String>,
+
+    /// 取り込んだ型 (ros2.<pkg>.msg) の .msg も書く (既定では元のパッケージを依存にするだけ)
+    #[arg(long)]
+    pub include_ros2: bool,
+
+    /// package.xml の version
+    #[arg(long = "pkg-version", default_value = "0.0.0")]
+    pub pkg_version: String,
+
+    /// package.xml の maintainer (名前 <メール>)
+    #[arg(long, default_value = "juiz <nobody@example.com>")]
+    pub maintainer: String,
+
+    /// package.xml の license
+    #[arg(long, default_value = "TODO")]
+    pub license: String,
+}
+
+/// `<juiz>=<pkg>/msg/<Name>` (`<pkg>/<Name>` も可) を読む
+fn parse_type_pair(s: &str) -> Result<(String, String), IdlError> {
+    let bad = || IdlError::Generate {
+        message: format!("'{s}' is not <juiz full name>=<package>/msg/<Name>"),
+    };
+    let (juiz, ros) = s.split_once('=').ok_or_else(bad)?;
+    let parts: Vec<&str> = ros.trim().split('/').collect();
+    let (package, name) = match parts.as_slice() {
+        [p, "msg", n] | [p, n] => (*p, *n),
+        _ => return Err(bad()),
+    };
+    if juiz.trim().is_empty()
+        || !crate::ros2::is_package_name(package)
+        || !crate::ros2::is_message_name(name)
+    {
+        return Err(bad());
+    }
+    Ok((juiz.trim().to_owned(), format!("{package}/msg/{name}")))
+}
+
+impl ExportRos2Args {
+    /// 引数の書き出し方
+    pub fn package_options(&self) -> Result<Ros2PackageOptions, IdlError> {
+        let pairs = |v: &[String]| -> Result<HashMap<String, String>, IdlError> {
+            v.iter().map(|s| parse_type_pair(s)).collect()
+        };
+        Ok(Ros2PackageOptions {
+            export: Ros2ExportOptions {
+                std_map: !self.no_std_map,
+                names: pairs(&self.maps)?,
+                renames: pairs(&self.renames)?,
+            },
+            include_ros2: self.include_ros2,
+            version: self.pkg_version.clone(),
+            maintainer: self.maintainer.clone(),
+            license: self.license.clone(),
+        })
+    }
+}
+
+/// `juiz idl export-ros2` の型を読み終えた後: `types` (読んだ名前付き型) から `args.types` を選び、パッケージを書く
+pub fn run_export_ros2_types(args: &ExportRos2Args, types: &[DataType]) -> Result<(), IdlError> {
+    let options = args.package_options()?;
+    let strict = !args.types.is_empty();
+    let selected: Vec<DataType> = if strict {
+        let mut out = Vec::new();
+        for name in args.types.iter() {
+            let (full, fingerprint) = match name.split_once('@') {
+                Some((f, p)) => (f, Some(p)),
+                None => (name.as_str(), None),
+            };
+            let found = types.iter().find(|t| {
+                t.full_name().as_deref() == Some(full)
+                    && fingerprint.is_none_or(|p| t.fingerprint() == p)
+            });
+            match found {
+                Some(t) => out.push(t.clone()),
+                None => {
+                    return Err(IdlError::Generate {
+                        message: format!("the type '{name}' is not found"),
+                    })
+                }
+            }
+        }
+        out
+    } else {
+        types.to_vec()
+    };
+    let packages = export_ros2_packages(&selected, &options, strict)?;
+    for w in packages.warnings.iter() {
+        eprintln!("warning: {w}");
+    }
+    for (juiz, ros) in packages.ros_types.iter() {
+        eprintln!("{juiz} -> {ros}");
+    }
+    write_files(&packages.files, &args.out_dir)?;
+    for f in packages.files.iter() {
+        println!("{}", f.path_in(&args.out_dir).display());
+    }
+    Ok(())
+}
+
+/// `juiz idl export-ros2` を実行する (.jidl・.avsc から)。.juizapp と --from-system は juiz idl が読む
+pub fn run_export_ros2(args: &ExportRos2Args) -> Result<(), IdlError> {
+    if args.from_system
+        || args
+            .files
+            .iter()
+            .any(|f| f.extension().is_some_and(|e| e == "juizapp"))
+    {
+        return Err(IdlError::Generate {
+            message: "--from-system and .juizapp files are read only by 'juiz idl export-ros2' (not juiz-idl)"
+                .to_owned(),
+        });
+    }
+    let load = LoadOptions {
+        import_dirs: args.import_dirs.clone(),
+    }
+    .with_env_import_path();
+    let model = load_files_with(&args.files, &load)?;
+    run_export_ros2_types(args, &model.types)
 }
 
 #[derive(Args, Clone, Debug)]
@@ -150,8 +317,10 @@ pub fn run_import_ros2(args: &ImportRos2Args) -> Result<(), IdlError> {
 
 /// `IdlArgs` のとおりに実行する
 pub fn run(args: &IdlArgs) -> Result<(), IdlError> {
-    if let Some(IdlCommand::ImportRos2(a)) = &args.command {
-        return run_import_ros2(a);
+    match &args.command {
+        Some(IdlCommand::ImportRos2(a)) => return run_import_ros2(a),
+        Some(IdlCommand::ExportRos2(a)) => return run_export_ros2(a),
+        None => {}
     }
     let load = LoadOptions {
         import_dirs: args.import_dirs.clone(),

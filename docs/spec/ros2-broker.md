@@ -176,6 +176,7 @@ brokers:
       ros_namespace: /           # 出す topic の ROS 名の頭(§5.3)
       node_name: juiz_robot1     # §5.5
       generic_value: false       # 型の無い Topic を juiz_msgs/msg/Value で出す(§8)
+      schema_service: true       # 型の名前から schema を返すサービス /juiz/get_schema(§8.3)
       from_juiz: false           # ほかの juiz が出した ROS 2 の topic も取り込む(§9.2)
       msg_paths: [./msg]         # .msg を探す場所(§7.6)
       type_maps: [./ros2_types.yaml]  # 対応表(§7.4)
@@ -318,23 +319,71 @@ juiz の名前付き型の完全名から ROS の型の名前を作る規則。�
 - 大文字・小文字の違いだけの 2 つの名前空間が同じパッケージ名になったら、後のものを出さずに warn のログを出す。
 - 型の指紋が変わると ROS の型も変わる(RIHS01 も変わる)。juiz で互換な変更(既定値つきのフィールドを足す)でも ROS では別の型になるので、ROS 側の型付きのコードは `juiz idl export-ros2`(Step 5)をやり直す必要がある(ガイドに書く)。
 
+### 7.9 juiz idl export-ros2(Step 5)
+
+juiz の型を、ROS 2 のメッセージのパッケージに書き出す道具。ROS 2 の側で juiz の Topic を型付きのコード(rclcpp・rclpy)で読み書きするために使う。
+
+```sh
+juiz idl export-ros2 robot.jidl -o ros2_ws/src                 # .jidl・.avsc から(import した先も読む)
+juiz idl export-ros2 app-0.1.0.juizapp -o ros2_ws/src          # .juizapp の types/ の .jidl・.avsc から
+juiz -s http://robot1:8000 idl export-ros2 --from-system -o ros2_ws/src   # 動いている juiz の type/list・type/schema から
+juiz idl export-ros2 robot.jidl -t acme.robot.Status -o ros2_ws/src       # 型を選ぶ(参照している型も書く)
+```
+
+- パッケージごとに `<pkg>/package.xml`(format 3、`rosidl_interface_packages`)・`<pkg>/CMakeLists.txt`(`rosidl_generate_interfaces`)・`<pkg>/msg/<Name>.msg` を書く。colcon でそのままビルドできる。
+- .msg の文は `juiz_idl::ros2::export_ros2`(§7.1)の文そのもの。ブローカーも同じ文から ROS の型を作るので、ビルドした型の RIHS01 はブローカーの出すものと同じになる。
+- 型の名前は §7.8 の規則。ROS 2 の標準メッセージに置き換わる juiz_std の型(§7.1)と、取り込んだ型(`ros2.<pkg>.msg`、元のパッケージが ROS 2 の側にある)は書かず、参照するパッケージの `depend` にする。取り込んだ型も書くときは `--include-ros2`。
+- `-t` を書かなければ、読んだレコードを全部書く。ただし juiz_std と `ros2.*` の型は起点にしない(参照されたときだけ書く)。ROS の型にできないレコード(`map`・`any` を含む、名前の規則に合わないなど)は warn を出して飛ばす。`-t` で選んだ型が ROS の型にできなければエラー。enum はメッセージにしない(フィールドの `string` と定数になる、§7.1)。
+- 対応表(§7.4)と同じことを引数で書く: `--map <juiz>=<pkg>/msg/<Name>`(ROS 2 の側にある型にする。.msg は書かない)、`--rename <juiz>=<pkg>/msg/<Name>`(名前だけ変えて書く)、`--no-std-map`(標準メッセージに置き換えない)。ブローカーの対応表と同じにしないと、ROS の型が合わない。対応表のファイルを読む口は作らない(後で要れば足す)。
+- package.xml の `version`・`maintainer`・`license` は `--pkg-version`(既定 `0.0.0`)・`--maintainer`(既定 `juiz <nobody@example.com>`)・`--license`(既定 `TODO`)。
+- `--from-system` と .juizapp は `juiz idl` だけが読む(`juiz-idl` は .jidl・.avsc だけ。juiz_idl に HTTP と zip を持ち込まないため)。`--from-system` は型の登録所のレコードを全部読む(juiz_std の型も載っているが、上のとおり起点にしない)。
+- juiz で互換な変更でも ROS では別の型になる(§7.8)。juiz の型を変えたら書き出し直してビルドし直す。
+
 ## 8. 汎用の型 juiz_msgs/msg/Value(Step 5)
 
-型の無い Topic や ROS の型に組めない型(`map`・`any` を含む)を、opt-in(`generic_value: true`)で出すための ROS の型。juiz 同士が ROS 2 の網を通るときにも使える。
+型の無い Topic や ROS の型に組めない型(`map`・`any` を含む)を、opt-in で出すための ROS の型。juiz 同士が ROS 2 の網を通るときにも使える。
+
+### 8.1 型
 
 ```text
 # juiz_msgs/msg/Value
 string type_name      # juiz の型の表示名(datatype.md §5.2)。型なしは空
-string fingerprint    # sha256:… か空
+string fingerprint    # juiz の型の指紋 sha256:…。型なしは空
 string encoding       # "msgpack"(既定)か "json"
 uint8[] data          # 値。中身は encoding による
 ```
 
-- ROS 名は §5.3 のまま、型だけが汎用の型になる。
-- `generic_value: true` のとき、ROS の型に組めない型付きの Topic も汎用の型で出す(warn の代わりに info のログ)。
-- 取り込むときに `type: juiz_msgs/msg/Value` と書けば、中身を開いて juiz の値として届ける。型参照は無し(型なしの Topic になる)。`type_name` で型を引けるときは、その型参照を付けてよい(Step 5 で決める)。
-- ROS の道具(rviz など)では中身を読めない。読み取り用の小さなライブラリ(Python・C++)と、型の名前から schema を引く ROS 2 のサービス `/juiz/get_schema`(仮)を Step 5 で作る。
-- `juiz_msgs` の .msg は juiz_ros2_broker のリポジトリに置き、ROS 2 のパッケージとしても配る(colcon でビルドできる形)。
+```text
+# juiz_msgs/srv/GetSchema
+string type_name      # juiz の完全名か識別子(<完全名>@sha256:…)
+string fingerprint    # 空なら問わない
+---
+string identifier     # <完全名>@sha256:…
+string schema         # type/schema と同じ JSON(datatype.md §19.4)
+string jidl           # JIDL の宣言
+```
+
+- 値は datatype.md §4 の辞書の表し方。`msgpack` はそれを MessagePack にしたもの(ホストとブローカーの間の形と同じ、broker-plugin-abi.md §16.3。`bytes` は base64 の文字列、NaN・無限大は文字列)。`json` は同じものを UTF-8 の JSON にしたもの。
+- `juiz_msgs` は juiz_ros2_broker のリポジトリの `ros2/juiz_msgs/` に置く ROS 2 のパッケージ(ament_cmake、colcon でビルドできる)。ブローカーは同じ .msg・.srv をライブラリに埋め込む(ROS 2 を入れない機械でも出せる)。
+
+### 8.2 出す・取り込む
+
+- 汎用の型で出すのは、(1) `generic_value: true` のときの型の無い Topic と、ROS の型に組めない型付きの Topic(§5.1 で warn にしていたもの。代わりに info のログ)、(2) `topics[].type: juiz_msgs/msg/Value` と書いた Topic(型があっても汎用の型で出す)。`image` の Topic は汎用の型でも出さない(Step 7)。
+- 出すとき: `encoding` は `msgpack`、`data` はホストから受け取った MessagePack をそのまま入れる。`type_name`・`fingerprint` は Topic の型のもの(型なしは空)。
+- 取り込むとき(`direction: from_ros`・`both` で `type: juiz_msgs/msg/Value`): 型の無い juiz の Topic にする(型参照は付けない。起動の時点では、来る値の型が分からないため)。`msgpack` はそのまま、`json` は読んで MessagePack にして届ける。ほかの `encoding` と読めない `data` は、その標本を捨てる(§7.3 と同じログ)。
+
+### 8.3 型の名前から schema を引くサービス /juiz/get_schema
+
+- ブローカーは、ROS 2 のサービス `/juiz/get_schema`(型 `juiz_msgs/srv/GetSchema`)の server になる(`schema_service: false` で出さない)。名前は ROS 名の頭(`ros_namespace`)によらず固定。
+- 答えるのは、そのブローカーが出している・取り込んでいる Topic の型と、その中の名前付き型だけ。**知らない型の要求には答えない**(同じドメインの juiz がみな同じ名前の server になるので、知っている juiz だけが答える。ROS 2 の client は最初の応答を使う)。呼ぶ側は待ち時間を決めて呼ぶ。
+- `type_name` が識別子(`@sha256:` 付き)なら指紋も合うものだけ、完全名だけなら `fingerprint` が空でなければそれも合うものだけを答える。同じ完全名で指紋の違う型を知っていて、指紋を問わない要求なら、最初に知った型を答える。
+
+### 8.4 ROS 側で中身を開くライブラリ
+
+`juiz_msgs` のパッケージに入れる(§8.1 と同じ場所)。どちらも中身を言語の値の木にするだけで、型による検査はしない(型は §8.3 で引ける)。
+
+- **Python**: モジュール `juiz_value`(`ament_python_install_package`、依存なし)。`juiz_value.decode(msg)` が `dict`・`list`・`str`・`int`・`float`・`bool`・`None` の木を返す(MessagePack の読み手を内蔵、`json` は標準の `json`)。`juiz_value.encode(value, type_name="", fingerprint="")` が `juiz_msgs.msg.Value` を作る。`juiz_value.get_schema(node, type_name, fingerprint="", timeout_sec=2.0)` が §8.3 を呼んで `dict`(schema の JSON を読んだもの)か `None` を返す。
+- **C++**: ヘッダ 1 つ `juiz_msgs/value.hpp`(C++17、ヘッダだけ、依存なし)。`juiz_value::Value`(null・bool・整数・実数・文字列・バイト列・配列・辞書の木)と、`juiz_value::decode(const std::vector<uint8_t>&, const std::string& encoding)`(`juiz_msgs::msg::Value` を渡す多重定義も)。`json` は読まずにエラー(`juiz_value::DecodeError`)にする(JSON の読み手を持ち込まないため。ブローカーが出すのは `msgpack` だけ)。
 
 ## 9. 輪と二重配送
 
@@ -374,7 +423,7 @@ juiz の Topic は、サブシステム・主系の間を juiz の仕組み(topi
 - テスト:
   - juiz 同士: broker_suite(Step 3)。broker_suite の `RemoteBroker::address` で、テストのポートから `t<ポート>:77` の名前を作る(ドメイン 77)。発見はループバックだけにする(`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、§4.4)。
   - ROS 2 の Topic の層: ROS 2 を使わない、rustorb-dds の読み手・書き手を相手にした単体テスト(名前、型、値の変換、輪と二重配送の規則)を本体の CI で、ros:jazzy の docker イメージの別ジョブで `ros2 topic echo`・`ros2 topic pub`・demo の talker / listener との両向きを、Fast DDS と Cyclone DDS で(Step 4)。ROS 2 のジョブは時間がかかるので、PR では変更のあったときだけ走らせてよい。
-  - `juiz_idl::ros2::export` の RIHS01 が ROS 2 でビルドした .msg と一致すること(Step 5、同じ docker のジョブ)。
+  - `juiz_idl::ros2::export` の RIHS01 が ROS 2 でビルドした .msg と一致すること(Step 5、同じ docker のジョブ)。`juiz idl export-ros2` で書いたパッケージを colcon でビルドし、`ros2 topic info -v` で juiz の書き手と ROS 2 の読み手の型ハッシュを比べる。書いたファイルを rustorb-dds の ROS 2 層で読んだ型ハッシュがブローカーのものと同じことは本体の CI の単体テストで見る。
 - 対応する OS は `juiz broker install` の 5 つのターゲット(broker-plugin-abi.md §10.1)。ROS 2 と通じることの確認は Linux だけ。
 
 ## 12. juiz 本体に足すもの
@@ -426,7 +475,7 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 2 ABI の Topic の口とホスト | #667 | §5.1・§5.2 のホストの側、§9、§12、broker-plugin-abi.md §16 |
 | 3 juiz_ros2_broker と juiz 同士の CRUD、install | #668 | §3、§4、§6 の `name`・`timeout_ms`、§11 |
 | 4 ROS 2 の Topic の層(両向き)と CI | #669 | §5、§6、§7.1〜§7.6、§7.8、§9、§10、§11 |
-| 5 `juiz idl export-ros2` と汎用の型 | #670 | §7.1 の export、§7.8、§8 |
+| 5 `juiz idl export-ros2` と汎用の型 | #670 | §7.1 の export、§7.8、§7.9、§8 |
 | 6 型記述サービス | #671 | §7.7 |
 | 7 画像など大きなデータ | #672 | §14 の画像(決めて足す) |
 | 8 Process ↔ ROS service | #673 | §14 の service(決めて足す) |
@@ -434,6 +483,16 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 10 サンプルとリリース | #674 | – |
 
 ## 16. 計画から変えたこと・細かく決めたこと
+
+Step 5(#670)で決めたこと:
+
+- **`juiz idl export-ros2` の入力は .jidl・.avsc・.juizapp・動いている juiz の 4 つ**(§7.9)。.juizapp と動いている juiz は `juiz idl` だけが読む(`juiz-idl` は .jidl・.avsc だけ)。
+- **標準メッセージと取り込んだ型は書かず依存にする**(§7.9)。ROS 2 の側にもとからあるパッケージを書き直すと、同じ名前のパッケージが 2 つになるため。
+- **対応表は引数で書く**(`--map`・`--rename`・`--no-std-map`、§7.9)。juiz_idl に YAML を持ち込まないため。
+- **`juiz_msgs/msg/Value` に `fingerprint` を足した**(§8.1)。Step 0 の案は `type_name`・`encoding`・`data` だった(issue の書き方)。同じ表示名で指紋の違う型を見分け、§8.3 で正しい型を引くため。
+- **汎用の型で取り込んだ Topic は型なし**(§8.2)。Step 0 で「`type_name` で型を引けるときは型参照を付けてよい」としていたが、取り込む Topic の型は起動の時点で決める(`topic_imports`)ので、来る値の型は使えない。
+- **`/juiz/get_schema` は名前を固定し、知らない型には答えない**(§8.3)。ノードごとの名前(`<node>/get_schema`)にすると、値を読む側が書き手のノードを調べなければならないため。
+- **読み取りライブラリは juiz_msgs のパッケージに入れる**(§8.4)。Python は `juiz_value`(`juiz_msgs` は rosidl の作る Python のパッケージの名前なので使えない)、C++ は `juiz_msgs/value.hpp`。どちらも依存なし。C++ は JSON を読まない。
 
 Step 4(#669)で変えたこと・決めたこと:
 

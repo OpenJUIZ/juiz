@@ -818,7 +818,25 @@ where
         }
     };
     // juiz idl は系を作らないので、設定ファイルを読まずに juiz-idl と同じように動かす
-    if let Some(SubCommands::Idl { args }) = &args.subcommand {
+    if let Some(SubCommands::Idl { args: idl }) = &args.subcommand {
+        // export-ros2 は .juizapp も読む。--from-system は系を作って型の登録所を読む (下の run で)
+        if let Some(juiz_idl::cli::IdlCommand::ExportRos2(export)) = &idl.command {
+            if !export.from_system {
+                return match types::run_export_ros2_files(export) {
+                    Ok(_) => 0,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        1
+                    }
+                };
+            }
+        }
+    }
+    if let Some(SubCommands::Idl { args }) = args
+        .subcommand
+        .as_ref()
+        .filter(|c| !is_export_ros2_from_system(c))
+    {
         return match juiz_idl::cli::run(args) {
             Ok(_) => 0,
             Err(e) => {
@@ -1029,6 +1047,19 @@ fn add_ipc_broker(mut manifest: Value, ipc: Option<&str>) -> JuizResult<Value> {
     Ok(manifest)
 }
 
+/// `juiz idl export-ros2 --from-system` (系を作る、ほかの juiz idl は作らない)
+fn is_export_ros2_from_system(c: &SubCommands) -> bool {
+    matches!(
+        c,
+        SubCommands::Idl {
+            args: juiz_idl::cli::IdlArgs {
+                command: Some(juiz_idl::cli::IdlCommand::ExportRos2(e)),
+                ..
+            }
+        } if e.from_system
+    )
+}
+
 fn run(mut args: Args) -> JuizResult<()> {
     log::trace!("【呼出】juiz_app::run called");
     // -s に名前を書いたら、この機械の登録で引いた URL にする (docs/spec/naming.md §9.2)
@@ -1105,6 +1136,15 @@ fn run(mut args: Args) -> JuizResult<()> {
             on_composite(manifest, working_dir, subcommand, args)
         }
         SubCommands::Type { subcommand } => on_type(manifest, working_dir, subcommand, args),
+        SubCommands::Idl {
+            args:
+                juiz_idl::cli::IdlArgs {
+                    command: Some(juiz_idl::cli::IdlCommand::ExportRos2(export)),
+                    ..
+                },
+        } if export.from_system => {
+            types::on_export_ros2_from_system(manifest, working_dir, export, args)
+        }
         SubCommands::Transform { subcommand } => {
             on_transform(manifest, working_dir, subcommand, args)
         }
