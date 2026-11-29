@@ -25,6 +25,10 @@ data TypeInfo = TypeInfo
   , typeInfoSchema :: !Value
   -- | manifest の type_name ("Object"・"String" など、仕様 §6 の表)
   , typeInfoTypeName :: !Text
+  -- | この型の @T?@ (null との union)。'Maybe' の結果の output_schema に使う
+  -- (docs/spec/conditional-dataflow.md §8)。使うときに初めて作る (遅延) ので、正格にしない。
+  -- @T?@ の @T?@ は作れないので、'Maybe' の 'Maybe' では使わない
+  , typeInfoOptional :: TypeInfo
   }
 
 -- | 型の完全名 (@robot.geometry.Pose2D@ など)

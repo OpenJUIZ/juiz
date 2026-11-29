@@ -50,12 +50,19 @@ pub(super) fn setup_execution_context_factories(
     Ok(())
 }
 
-/// 組み込みの main_loop_ec のファクトリを登録する。
+/// 組み込みの EC (main_loop_ec と TimerEC) のファクトリを登録する。
 /// conf の ec_factories で同じ type_name のプラグインを読み込み済みなら、ブローカーと同じく
-/// そちらを優先して組み込みは登録しない (#323)。
+/// そちらを優先して組み込みは登録しない (#323)。TimerEC は #648 で組み込みにした
 pub(super) fn setup_main_loop_ec_factory(system: &mut System) -> JuizResult<()> {
     log::trace!("【呼出】setup_main_loop_ec()");
-    let ecf = crate::ecs::main_loop_ec::execution_context_factory()?;
+    setup_builtin_ec_factory(system, crate::ecs::main_loop_ec::execution_context_factory()?)?;
+    setup_builtin_ec_factory(system, crate::ecs::timer_ec::execution_context_factory()?)
+}
+
+fn setup_builtin_ec_factory(
+    system: &mut System,
+    ecf: Arc<Mutex<dyn ExecutionContextFactory>>,
+) -> JuizResult<()> {
     let type_name = juiz_lock(&ecf)?.type_name().to_string();
     let core_broker = system.core_broker().clone();
     let mut cb = core_broker.lock_mut()?;

@@ -37,7 +37,7 @@ import Data.Word (Word16, Word32, Word64, Word8)
 import Foreign.C.String (CString)
 import Foreign.C.Types (CSize)
 import Foreign.Marshal.Alloc (alloca)
-import Data.Proxy (Proxy)
+import Data.Proxy (Proxy (..))
 import Foreign.Ptr (FunPtr, Ptr, nullPtr)
 import Foreign.StablePtr (castStablePtrToPtr, freeStablePtr, newStablePtr)
 import Foreign.Storable (Storable, peek)
@@ -166,7 +166,11 @@ instance ToCapsule a => ToCapsule (Map Text a) where toValue = JObject . Map.map
 instance FromCapsule a => FromCapsule (Maybe a) where
   fromValue JNull = Right Nothing
   fromValue v = Just <$> fromValue v
-instance ToCapsule a => ToCapsule (Maybe a) where toValue = maybe JNull toValue
+-- | 'Nothing' は null。@a@ が型付きの型なら @a?@ の型付きの型になり、Process の結果なら manifest の output_schema が
+-- @T?@ になる ('Nothing' を返すと値なし、docs/spec/conditional-dataflow.md §4・§8)
+instance ToCapsule a => ToCapsule (Maybe a) where
+  toValue = maybe JNull toValue
+  toCapsuleType _ = typeInfoOptional <$> toCapsuleType (Proxy :: Proxy a)
 
 -- | 画像は辞書には入らないので、引数か結果そのものとしてだけ使える (docs/spec/datatype.md §3.3)。
 -- 配列やオブジェクトの中の画像は変換できない

@@ -2,6 +2,7 @@
 
 mod apply;
 mod call_partial;
+mod conf_container_connection;
 mod conf_keys;
 mod connection;
 mod ec_bind;

@@ -42,8 +42,15 @@ fn conf() -> Value {
             // Python プラグインの位置からの相対パス (tests/python -> リポジトリルート)
             "pythonpath": ["../../../bindings/pyjuiz", "../../../bindings/pyjuiz/test/gen"]
         },
-        "plugins": { "process_factories": factories },
+        "plugins": {
+            "process_factories": factories,
+            "components": { "py_none_component": { "language": "python", "path": "python" } }
+        },
         "processes": processes,
+        "containers": [
+            { "type_name": "py_none_holder", "name": "holder0",
+              "processes": [ { "type_name": "py_none_holder_far", "name": "far0" } ] }
+        ],
     })
 }
 
@@ -219,6 +226,36 @@ fn python_optional_int_none_is_none() -> JuizResult<()> {
         // call では印を付けない
         let r = src.lock()?.call(vec![("x", jvalue!(-3))].into())?;
         assert!(r.is_null() && !r.is_none_marked());
+        Ok(())
+    })
+}
+
+/// Python の Component の `T | None` も `T?` の型参照になる。Component の pythonpath はファイルのディレクトリからの相対 (#648)
+#[test]
+fn python_component_optional_has_type_schema() -> JuizResult<()> {
+    with_system(|system| {
+        let id: ProcessIdentifier =
+            "core://core/container_process/far0::py_none_holder_far:holder0".try_into()?;
+        let far = system
+            .core_broker()
+            .lock()?
+            .worker()
+            .store()
+            .container_processes
+            .get(&id.to_string())
+            .cloned()?;
+        let prof = far.lock()?.profile()?;
+        let out = prof.output_schema.clone().expect("output_schema");
+        out.validate()?;
+        assert_eq!(out.name, "robot.geometry.Pose2D?");
+        let arg = prof.arguments.iter().find(|a| a.name == "correction").unwrap();
+        assert_eq!(arg.schema.clone().expect("schema").fingerprint, out.fingerprint);
+
+        // 値なしは null として返る (call)
+        let r = far.lock()?.call(vec![("x", jvalue!(0.5)), ("correction", jvalue!(null))].into())?;
+        assert!(r.lock_as_value(|v| v.is_null())?);
+        let r = far.lock()?.call(vec![("x", jvalue!(2.0)), ("correction", jvalue!(null))].into())?;
+        assert_eq!(r.lock_as_value(|v| v["position"]["x"].as_f64())?, Some(2.0));
         Ok(())
     })
 }

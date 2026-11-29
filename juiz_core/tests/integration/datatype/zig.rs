@@ -40,7 +40,7 @@ fn plugin_file(name: &str) -> std::path::PathBuf {
 }
 
 /// Zig の例がビルドされていなければ true (テストを飛ばす)
-fn skip_without_zig_examples() -> bool {
+pub(super) fn skip_without_zig_examples() -> bool {
     let missing: Vec<_> = ["typed_component_zig"]
         .iter()
         .map(|n| plugin_file(n))

@@ -129,11 +129,23 @@ fn Handle(comptime T: type) type {
 
 pub const SchemaError = error{SchemaInvalid};
 
-/// T の juiz_type。スキーマが datatype.md §3 に合わなければ error.SchemaInvalid (理由は juiz のログ)
+/// 型付きの型 T の ?T (戻り値の T?、conditional-dataflow.md §8) か
+pub fn isOptionalTyped(comptime T: type) bool {
+    return switch (@typeInfo(T)) {
+        .optional => |o| isTyped(o.child),
+        else => false,
+    };
+}
+
+/// T の juiz_type。スキーマが datatype.md §3 に合わなければ error.SchemaInvalid (理由は juiz のログ)。
+/// T は型付きの型か、型付きの型の ?T (null との union の T?)
 pub fn handle(comptime T: type) SchemaError!*c.juiz_type {
     const H = Handle(T);
     if (H.slot.load(.acquire)) |h| return h;
-    const avro: [:0]const u8 = @as(TypeInfo, T.juiz_type).avro ++ "";
+    const avro: [:0]const u8 = comptime if (isOptionalTyped(T))
+        "[\"null\"," ++ @as(TypeInfo, @typeInfo(T).optional.child.juiz_type).avro ++ "]"
+    else
+        @as(TypeInfo, T.juiz_type).avro ++ "";
     var t: ?*c.juiz_type = null;
     if (c.juiz_type_new(avro.ptr, &t) != c.JUIZ_OK or t == null) return error.SchemaInvalid;
     // ほかのスレッドが先に作っていれば、そちらを使う

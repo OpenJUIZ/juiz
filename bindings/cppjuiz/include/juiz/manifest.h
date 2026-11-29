@@ -174,6 +174,9 @@ JUIZ_API int64_t process_entry_point(capsule_map* cm, capsule* cp) {\
         auto binded_process_function = bind_process(proc_manif.arguments_.begin(), std::function(process_function));\
         auto return_value = binded_process_function(juiz::CapsuleMap(cm));\
         if (!return_value) {\
+            if (proc_manif.output_optional_) {\
+                return juiz::capsule_set_value(cp, juiz::Value());\
+            }\
             return JUIZ_PROCESS_FUNCTION_NULL_OPT_RETURNED;\
         }\
         auto v = return_value.value();\
@@ -238,6 +241,9 @@ JUIZ_API int64_t container_process_entry_point(void* container, capsule_map* cm,
         auto binded_process_function = bind_container_process(proc_manif.arguments_.begin(), std::function(process_function));\
         auto return_value = binded_process_function((container_type_t*)(container), juiz::CapsuleMap(cm));\
         if (!return_value) {\
+            if (proc_manif.output_optional_) {\
+                return juiz::capsule_set_value(cp, juiz::Value());\
+            }\
             return JUIZ_CONTAINER_PROCESS_FUNCTION_NULL_OPT_RETURNED;\
         }\
         auto v = return_value.value();\
@@ -309,6 +315,9 @@ JUIZ_API int64_t process_function##_entry_point(capsule_map* cm, capsule* cp) {\
         auto binded_process_function = bind_process(proc_manif.arguments_.begin(), std::function(process_function));\
         auto return_value = binded_process_function(juiz::CapsuleMap(cm));\
         if (!return_value) {\
+            if (proc_manif.output_optional_) {\
+                return juiz::capsule_set_value(cp, juiz::Value());\
+            }\
             return JUIZ_PROCESS_FUNCTION_NULL_OPT_RETURNED;\
         }\
         auto v = return_value.value();\
@@ -379,6 +388,9 @@ JUIZ_API int64_t process_function##_entry_point(void* container, capsule_map* cm
         auto binded_process_function = bind_container_process(proc_manif.arguments_.begin(), std::function(process_function));\
         auto return_value = binded_process_function((container_type_t*)(container), juiz::CapsuleMap(cm));\
         if (!return_value) {\
+            if (proc_manif.output_optional_) {\
+                return juiz::capsule_set_value(cp, juiz::Value());\
+            }\
             return JUIZ_CONTAINER_PROCESS_FUNCTION_NULL_OPT_RETURNED;\
         }\
         auto v = return_value.value();\

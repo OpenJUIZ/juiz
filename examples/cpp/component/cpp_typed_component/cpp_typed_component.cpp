@@ -34,6 +34,19 @@ std::optional<Pose2D> cpp_pose_move(const Pose2D& pose, double dx) {
 }
 COMPONENT_PROCESS_FACTORY(cpp_pose_move_manif, cpp_pose_move);
 
+// 戻り値 Pose2D? (docs/spec/conditional-dataflow.md §8、issue #648)。x が threshold 未満なら値なし (std::nullopt)
+static auto cpp_pose_far_manif = ProcessManifest("cpp_pose_far")
+    .add_typed_arg<Pose2D>("pose", "", Pose2D{})
+    .add_float_arg("threshold", "", 1.0)
+    .returns<std::optional<Pose2D>>();
+std::optional<Pose2D> cpp_pose_far(const Pose2D& pose, double threshold) {
+    if (pose.position.x < threshold) {
+        return std::nullopt;
+    }
+    return pose;
+}
+COMPONENT_PROCESS_FACTORY(cpp_pose_far_manif, cpp_pose_far);
+
 static auto cpp_pose_x_manif = ProcessManifest("cpp_pose_x")
     .add_typed_arg<Pose2D>("pose", "")
     .add_typed_arg<Pose2D>("offset", "", Pose2D{});
@@ -132,6 +145,7 @@ auto component_manifest() {
     return ComponentManifest("cpp_typed_component")
         .add_process(cpp_pose_make_manifest())
         .add_process(cpp_pose_move_manifest())
+        .add_process(cpp_pose_far_manifest())
         .add_process(cpp_pose_x_manifest())
         .add_process(cpp_pose_frame_manifest())
         .add_process(cpp_everything_echo_manifest())

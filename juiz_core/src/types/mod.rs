@@ -290,3 +290,20 @@ pub fn complete_type_schemas(mut manifest: Value) -> Value {
     }
     manifest
 }
+
+/// Component の manifest の中の Process・Container・ContainerProcess の manifest に、[`complete_type_schemas`] を当てる
+/// (Python の Component の `T | None`、#648)
+pub fn complete_component_type_schemas(mut manifest: Value) -> Value {
+    fn complete_all(list: Option<&mut Value>) {
+        if let Some(items) = list.and_then(|l| l.as_array_mut()) {
+            for item in items.iter_mut() {
+                let mut done = complete_type_schemas(std::mem::take(item));
+                complete_all(done.get_mut("processes"));
+                *item = done;
+            }
+        }
+    }
+    complete_all(manifest.get_mut("processes"));
+    complete_all(manifest.get_mut("containers"));
+    manifest
+}

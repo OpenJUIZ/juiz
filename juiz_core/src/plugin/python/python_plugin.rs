@@ -154,10 +154,11 @@ if not r"{parent:}" in sys.path:
             );
             if let Some(paths) = pythonpaths {
                 paths.iter().for_each(|p| {
+                    // Process と同じく、プラグインのファイルのあるディレクトリからの相対 (#648。前はファイルからの相対で効かなかった)
                     let path = if p.is_absolute() {
                         p.clone()
                     } else {
-                        fullpath.join(p)
+                        fullpath.parent().unwrap().join(p)
                     };
                     let path_str = path.to_str().unwrap();
                     let _ = run_python_code(
@@ -532,7 +533,8 @@ if not r"{path_str:}" in sys.path:
     ) -> JuizResult<ComponentManifest> {
         log::trace!("【呼出】load_component_manifest()");
         match self.get_component_manifest_with_name(working_dir, "component_manifest") {
-            Ok(manif) => serde_json::from_value(manif).or_else(|e| Err(anyhow!(e))),
+            Ok(manif) => serde_json::from_value(crate::types::complete_component_type_schemas(manif))
+                .or_else(|e| Err(anyhow!(e))),
             Err(e) => {
                 log::error!("【PythonPlugin::load_component_manifest】Pythonコンポーネント({:?})の読み込みに失敗しました。{e:}", self.path);
                 Err(anyhow!(
