@@ -368,7 +368,7 @@ function ProcessBody({ element: e, model, onSelect, serverUrl }: BodyProps<Proce
               ),
             ],
             ...(p.last_output_none
-              ? ([["直近の実行", <span className="dim">{OUTPUT_NONE_NOTE}</span>]] as [ReactNode, ReactNode][])
+              ? ([["前回の実行", <span className="dim">{OUTPUT_NONE_NOTE}</span>]] as [ReactNode, ReactNode][])
               : []),
           ]}
         />
