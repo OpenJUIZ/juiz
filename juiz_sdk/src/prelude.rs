@@ -17,7 +17,7 @@ pub use crate::{
     manifests::{
         AnchorManifest, ArgumentManifest, ArgumentType, BrokerIdentifier, BrokerManifest, BrokerProfile,
         ComponentManifest, CompositeManifest, ContainerIdentifier, ContainerManifest,
-        ContainerProfile, Description, PoseListenerManifest, ProcessManifest, ProcessProfile,
+        ContainerProfile, Description, PoseListenerManifest, ProcessManifest, ProcessProfile, RunOn,
         TopicManifest, TopicProfile, TransformManifest,
     },
     object::{JuizObject, JuizObjectClass, JuizObjectCoreHolder, ObjectCore},

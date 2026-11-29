@@ -1,6 +1,6 @@
 # 条件付きデータフロー仕様
 
-- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で実装した
+- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で実装した
 - 親 issue: #643。計画と経緯はプロジェクトの計画書 conditional-dataflow-plan.md(2026-11-27 確定)にある
 - 関連: [datatype.md](datatype.md) §3.1・§7.2・§8・§11(`T?` と型の互換性)、[manifest-profile.md](manifest-profile.md)(Process の manifest と profile)、[composition.md](composition.md)、[broker-plugin-abi.md](broker-plugin-abi.md)
 - この文書は Step 1〜4(#645〜#648)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 5(union と `case`、#649)・Step 6(Composite の `match`、#650)は Step 4 のリリースの後に計画を詰め、この文書に書き足す
@@ -197,6 +197,8 @@ processes:
 - インスタンスの conf(`processes` の 1 件)に書く。Factory の manifest に書いてもよく、インスタンスに書いてあればインスタンスの値を使う。`ProcessManifest::CONF_KEYS` に足す(知らないキーの警告、#401 の対象にしない)。
 - manifest・profile に出すのは `updated` のときだけ(`always` なら JSON には出さない。古いクライアントの見た目を変えないため)。
 - 置き場所を Process にしたのは、1 つの EC に複数の Process が載るうえ、「値が来たときだけ意味がある」のは Process の性質だから(計画書 §5 の 1)。EC の bind 側には置かない。
+- `always`・`updated` 以外の値(文字列でない値も)は、manifest を読むときのエラーにする(Step 3 の実装で決めた。書き間違いで黙って `always` にならないように)。
+- Rust の `ProcessManifest` では `run_on: Option<RunOn>`。`None` は「書いていない」で、インスタンスの manifest を作るとき(`build_instance_manifest`)に Factory の値で埋める。既定の `always` は `run_on_value()` で読む(Step 3 の実装で決めた)。
 
 ### 5.2 新しい入力がある
 
@@ -204,6 +206,8 @@ Process に **新しい入力がある** のは、次のどれかのとき。
 
 1. inlet のどれかの updated フラグが立っている(apply・`p_apply` で値が届き、まだ使っていない)。
 2. inlet のどれかの Pull の接続の上流が `is_updated()` を返す。
+
+Pull 以外の接続(push・apply)の上流の `is_updated` は数えない(Step 3 の実装で決めた。apply の上流は届けたときに updated フラグを立てるので足り、push は届いたときに実行済みのため)。
 
 「memo が空」は数えない。一度も値が届いていない Process を、既定値で動かさないため。push で届いた値(`Inlet::store`)は updated フラグを立てないので数えないが、push はそれ自体が「すぐ実行」なので問題にならない(§5.3)。
 
@@ -228,6 +232,7 @@ Process に **新しい入力がある** のは、次のどれかのとき。
 - 管理画面は `last_output_none` が true の Process の出力(プロパティの出力の値、図のノードの出力の表示)を薄く表示し、「直近の実行は値なし(表示は前の値)」と添える。値は消さない(計画書 §5 の 3)。
   - Step 2 の時点の管理画面は出力の値を出していないので、図のノードの出力の弧を薄い破線にして「値なし」と添え(弧の上の説明に上の文)、プロパティの「出力」の節に「前回の実行」の行を足して「前回の実行は値なし(表示は前の値)」と出す(同梱フォントに「近」が無いので、画面の言葉は「前回」にした)。
 - `run_on: updated` の Process は、プロパティの表に「実行の条件: 新しい入力があるときだけ」を出す(Step 3)。
+  - 同梱フォントに「条」「件」が無いので、画面の言葉は「実行するとき: 新しい入力があるときだけ」にした(Step 3 の実装で決めた)。`juiz process profile` には `run_on: updated` がそのまま出る。
 
 ## 7. 互換性
 

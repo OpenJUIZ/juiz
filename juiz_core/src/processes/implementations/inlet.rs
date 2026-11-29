@@ -128,6 +128,22 @@ impl Inlet {
         Ok(false)
     }
 
+    /// `run_on: updated` の「新しい入力がある」か (docs/spec/conditional-dataflow.md §5.2)。
+    ///
+    /// updated フラグ (apply・`p_apply` で届いてまだ使っていない値) か、Pull の接続の上流の
+    /// `is_updated`。push で届いた値と apply の上流は数えない
+    pub(crate) fn has_new_input(&self) -> JuizResult<bool> {
+        if self.updated.load(Ordering::Acquire) {
+            return Ok(true);
+        }
+        for sc in self.source_connections.iter() {
+            if sc.connection_type() == ConnectionType::Pull && sc.is_source_updated()? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// データを収集。
     ///
     /// まず全てのコネクションに対してpullでデータ収集を行う。

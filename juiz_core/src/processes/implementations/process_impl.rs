@@ -255,6 +255,17 @@ impl ProcessImpl {
         Some(values.into())
     }
 
+    /// `run_on: updated` の「新しい入力がある」か (docs/spec/conditional-dataflow.md §5.2)。
+    /// memo が空なことは数えない
+    fn has_new_input(&self) -> JuizResult<bool> {
+        for inlet in self.inlets.iter() {
+            if inlet.has_new_input()? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// 集めた入力で本体を呼び、結果を outlet の memo に書く。
     ///
     /// 短絡したとき (入力が None) と、省略可能な戻り値の本体が null を返したときは値なしを返し、
@@ -400,6 +411,15 @@ impl Process for ProcessImpl {
 
     fn execute(&self) -> JuizResult<ResponsePtr> {
         log::trace!("【呼出】Processimpl({})::execute()", self.identifier());
+        // run_on: updated で新しい入力がなければ何もしない。本体を呼ばず、memo も
+        // last_output_none も変えず、下流へ送り直さない (docs/spec/conditional-dataflow.md §5.3)
+        if self.manifest.run_on_value() == RunOn::Updated && !self.has_new_input()? {
+            log::trace!(
+                "【完了】Processimpl({})::execute()。新しい入力がないので何もしません。",
+                self.identifier()
+            );
+            return Ok(CapsulePtr::none_marked());
+        }
         self.outlet.push(
             self.invoke()
                 .and_then(|v| {

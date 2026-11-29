@@ -93,3 +93,6 @@ export function formatValue(v: unknown): string {
 
 /** 直近の実行が値なしのときの説明(#646、仕様 conditional-dataflow.md §6) */
 export const OUTPUT_NONE_NOTE = "前回の実行は値なし(表示は前の値)";
+
+/** run_on: updated の処理の「実行するとき」の説明(#647、仕様 conditional-dataflow.md §6) */
+export const RUN_ON_UPDATED_NOTE = "新しい入力があるときだけ";

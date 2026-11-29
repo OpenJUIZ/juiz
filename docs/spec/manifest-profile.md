@@ -40,7 +40,7 @@ juiz のコード・API・文書では「manifest」と「profile」が混ざっ
 
 | オブジェクト | Manifest(Rust の型) | Manifest に入る主なもの | Profile に足す実行時の状態 | 載せていないもの | profile の API |
 | --- | --- | --- | --- | --- | --- |
-| Process | `ProcessManifest` | 名前・ネームスペース・型名・引数(型・既定値・schema)・出力の型・`use_memo`・言語・publish / subscribe・`composition`(Composite) | 引数ごとの `value`(拘束値か push で届いた値、#112。値型でないとき・まだ無いときは出さない)、`last_output_none`(直近の結果が値なしのときだけ `true` で出す、conditional-dataflow.md §6、#646) | 接続(`connection/list` で取る)、束ねている EC、出力の値 | `process/profile` |
+| Process | `ProcessManifest` | 名前・ネームスペース・型名・引数(型・既定値・schema)・出力の型・`use_memo`・`run_on`(`updated` のときだけ出す、conditional-dataflow.md §5、#647)・言語・publish / subscribe・`composition`(Composite) | 引数ごとの `value`(拘束値か push で届いた値、#112。値型でないとき・まだ無いときは出さない)、`last_output_none`(直近の結果が値なしのときだけ `true` で出す、conditional-dataflow.md §6、#646) | 接続(`connection/list` で取る)、束ねている EC、出力の値 | `process/profile` |
 | ContainerProcess | `ProcessManifest`(conf の書き方は `ContainerProcessManifest`) | Process と同じ + `container_name`・`container_type`・`readonly` | Process と同じ | Process と同じ | `container_process/profile` |
 | Container | `ContainerManifest` | 名前・ネームスペース・型名・引数・`args`・親・持つ ContainerProcess の manifest・`model` の宣言 | `remote_children`(写しを取りに来ている System、transformations.md §19.10)、`model`(ファイルから読み直したモデル情報、container-model.md §7)、`processes` の各要素の Process の状態 | 中身(利用者のデータ)、位置姿勢(`container/pose` で取る) | `container/profile` |
 | CompositeContainer | conf の `composite_containers` の 1 項目(Factory は `CompositeManifest`) | Container と同じ + スロット名と参照先の名前 | Container と同じ + `slots`(スロット → 解決した Container の ID) | — | `container/profile` |

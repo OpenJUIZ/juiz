@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ArgumentProfile, CompositeArgument, ContainerModelInfo, CompositeNode, Composition, TypeSchemaRef } from "../api/types.ts";
 import { shortTypeName } from "../avro.ts";
 import { MARK_CLASS } from "../marks.ts";
-import { OUTPUT_NONE_NOTE, connectionTypeLabel, ecStateLabel, formatValue } from "../labels.ts";
+import { OUTPUT_NONE_NOTE, RUN_ON_UPDATED_NOTE, connectionTypeLabel, ecStateLabel, formatValue } from "../labels.ts";
 import {
   descriptionText,
   refName,
@@ -327,6 +327,9 @@ function ProcessBody({ element: e, model, onSelect, serverUrl }: BodyProps<Proce
                 ] as [ReactNode, ReactNode][])
               : []),
             ["結果の再利用", <YesNo v={p.use_memo} />],
+            ...(p.run_on === "updated"
+              ? ([["実行するとき", RUN_ON_UPDATED_NOTE]] as [ReactNode, ReactNode][])
+              : []),
           ]}
         />
       </Section>
