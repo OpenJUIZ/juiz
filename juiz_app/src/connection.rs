@@ -17,7 +17,7 @@ pub(crate) enum ConnectionSubCommands {
         #[arg(
             long = "type",
             short = 't',
-            help = "Type of connection. Default is PUSH",
+            help = "Type of connection: push, pull or apply. Default is push",
             default_value = "push"
         )]
         connection_type: String,
@@ -122,7 +122,7 @@ fn on_connection_create(
     connection_type: String,
 ) -> JuizResult<()> {
     log::info!("Connecting {source_id} -({arg_name}:{connection_type:})-> {destination_id}");
-    // push / pull 以外は Unknown になって、そのまま繋がってしまっていた
+    // push / pull / apply 以外は Unknown になって、そのまま繋がってしまっていた
     let typ: ConnectionType = connection_type.as_str().into();
     if typ == ConnectionType::Unknown {
         return Err(juiz_core::anyhow::Error::from(

@@ -49,12 +49,18 @@ impl DestinationConnection for DestinationConnectionImpl {
 
     fn push(&self, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         log::trace!("DestinationConnectionImpl::push() called");
-        if self.connection_type() == ConnectionType::Push {
-            self.destination_process
+        match self.connection_type() {
+            ConnectionType::Push => self
+                .destination_process
                 .lock()?
-                .push_by(self.profile.arg_name.as_str(), value)
-        } else {
-            Ok(value)
+                .push_by(self.profile.arg_name.as_str(), value),
+            // 下流は実行せず、inlet に入れて updated を立てるだけ。輪でも止まらないよう読み出しロックで
+            // (docs/spec/conditional-dataflow.md §3.2)
+            ConnectionType::Apply => self
+                .destination_process
+                .lock()?
+                .apply_by(self.profile.arg_name.as_str(), value),
+            _ => Ok(value),
         }
     }
 }

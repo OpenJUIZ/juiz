@@ -20,6 +20,9 @@ type QueryOf<P extends GetPath> = paths[P]["get"] extends {
   ? Q
   : never;
 
+/** 作れる接続の種類。押込(push)・引込(pull)・拘束(apply、#645) */
+export type ConnectionKind = "push" | "pull" | "apply";
+
 export class JuizApiError extends Error {
   readonly status: number | undefined;
   /** エラーの応答の本文(読めたとき) */
@@ -156,14 +159,14 @@ export class JuizClient {
   }
 
   /**
-   * 接続を作る(POST /api/connection/create)。source の出力を destination の引数 argName へつなぐ。
+   * 接続を作る(POST /api/connection/create)。connectionType の apply は拘束(conditional-dataflow.md §3)。source の出力を destination の引数 argName へつなぐ。
    * 型が合わないなどで作れなければ、応答の message を持つ JuizApiError
    */
   async connectionCreate(
     source: string,
     destination: string,
     argName: string,
-    connectionType: "push" | "pull",
+    connectionType: ConnectionKind,
   ): Promise<ConnectionProfile> {
     return (await this.send("POST", "/api/connection/create", undefined, {
       __manifest__: {

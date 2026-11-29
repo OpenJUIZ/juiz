@@ -454,7 +454,7 @@ function ProcessBody({ element: e, model, onSelect, serverUrl }: BodyProps<Proce
   );
 }
 
-/** 接続の種類(押込・引込)。押すと接続そのものを選ぶ */
+/** 接続の種類(押込・引込・拘束)。押すと接続そのものを選ぶ */
 function ConnTypeLink({ c, onSelect }: { c: ConnectionElement; onSelect: (key: string) => void }) {
   return (
     <button type="button" className="conn-type" onClick={() => onSelect(c.key)} title="この接続を選ぶ">

@@ -460,7 +460,12 @@ impl Process for ProcessImpl {
     }
 
     fn p_apply(&mut self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
-        self.inlet_mut(arg_name)?.bind(value)
+        self.apply_by(arg_name, value)
+    }
+
+    fn apply_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
+        log::trace!("【呼出】ProcessImpl({})::apply_by({arg_name})", self.identifier());
+        self.inlet(arg_name)?.bind(value)
     }
 
     fn purge(&mut self) -> JuizResult<()> {

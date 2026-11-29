@@ -1,5 +1,6 @@
 // 図の上で処理の出力を別の処理へドラッグしたときに出す、つなぐ引数を選ぶメニュー。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ConnectionKind } from "../api/client.ts";
 import type { ProcessElement } from "../model.ts";
 
 export interface ConnectRequest {
@@ -13,7 +14,7 @@ export interface ConnectRequest {
 interface Props {
   request: ConnectRequest;
   busy: boolean;
-  onConnect: (argName: string, connectionType: "push" | "pull") => void;
+  onConnect: (argName: string, connectionType: ConnectionKind) => void;
   onClose: () => void;
 }
 
@@ -24,7 +25,7 @@ function outputTypeName(p: ProcessElement): string | null {
 
 export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
   const { source, destination, x, y } = request;
-  const [connectionType, setConnectionType] = useState<"push" | "pull">("push");
+  const [connectionType, setConnectionType] = useState<ConnectionKind>("push");
   const ref = useRef<HTMLDivElement>(null);
   // 画面の端からはみ出さない位置。離した点の右下に出し、入らなければ左や上へずらす
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -87,6 +88,7 @@ export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
           [
             ["push", "押込", "送り元が実行されたら、その出力を送り先へ送って実行する"],
             ["pull", "引込", "送り先が実行されるときに、送り元を実行してその出力を使う"],
+            ["apply", "拘束", "送り元が実行されたら、その出力を送り先の引数に拘束する。送り先は実行しない"],
           ] as const
         ).map(([value, label, title]) => (
           <button

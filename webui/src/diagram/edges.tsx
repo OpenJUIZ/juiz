@@ -18,8 +18,8 @@ export function JuizEdgeView(props: EdgeProps<JuizEdge>) {
   const kind = data?.kind ?? "push";
   const [path, midX, midY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
   const actions = useContext(DiagramActionsContext);
-  // 選んだ接続(押込・引込)の線の中ほどに「切断」ボタンを出す
-  const canDisconnect = selected && (kind === "push" || kind === "pull") && !!actions;
+  // 選んだ接続(押込・引込・拘束)の線の中ほどに「切断」ボタンを出す
+  const canDisconnect = selected && (kind === "push" || kind === "pull" || kind === "apply") && !!actions;
   return (
     <>
       <path d={path} className={`dedge dedge-${kind} dedge-glow${selected ? " selected" : ""}`} />

@@ -367,6 +367,42 @@ pub fn check_connections(bp: &mut dyn BrokerProxy, fx: &Fixture) -> JuizResult<(
     bp.connection_destroy(&con)?;
     assert!(!bp.connection_list(false)?.iter().any(|c| is_ours(c)));
 
+    // Apply で繋ぐと、src を実行したときに出力が dst の arg1 に入る。dst を実行しないことは
+    // core のテスト (core::apply) で確かめる (docs/spec/conditional-dataflow.md §3、issue #645)
+    let cm = ConnectionManifest::new(
+        ConnectionType::Apply,
+        src.clone(),
+        "arg1".to_owned(),
+        dst.clone(),
+    );
+    assert_eq!(bp.connection_create(&cm)?.arg_name, "arg1");
+    let con = bp
+        .connection_list(false)?
+        .into_iter()
+        .find(|c| is_ours(c))
+        .expect("apply connection not listed");
+    assert_eq!(
+        bp.connection_profile(&con)?.connection_type,
+        ConnectionType::Apply
+    );
+    bp.process_p_apply(&src, "arg1", jvalue!(200).into())?;
+    let src_out = int_of(bp.process_execute(&src));
+    assert_eq!(src_out, 201);
+    assert_eq!(bound_arg1(bp, &dst)?, Some(jvalue!(src_out)));
+    assert_eq!(int_of(bp.process_execute(&dst)), src_out + 1);
+    bp.connection_destroy(&con)?;
+    assert!(!bp.connection_list(false)?.iter().any(|c| is_ours(c)));
+
+    // 知らない接続の型は作れない (§7.1)
+    let cm = ConnectionManifest::new(
+        ConnectionType::Unknown,
+        src.clone(),
+        "arg1".to_owned(),
+        dst.clone(),
+    );
+    assert!(bp.connection_create(&cm).is_err());
+    assert!(!bp.connection_list(false)?.iter().any(|c| is_ours(c)));
+
     // 削除のエラーの後も呼べる
     assert_eq!(bp.process_list(false, None)?.len(), ids.len());
     Ok(())
