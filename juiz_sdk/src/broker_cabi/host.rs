@@ -40,6 +40,8 @@ pub struct BrokerInfo {
     pub default_port: Option<u16>,
     /// Topic の口の版 (§16.1)。info に `"topic"` が無ければ None
     pub topic: Option<u32>,
+    /// Topic の値の形 (§16.11)。info に `"topic_encodings"` が無ければ `[1]` (MessagePack だけ)
+    pub topic_encodings: Vec<u32>,
 }
 
 impl BrokerInfo {
@@ -77,10 +79,20 @@ impl BrokerInfo {
                     .ok_or_else(|| format!("info.topic is not a version number ({t})"))?,
             ),
         };
+        let topic_encodings = match v.get(TOPIC_ENCODINGS_KEY) {
+            None | Some(Value::Null) => vec![TOPIC_ENCODING_MSGPACK],
+            Some(Value::Array(a)) => a
+                .iter()
+                .map(|e| e.as_u64().and_then(|x| u32::try_from(x).ok()))
+                .collect::<Option<Vec<u32>>>()
+                .ok_or_else(|| format!("info.{TOPIC_ENCODINGS_KEY} is not a list of numbers ({v})"))?,
+            Some(x) => return Err(format!("info.{TOPIC_ENCODINGS_KEY} is not a list ({x})")),
+        };
         Ok(BrokerInfo {
             type_name,
             abi_version,
             topic,
+            topic_encodings,
             plugin_name: s("plugin_name")?,
             plugin_version: s("plugin_version")?,
             build_info: v.get("build_info").and_then(|x| x.as_str()).map(|x| x.to_owned()),
@@ -225,6 +237,7 @@ impl BrokerEntry {
                 build_info: None,
                 default_port: None,
                 topic: None,
+                topic_encodings: vec![TOPIC_ENCODING_MSGPACK],
             },
             server_start: field!(server_start).ok_or_else(|| missing("server_start"))?,
             server_stop: field!(server_stop).ok_or_else(|| missing("server_stop"))?,
@@ -819,9 +832,9 @@ impl std::fmt::Debug for RunningServer {
 
 // ---- Topic の口 (§16) ----
 
-/// 取り込んだ値を受ける関数 (§16.4 の deliver)。引数は encoding と値のバイト列。
-/// 戻り値は 0 か負のコード (読めなければ `JUIZ_BROKER_HOST_REFUSED`)。プラグインのスレッドから呼ばれる
-pub type TopicDeliverFn = dyn Fn(u32, &[u8]) -> i64 + Send + Sync;
+/// 取り込んだ値を受ける関数 (§16.4 の deliver)。引数は encoding と値のバイト列と本体の説明 (encoding 2 のとき、§16.11。
+/// ほかは空)。戻り値は 0 か負のコード (読めなければ `JUIZ_BROKER_HOST_REFUSED`)。プラグインのスレッドから呼ばれる
+pub type TopicDeliverFn = dyn Fn(u32, &[u8], &[u8]) -> i64 + Send + Sync;
 
 /// publisher・subscriber のハンドル。閉じたら null にする
 struct HandlePtr(*mut c_void);
@@ -879,14 +892,23 @@ pub struct TopicPublisherHandle {
 impl TopicPublisherHandle {
     /// 値を 1 つ書く (topic_write)。閉じた後なら何もせずにエラー
     pub fn write(&self, encoding: u32, value: &[u8]) -> Result<(), CallFailure> {
+        self.write_sample(&JuizTopicSample::new(encoding, value))
+    }
+
+    /// 本体 (画像など、encoding 2、§16.11) を 1 つ書く。desc は本体の説明の JSON。
+    /// プラグインが本体を受け取らない (info の topic_encodings に 2 が無い) ときはホストが呼ばないこと
+    pub fn write_body(&self, desc: &[u8], body: &[u8]) -> Result<(), CallFailure> {
+        self.write_sample(&JuizTopicSample::body(desc, body))
+    }
+
+    fn write_sample(&self, sample: &JuizTopicSample) -> Result<(), CallFailure> {
         let guard = self.inner.ptr.read().unwrap_or_else(|e| e.into_inner());
         if guard.0.is_null() {
             return Err(CallFailure { code: JUIZ_BROKER_ERROR, message: "the topic publisher is closed".to_owned() });
         }
         let write = self.inner.fns().write;
-        let sample = JuizTopicSample::new(encoding, value);
         let h = guard.0;
-        let (code, error) = collect_bytes(|err| guard_call(|| write(h, &sample, err)));
+        let (code, error) = collect_bytes(|err| guard_call(|| write(h, sample, err)));
         if code < 0 {
             return Err(CallFailure { code, message: message_of(code, error) });
         }
@@ -943,18 +965,22 @@ extern "C" fn host_deliver(ctx: *mut c_void, sample: *const JuizTopicSample) -> 
     // SAFETY: ctx は TopicHandleInner の SinkKeep の Box<Arc<TopicDeliverFn>> を指し、topic_unsubscribe が戻るまで有効
     let f = unsafe { &*(ctx as *const Arc<TopicDeliverFn>) };
     // SAFETY: プラグインは sample を呼び出しの間有効に保つ
+    let raw = sample;
     let Some(sample) = (unsafe { sample.as_ref() }) else {
         return JUIZ_BROKER_NULL_ARGUMENT;
     };
-    if (sample.struct_size as usize) < std::mem::size_of::<JuizTopicSample>() {
+    // body_desc (§16.11) を持たない古い表も読む
+    if (sample.struct_size as usize) < TOPIC_SAMPLE_BASE_SIZE {
         return JUIZ_BROKER_HOST_REFUSED;
     }
     // SAFETY: プラグインは value を呼び出しの間有効に保つ
     let Some(value) = (unsafe { sample.value.as_slice() }) else {
         return JUIZ_BROKER_NULL_ARGUMENT;
     };
+    // SAFETY: raw は struct_size バイト読める。body_desc は呼び出しの間有効
+    let desc = unsafe { JuizTopicSample::body_desc_bytes(raw) }.unwrap_or(&[]);
     // ホストの panic を境界の外へ出さない (§16.5)
-    match catch_unwind(AssertUnwindSafe(|| f(sample.encoding, value))) {
+    match catch_unwind(AssertUnwindSafe(|| f(sample.encoding, value, desc))) {
         Ok(code) => code,
         Err(p) => {
             let m = super::panic_message(p.as_ref());
@@ -968,6 +994,11 @@ impl RunningServer {
     /// Topic の口 (§16) を使えるか
     pub fn has_topic_port(&self) -> bool {
         self.entry.topic.is_some()
+    }
+
+    /// プラグインが本体 (画像など、encoding 2、§16.11) を受け取るか (info の topic_encodings に 2 がある)
+    pub fn topic_accepts_bodies(&self) -> bool {
+        self.entry.topic.is_some() && self.entry.info.topic_encodings.contains(&TOPIC_ENCODING_BODY)
     }
 
     fn topic_fns(&self, func: &str) -> JuizResult<TopicFns> {

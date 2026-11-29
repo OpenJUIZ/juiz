@@ -8,6 +8,7 @@
 //!   互換でない subscribe 側はつながらない (§16.4 の取り込むの 2)
 //! - 書き戻さない: 取り込んだ値を、取り込んだブローカーへ書かない (from と to が同じでも回り続けない)
 //! - 読み直す: 起動の後に一覧に足された Topic を、プラグインの知らせ (§16.10) で取り込む
+//! - 画像: 画像の値は本体 (encoding 2、§16.11) で渡り、画像のまま取り込まれる
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -21,6 +22,7 @@ use juiz_sdk::types::{DataType, RecordField, RecordType, TypeSchema};
 const LOOPBACK_PORT: i64 = 5447;
 const ECHO_PORT: i64 = 5448;
 const LATE_PORT: i64 = 5449;
+const IMAGE_PORT: i64 = 5450;
 
 fn setup() {
     let _ = env_logger::try_init();
@@ -168,12 +170,12 @@ fn publish_and_import() -> JuizResult<()> {
         subscribe(system, &listener, "robot1/in")?;
 
         // 出した値が取り込みとして返ってくる (MessagePack で往復する)
-        let written = tcp_test_broker::loopback_written();
+        let written = tcp_test_broker::loopback_written_to("robot1/out");
         talker.lock_mut()?.p_apply("x", jvalue!(1.5).into())?;
         talker.lock()?.execute()?;
         wait_for("the imported value", || !RECEIVED_IN.lock().unwrap().is_empty());
         assert_eq!(RECEIVED_IN.lock().unwrap().clone(), vec![jvalue!({ "x": 1.5, "y": 2.0 })]);
-        assert_eq!(tcp_test_broker::loopback_written(), written + 1);
+        assert_eq!(tcp_test_broker::loopback_written_to("robot1/out"), written + 1);
         Ok(())
     })
 }
@@ -204,7 +206,7 @@ fn imported_values_are_not_written_back() -> JuizResult<()> {
         let listener = create(system, "te_record", "listener0")?;
         subscribe(system, &listener, "echo")?;
 
-        let written = tcp_test_broker::loopback_written();
+        let written = tcp_test_broker::loopback_written_to("echo");
         talker.lock_mut()?.p_apply("x", jvalue!(3.0).into())?;
         talker.lock()?.execute()?;
         // この System の値と、取り込んだ値の 2 つが届く
@@ -213,7 +215,7 @@ fn imported_values_are_not_written_back() -> JuizResult<()> {
         let got = RECEIVED_ECHO.lock().unwrap().clone();
         assert_eq!(got, vec![jvalue!({ "x": 3.0, "y": 2.0 }); 2]);
         // 書いたのは Process の値の 1 回だけ
-        assert_eq!(tcp_test_broker::loopback_written(), written + 1);
+        assert_eq!(tcp_test_broker::loopback_written_to("echo"), written + 1);
         Ok(())
     })
 }
@@ -260,6 +262,68 @@ fn topics_added_later_are_imported() -> JuizResult<()> {
         talker.lock()?.execute()?;
         wait_for("the value of the late import", || !RECEIVED_LATE.lock().unwrap().is_empty());
         assert_eq!(RECEIVED_LATE.lock().unwrap().clone(), vec![jvalue!({ "x": 4.5, "y": 2.0 })]);
+        Ok(())
+    })
+}
+
+static RECEIVED_IMAGE: Mutex<Vec<(u32, u32, Vec<u8>)>> = Mutex::new(Vec::new());
+
+fn make_image(args: CapsuleMap) -> JuizResult<Capsule> {
+    let v = args.get("v")?.lock_as_value(|v| v.as_i64().unwrap_or(0))? as u8;
+    let img = image::RgbImage::from_fn(3, 2, |x, y| image::Rgb([v, x as u8, y as u8]));
+    Ok(Capsule::from(image::DynamicImage::ImageRgb8(img)))
+}
+
+fn record_image(args: CapsuleMap) -> JuizResult<Capsule> {
+    let got = args.get("img")?.lock_as_image(|img| (img.width(), img.height(), img.to_rgb8().into_raw()))?;
+    RECEIVED_IMAGE.lock().unwrap().push(got);
+    Ok(jvalue!(null).into())
+}
+
+/// 画像の値は本体 (§16.11) で書かれ、画像のまま取り込まれる (MessagePack にしない)
+#[test]
+fn images_go_as_bodies() -> JuizResult<()> {
+    setup();
+    let image_schema = TypeSchema::from_data_type(&DataType::Image)?;
+    let schema = serde_json::to_value(&image_schema)?;
+    System::new(jvalue!({
+        "name": "tcptest_topic_image",
+        "option": { "http_broker": { "start": false } },
+        "brokers": [ {
+            "type_name": "tcptest", "host": "127.0.0.1", "port": IMAGE_PORT,
+            "topic_loopback": { "from": "cam/out", "to": "cam/in", "schema": schema }
+        } ]
+    }))?
+    .setup()?
+    .run_and_do_once(|system| {
+        register(
+            system,
+            vec![
+                (
+                    ProcessManifest::new("ti_make").use_memo(false).add_int_arg("v", "", 0).set_output_schema(Some(image_schema.clone()))?,
+                    make_image,
+                ),
+                (ProcessManifest::new("ti_record").use_memo(false).add_image_arg("img", ""), record_image),
+            ],
+        )?;
+        let listener = create(system, "ti_record", "listener0")?;
+        system
+            .core_broker()
+            .lock_mut()?
+            .worker_mut()
+            .process_subscribe_topic(listener.clone(), &"img".to_owned(), TopicManifest::new("cam/in"))?;
+        let camera = create(system, "ti_make", "camera0")?;
+        publish(system, &camera, "cam/out")?;
+        assert_eq!(tcp_test_broker::loopback_published().last().cloned().flatten().as_deref(), Some("image"));
+
+        let bodies = tcp_test_broker::loopback_bodies();
+        camera.lock_mut()?.p_apply("v", jvalue!(200).into())?;
+        camera.lock()?.execute()?;
+        wait_for("the imported image", || !RECEIVED_IMAGE.lock().unwrap().is_empty());
+        let got = RECEIVED_IMAGE.lock().unwrap().clone();
+        let expected = image::RgbImage::from_fn(3, 2, |x, y| image::Rgb([200, x as u8, y as u8])).into_raw();
+        assert_eq!(got, vec![(3, 2, expected)]);
+        assert_eq!(tcp_test_broker::loopback_bodies(), bodies + 1);
         Ok(())
     })
 }

@@ -299,6 +299,22 @@ impl SharedBody {
     pub fn copy_into(&self, dst: &mut [u8]) -> JuizResult<()> {
         self.body.copy_into(dst)
     }
+
+    /// 本体のバイト列を複製せずに f に渡す (画像はロックしたまま、broker-plugin-abi.md §16.11)。
+    /// 共有メモリの本体には使えない
+    pub fn with_bytes<R>(&self, f: impl FnOnce(&[u8]) -> R) -> JuizResult<R> {
+        match &self.body {
+            OutBody::Bytes(b) => Ok(f(b)),
+            OutBody::Image { capsule, len } => capsule.lock_as_image(|img| {
+                let bytes = img.as_bytes();
+                if bytes.len() as u64 != *len {
+                    return Err(anyhow!("the image was changed while it was being sent"));
+                }
+                Ok(f(bytes))
+            })?,
+            OutBody::Shared => Err(anyhow!("the body is in shared memory")),
+        }
+    }
 }
 
 impl OutBody {
