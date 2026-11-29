@@ -398,6 +398,7 @@ Hackage への公開には、Hackage のアカウント(アップロード権限
 - [ROS 2 ブローカー](docs/spec/ros2-broker.md)(issue #664。実装は OpenJUIZ/juiz_ros2_broker)
 - [Manifest と Profile の用語](docs/spec/manifest-profile.md)(issue #503)
 - [ネーミングサービス(名前からブローカーの接続先を引く)](docs/spec/naming.md)(issue #289)
+- [条件付きデータフロー(apply 接続・値なし・`run_on: updated`)](docs/spec/conditional-dataflow.md)(issue #643)
 
 ## ライセンス
 

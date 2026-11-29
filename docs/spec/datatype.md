@@ -220,6 +220,7 @@ Avro 1.11 のスキーマ解決(Schema Resolution)の規則のうち、§4 の�
    - W が `T`、R が `U?` → `T` と `U` が互換なら互換。
    - W が `T?`、R が `U?` → `T` と `U` が互換なら互換。
    - W が `T?`、R が `U`(省略不可) → **互換でない**(`null` が来たら読めないため)。
+     - ただし push・pull・apply の接続を作るときは、`T` と `U` が互換なら互換にする(値なしの `null` は送られず、短絡されるため。[conditional-dataflow.md](conditional-dataflow.md) §4.7、実装は条件付きデータフロー Step 2 #646)。Topic と Composite の定義時の検査は互換でないまま。
    - W が `null`、R が `U?` → 互換。
 8. **レコード**: 次をすべて満たすとき互換。
    - R の完全名が W の完全名と同じか、R の `aliases` に W の完全名がある。
