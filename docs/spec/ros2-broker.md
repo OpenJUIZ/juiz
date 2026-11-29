@@ -195,6 +195,10 @@ brokers:
           direction: from_ros
           type: nav_msgs/msg/OccupancyGrid
           qos: { durability: transient_local, depth: 1 }
+        - juiz: camera/image                    # image の Topic は sensor_msgs/msg/Image(§7.10)
+          direction: to_ros
+          frame_id: camera_optical              # header.frame_id(既定は空)
+          qos: { profile: sensor_data }
 
 broker_proxies:
   - type_name: ros2
@@ -205,6 +209,7 @@ broker_proxies:
 - 1 つの System に `ros2` のブローカーは 1 つ(broker-plugin-abi.md §15 の Step 1 のとおり、今の System は同じ種類を 1 つしか持たない)。2 つのドメインに出したいときは System を分ける。
 - `direction: both` は、同じ名前の topic を出し、取り込みもする(ROS 2 側に書き手と読み手が両方いる topic)。自分の出したものは受け直さない(§9.1)。
 - `direction: none` は `export: typed` のときにその Topic を出さないために書く。
+- `frame_id` は、画像の Topic を `sensor_msgs/msg/Image` で出すときの `header.frame_id`(§7.10)。ほかの Topic では使わない。
 - `topics` に同じ juiz の名前・同じ ROS 名を 2 度書いたらエラー(サーバーが起動しない)。
 - 知らないキーは warn のログに出して無視する(conf の知らないキーの警告、#401 と同じ扱い)。
 - conf の相対パス(`msg_paths`・`type_maps`)は conf のファイルからの相対(app-package.md の conf 相対の規則、#284)。ホストは manifest に conf の親ディレクトリの絶対パス `conf_dir` を足すので(broker-plugin-abi.md §5.5、#667)、ブローカーは相対パスを `conf_dir` からの相対として解決する。`conf_dir` が無い(conf を使わずに System を作った)ときはカレントディレクトリからの相対。
@@ -229,7 +234,7 @@ juiz の schema から ROS の型を組むときの対応。datatype.md §10 の
 | enum | `string`(記号の文字列)。記号を .msg の定数にする | |
 | `map<T>` | 無い。その型を含む Topic は出さない(汎用の型なら出せる) | |
 | `any` | 無い。同上 | |
-| `image` | Topic の型そのものなら Step 7 で `sensor_msgs/msg/Image`。フィールドには来ない(datatype.md §3.3) | |
+| `image` | Topic の型そのものなら `sensor_msgs/msg/Image`(§7.10)。フィールドには来ない(datatype.md §3.3) | |
 
 - 型の名前は §7.8 の規則。juiz_std の型のうち datatype.md §25.2 の表にあるもの(`juiz_std.geometry.Twist` など)は、表を逆に引いて ROS 2 の標準メッセージ(`geometry_msgs/msg/Twist`)にする。値はフィールド名が同じなのでそのまま対応する。
 - ROS の型の組み立て(juiz の schema → ROS の型の記述)は juiz_idl に置き(`juiz_idl::ros2::export`、Step 4)、ブローカーと `juiz idl export-ros2`(Step 5)が同じものを使う。書き出した .msg を ROS 2 でビルドしたときの RIHS01 が、ブローカーの出す RIHS01 と一致しなければならない(Step 5 で確かめる)。
@@ -365,6 +370,60 @@ juiz idl export-ros2 robot.jidl -t acme.robot.Status -o ros2_ws/src       # 型�
 - `--from-system` と .juizapp は `juiz idl` だけが読む(`juiz-idl` は .jidl・.avsc だけ。juiz_idl に HTTP と zip を持ち込まないため)。`--from-system` は型の登録所のレコードを全部読む(juiz_std の型も載っているが、上のとおり起点にしない)。
 - juiz で互換な変更でも ROS では別の型になる(§7.8)。juiz の型を変えたら書き出し直してビルドし直す。
 
+### 7.10 画像など大きなデータ(Step 7)
+
+画像は、値を 1 つずつ変換せずに運ぶ。ホストとブローカーの間は画素の生バイトをポインタで渡し(broker-plugin-abi.md §16.11)、ブローカーはそれを `sensor_msgs/msg/Image` の `data` にそのまま入れる。点群などほかの大きな型は今までどおり値で運ぶ(§7.10.3)。
+
+#### 7.10.1 juiz の画像 → sensor_msgs/msg/Image(出す)
+
+- Topic の型が `image`(その Topic に publish する Process の戻り値の型、datatype.md §3.3)なら、`sensor_msgs/msg/Image` で出す。`topics[].type` に別の型を書いたら出さず warn。汎用の型(§8)にはしない。
+- 値は `header.stamp` = 書いた時刻(ブローカーの時計)、`header.frame_id` = conf の `topics[].frame_id`(既定は空)、`height`・`width`、`encoding` は下の表、`is_bigendian` = 0、`step` = 本体の `stride`、`data` = 画素のバイト列。
+- 型の無い Topic に画像を書く Process(戻り値の型を書いていない Process)の画像は出さない(Topic の型が `image` でないため)。
+
+| juiz の形式(large-data.md §3.4) | ROS の `encoding` |
+|---|---|
+| `l8` / `la8` | `mono8` / `8UC2` |
+| `rgb8` / `rgba8` | `rgb8` / `rgba8` |
+| `l16` / `la16` | `mono16` / `16UC2` |
+| `rgb16` / `rgba16` | `rgb16` / `rgba16` |
+| `rgb32f` / `rgba32f` | `32FC3` / `32FC4` |
+
+#### 7.10.2 sensor_msgs/msg/Image → juiz の画像(取り込む)
+
+- `type: sensor_msgs/msg/Image` の取り込みは、既定で型 `image` の Topic にする(`image` の引数の Process がそのままつながる)。`header` は捨てる。`header` も要るとき、または juiz に無い形式の画像を受けるときは、対応表(§7.4)に `- ros: sensor_msgs/msg/Image` と `std_map: false` を書くと、今までどおりレコード `ros2.sensor_msgs.msg.Image`(`data` は `bytes`)で取り込む。`juiz idl import-ros2` は今までどおりレコードにする(datatype.md §25.1。juiz の型の記述に `image` のフィールドは書けないため)。
+- ホストが本体を受け取れない(#672 より前の juiz、broker-plugin-abi.md §16.11)ときは、info のログを 1 回出してレコードで取り込む。
+- `encoding` は次のとおり juiz の形式にする。BGR の並びは RGB に並べ替え、`is_bigendian` = 1 の 16 bit・32 bit の値はリトルエンディアンに並べ直す(このときだけ画素を写す。行の終わりの余白も詰める)。それ以外は `data` を `step` のまま渡し、余白はホストが取り除く。
+
+| ROS の `encoding` | juiz の形式 |
+|---|---|
+| `mono8`・`8UC1` / `8UC2` | `l8` / `la8` |
+| `rgb8`・`8UC3`・`bgr8` / `rgba8`・`8UC4`・`bgra8` | `rgb8` / `rgba8` |
+| `mono16`・`16UC1` / `16UC2` | `l16` / `la16` |
+| `rgb16`・`16UC3`・`bgr16` / `rgba16`・`16UC4`・`bgra16` | `rgb16` / `rgba16` |
+| `32FC3` / `32FC4` | `rgb32f` / `rgba32f` |
+
+- 表に無い `encoding`(`32FC1` の深度画像、`bayer_*`、`yuv422` など)と、`step`・`data` の長さが合わない標本は捨てる(Topic ごとに最初の 1 回は warn、以後は debug、§7.3)。深度画像は `16UC1`(mm)なら `l16` で届く。`32FC1` を受けたいときはレコードで取り込む。
+- `8UC3`・`8UC4` はチャンネルの意味が決まっていないので、並べ替えずに RGB・RGBA として渡す。
+
+#### 7.10.3 CompressedImage と PointCloud2
+
+- **`sensor_msgs/msg/CompressedImage`** は値で運ぶ(レコード `ros2.sensor_msgs.msg.CompressedImage`、`format`・`data` の `bytes`)。圧縮した画像は小さい(720p の JPEG で 100 KB ほど)ので、base64 の重さは小さい。ブローカーは開かない(JPEG・PNG を開いて `image` にするのは、ユーザーの Process で、§7.5 と同じ考え)。juiz の画像を圧縮して出したいときも Process を挟む。
+- **`sensor_msgs/msg/PointCloud2`** も値で運ぶ(レコード `ros2.sensor_msgs.msg.PointCloud2`、`fields` は `PointField` の配列、`data` は `bytes`)。juiz に点群の型が無く、フィールドの並びは点群ごとに違うため。`data` は MessagePack の中で base64 の文字列になるので、画像より遅い(§7.10.4 の数字)。生バイトで運ぶのは、juiz に点群の型(か、バイト列のカプセル、large-data.md §9)ができたときに決める(§14)。
+- `Image`・`CompressedImage`・`PointCloud2`・`PointField` の .msg はブローカーに同梱する(§7.1 の標準メッセージと同じ、NOTICE)。ROS 2 を入れていない機械でも取り込める・出せる。
+
+#### 7.10.4 速さ
+
+juiz_ros2_broker の ROS 2 CI(ros:jazzy、GitHub の ubuntu-24.04 ランナー、4 コア Xeon 6975P-C、2026-11-29、`scripts/ros2-image-bench.sh`)。rclpy のノードが `/image_in`(`/cloud_in`)に 1 つ書き、中継が `/image_out`(`/cloud_out`)に書き戻したものを受けるまでの時間(30 回の中央値、ms)。「juiz」は juiz の中継(取り込み → `image` の Process → 出す、`examples/ros2_image_relay.rs`)、「rclpy」は同じことを rclpy のノードでした ROS 2 同士の中継(同じ rmw 同士)。同じマシンの中。
+
+| 値 | juiz(Cyclone DDS) | rclpy(Cyclone DDS) | juiz(Fast DDS) | rclpy(Fast DDS) |
+|---|---|---|---|---|
+| 720p rgb8 の画像(2.8 MB) | 5.6 | 5.1 | 5.7 | 6.0 |
+| 4K rgb8 の画像(24.9 MB) | 137 | 89 | 86 | 54 |
+| PointCloud2 10 万点(1.6 MB、値の道) | 9.0 | 3.1 | 8.0 | 1.9 |
+
+- 720p は ROS 2 同士とほぼ同じ。4K は 1.5 倍ほどかかる(rustorb-dds の UDP での分割と組み立て。ROS 2 同士は同じマシンの共有メモリの経路を使えることがある)。速くするのは rustorb-dds の側(大きな標本の送り方、共有メモリの経路)。
+- PointCloud2 は値の道(`data` が MessagePack の中で base64 の文字列になる)なので 3〜4 倍かかる。生バイトの道は §14。
+
 ## 8. 汎用の型 juiz_msgs/msg/Value(Step 5)
 
 型の無い Topic や ROS の型に組めない型(`map`・`any` を含む)を、opt-in で出すための ROS の型。juiz 同士が ROS 2 の網を通るときにも使える。
@@ -484,7 +543,8 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 
 - ROS 2 の action・parameter・ライフサイクル、ノードとしての標準のサービスを出すこと(型記述サービスだけは出す、§7.7)。
 - ROS 2 の service と juiz の Process の対応(Step 8 #673 で決めて、この文書に足す)。
-- 画像など大きなデータ(`sensor_msgs/msg/Image`・`PointCloud2` と `image` の Topic、境界でのコピーを増やさない口)。Step 7 #672 で決めて、この文書と broker-plugin-abi.md §16 に足す。
+- `PointCloud2` などの `uint8[]` を、MessagePack(base64)を通さずに生バイトで運ぶこと。`CompressedImage` を開いて juiz の `image` にすること(§7.10.3)。
+- juiz に無い画素の形式(`32FC1` の深度画像、Bayer、YUV)を `image` にすること(§7.10.2)。
 - `/tf`・`/tf_static` と Transformations のつなぎ。
 - DDS Security(rustorb-dds の feature `security`)。最初は平文で、信頼できる網の中で使う(Zenoh と同じ)。
 - rmw_zenoh の相手(ROS 2 側を rmw_zenoh にした網)。
@@ -503,12 +563,21 @@ DDS-RPC をバイト列の型(`sequence<octet>`)で使うこと(§4.1)は、今�
 | 4 ROS 2 の Topic の層(両向き)と CI | #669 | §5、§6、§7.1〜§7.6、§7.8、§9、§10、§11 |
 | 5 `juiz idl export-ros2` と汎用の型 | #670 | §7.1 の export、§7.8、§7.9、§8 |
 | 6 型記述サービス | #671 | §7.7 |
-| 7 画像など大きなデータ | #672 | §14 の画像(決めて足す) |
+| 7 画像など大きなデータ | #672 | §6 の `frame_id`、§7.10、broker-plugin-abi.md §16.11 |
 | 8 Process ↔ ROS service | #673 | §14 の service(決めて足す) |
 | 9 公式サイトのガイド | site#131 | §6、§7.4、§7.5、§9.2 |
 | 10 サンプルとリリース | #674 | – |
 
 ## 16. 計画から変えたこと・細かく決めたこと
+
+Step 7(#672)で決めたこと:
+
+- **画像は ABI の新しい値の形(encoding 2、本体)で、複製せずに渡す**(broker-plugin-abi.md §16.11)。Step 0 で残した `juiz_topic_sample` の後ろに本体の説明 `body_desc` を足した。説明は large-data.md §3.4 のフレームの本体の説明と同じ形にし、ホストはフレームと同じ読み書きの道具(`juiz_sdk::frame`)を使う。issue の「境界でのコピーを増やさない口」はこれ。ホストからブローカーへは複製なし、ブローカーの中で DynamicData にするときに 1 回写す(rustorb-dds の `uint8[]` はバイト列のまま持つ、rustorb-dds #120)。
+- **受け取れるかは両方が知らせる**(info と manifest の `topic_encodings`)。新しいブローカーを古い juiz で動かしたときは、画像を出さず、ROS の画像はレコードで取り込む(今までの振る舞い)。
+- **`sensor_msgs/msg/Image` の取り込みは既定で `image` にした**(§7.10.2)。Step 4 ではレコード `ros2.sensor_msgs.msg.Image` で取り込んでいた。レコードに戻すのは対応表の `std_map: false`(juiz_std への置き換えをやめるのと同じ書き方)。`header` は捨てる。
+- **BGR は RGB に並べ替える**(§7.10.2)。juiz の画像に BGR が無いため(large-data.md §3.4、#253 と同じ)。ROS の `bgr8` のカメラから受けるときだけ画素を写す。
+- **CompressedImage と PointCloud2 は値で運ぶ**(§7.10.3)。新しい実装は .msg の同梱だけ。PointCloud2 の生バイトの道は §14 に残した。
+- **conf に `topics[].frame_id` を足した**(§6)。juiz の画像には座標系が無いため。
 
 Step 6(#671)で決めたこと:
 

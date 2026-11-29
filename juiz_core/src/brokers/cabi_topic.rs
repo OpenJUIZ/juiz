@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use juiz_sdk::broker_cabi::host::{RunningServer, TopicPublisherHandle, TopicSubscriberHandle};
-use juiz_sdk::broker_cabi::{TopicInfo, JUIZ_BROKER_HOST_REFUSED, JUIZ_OK, TOPIC_ENCODING_MSGPACK};
+use juiz_sdk::broker_cabi::{TopicInfo, JUIZ_BROKER_HOST_REFUSED, JUIZ_OK, TOPIC_ENCODING_BODY, TOPIC_ENCODING_MSGPACK};
+use juiz_sdk::frame::{capsule_from_body_bytes, BodyDesc, SharedBody};
 use juiz_sdk::identifier::split_namespace;
 use juiz_sdk::types::TypeSchema;
 
@@ -124,7 +125,8 @@ impl CabiTopicPort {
         let info = topic_info(name, schema.as_ref())?;
         let key = self.key.clone();
         let target = topic.clone();
-        let deliver = Arc::new(move |encoding: u32, bytes: &[u8]| -> i64 { deliver(&target, &key, encoding, bytes) });
+        let deliver =
+            Arc::new(move |encoding: u32, bytes: &[u8], desc: &[u8]| -> i64 { deliver(&target, &key, encoding, bytes, desc) });
         let sub = {
             let server = self.server.lock().unwrap_or_else(|e| e.into_inner());
             let Some(server) = server.as_ref() else {
@@ -202,19 +204,33 @@ fn topic_info(name: &str, schema: Option<&TypeSchema>) -> JuizResult<TopicInfo> 
 }
 
 /// 取り込んだ値を Topic に push する (§16.4 の取り込むの 3)
-fn deliver(topic: &TopicPtr, key: &str, encoding: u32, bytes: &[u8]) -> i64 {
-    if encoding != TOPIC_ENCODING_MSGPACK {
-        log::debug!("{key}: topic '{}': encoding {encoding} is not supported", topic.name());
-        return JUIZ_BROKER_HOST_REFUSED;
-    }
-    let value: Value = match rmp_serde::from_slice(bytes) {
-        Ok(v) => v,
-        Err(e) => {
-            log::debug!("{key}: topic '{}': the value is not readable MessagePack ({e})", topic.name());
+fn deliver(topic: &TopicPtr, key: &str, encoding: u32, bytes: &[u8], desc: &[u8]) -> i64 {
+    let capsule = match encoding {
+        TOPIC_ENCODING_MSGPACK => match rmp_serde::from_slice::<Value>(bytes) {
+            Ok(v) => CapsulePtr::from(v),
+            Err(e) => {
+                log::debug!("{key}: topic '{}': the value is not readable MessagePack ({e})", topic.name());
+                return JUIZ_BROKER_HOST_REFUSED;
+            }
+        },
+        // 本体 (§16.11)。説明どおりに画像 (や数の配列) を作る。共有メモリの本体は受け付けない
+        TOPIC_ENCODING_BODY => match serde_json::from_slice::<BodyDesc>(desc)
+            .map_err(|e| format!("the body description is not valid ({e})"))
+            .and_then(|d| if d.shm().is_some() { Err("the body is in shared memory".to_owned()) } else { Ok(d) })
+            .and_then(|d| capsule_from_body_bytes(&d, bytes).map_err(|e| format!("{e:#}")))
+        {
+            Ok(c) => CapsulePtr::from(c),
+            Err(e) => {
+                log::debug!("{key}: topic '{}': the body is not readable. {e}", topic.name());
+                return JUIZ_BROKER_HOST_REFUSED;
+            }
+        },
+        _ => {
+            log::debug!("{key}: topic '{}': encoding {encoding} is not supported", topic.name());
             return JUIZ_BROKER_HOST_REFUSED;
         }
     };
-    if let Err(e) = topic.push_from_external(CapsulePtr::from(value), key) {
+    if let Err(e) = topic.push_from_external(capsule, key) {
         log::debug!("{key}: topic '{}': pushing an imported value failed. {e:#}", topic.name());
     }
     JUIZ_OK
@@ -252,6 +268,7 @@ impl TopicPort for CabiTopicPort {
                 match server.as_ref().map(|s| s.topic_publish(&info)) {
                     Some(Ok(Some(handle))) => Some(Arc::new(CabiTopicWriter {
                         key: self.key.clone(),
+                        bodies: server.as_ref().is_some_and(|s| s.topic_accepts_bodies()),
                         handle,
                         closed: self.closed.clone(),
                         warned: AtomicBool::new(false),
@@ -291,6 +308,8 @@ impl TopicPort for CabiTopicPort {
 struct CabiTopicWriter {
     key: String,
     handle: TopicPublisherHandle,
+    /// プラグインが本体 (画像、§16.11) を受け取るか
+    bodies: bool,
     /// 口 (ブローカー) が止まったか
     closed: Arc<AtomicBool>,
     /// 書くのに失敗したことを warn で出したか (最初の 1 回だけ warn、以後は debug、§16.4 の出すの 3)
@@ -308,10 +327,20 @@ impl ExternalTopicWriter for CabiTopicWriter {
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
-        // 渡すのは Capsule::Value だけ。Image・Native は Step 7 (#672) まで渡さない (§16.3)
+        // 画像は本体 (§16.11) で、複製せずに渡す。プラグインが受け取らなければ渡さない
+        if value.is_image().unwrap_or(false) {
+            if !self.bodies {
+                if !self.skipped_kind.swap(true, Ordering::SeqCst) {
+                    log::debug!("{}: topic '{topic}': the broker does not take images; images are not written outside juiz", self.key);
+                }
+                return;
+            }
+            return self.write_body(topic, value);
+        }
+        // Native は渡さない (§16.3)
         if !value.is_value().unwrap_or(false) {
             if !self.skipped_kind.swap(true, Ordering::SeqCst) {
-                log::debug!("{}: topic '{topic}': only values (not images or native values) are written outside juiz", self.key);
+                log::debug!("{}: topic '{topic}': only values and images (not native values) are written outside juiz", self.key);
             }
             return;
         }
@@ -327,6 +356,23 @@ impl ExternalTopicWriter for CabiTopicWriter {
 }
 
 impl CabiTopicWriter {
+    fn write_body(&self, topic: &str, value: &CapsulePtr) {
+        let body = match SharedBody::from_capsule(value) {
+            Ok(Some(b)) => b,
+            Ok(None) => return self.failed(topic, "the image has no body"),
+            Err(e) => return self.failed(topic, &format!("{e:#}")),
+        };
+        let desc = match serde_json::to_vec(&body.desc) {
+            Ok(d) => d,
+            Err(e) => return self.failed(topic, &e.to_string()),
+        };
+        match body.with_bytes(|bytes| self.handle.write_body(&desc, bytes)) {
+            Ok(Ok(())) => {}
+            Ok(Err(f)) => self.failed(topic, &f.message),
+            Err(e) => self.failed(topic, &format!("{e:#}")),
+        }
+    }
+
     /// 書けなくても Topic の push はエラーにしない。最初の 1 回は warn、以後は debug (#301 と同じ考え)
     fn failed(&self, topic: &str, message: &str) {
         if self.warned.swap(true, Ordering::SeqCst) {

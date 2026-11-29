@@ -147,7 +147,9 @@ pub struct Server {
     late: Option<JoinHandle<()>>,
 }
 
-type Route = Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>;
+/// 送る値。本体 (画像など、§16.11) なら説明付き
+type Routed = (Option<juiz_sdk::frame::BodyDesc>, Vec<u8>);
+type Route = Arc<Mutex<Option<mpsc::Sender<Routed>>>>;
 
 /// conf の topic_loopback
 struct Loopback {
@@ -180,15 +182,27 @@ impl Loopback {
 
 /// `from` に出した値を `to` の取り込みのスレッドへ送る
 struct LoopbackPublisher {
+    /// `from` の Topic の名前 (数え上げ用)
+    topic: String,
     route: Route,
 }
 
 impl TopicPublisher for LoopbackPublisher {
     fn write(&self, value: &[u8]) -> Result<(), BrokerError> {
         LOOPBACK_WRITTEN.fetch_add(1, Ordering::SeqCst);
+        *WRITTEN_TO.lock().unwrap_or_else(|e| e.into_inner()).entry(self.topic.clone()).or_default() += 1;
         // 待たずに戻る (§16.5)
         if let Some(tx) = self.route.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            let _ = tx.send(value.to_vec());
+            let _ = tx.send((None, value.to_vec()));
+        }
+        Ok(())
+    }
+
+    /// 本体 (画像、§16.11) もそのまま返す
+    fn write_body(&self, desc: &juiz_sdk::frame::BodyDesc, body: &[u8]) -> Result<(), BrokerError> {
+        LOOPBACK_BODIES.fetch_add(1, Ordering::SeqCst);
+        if let Some(tx) = self.route.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let _ = tx.send((Some(desc.clone()), body.to_vec()));
         }
         Ok(())
     }
@@ -217,6 +231,20 @@ pub fn loopback_written() -> u64 {
 }
 
 static LOOPBACK_WRITTEN: AtomicU64 = AtomicU64::new(0);
+
+/// Topic `from` に書かれた値の数 (テスト用。並行に走るほかのテストの値を数えない)
+pub fn loopback_written_to(topic: &str) -> u64 {
+    WRITTEN_TO.lock().unwrap_or_else(|e| e.into_inner()).get(topic).copied().unwrap_or(0)
+}
+
+static WRITTEN_TO: Mutex<std::collections::BTreeMap<String, u64>> = Mutex::new(std::collections::BTreeMap::new());
+
+/// `from` に書かれた本体 (画像、§16.11) の数 (テスト用。loopback_written とは別に数える)
+pub fn loopback_bodies() -> u64 {
+    LOOPBACK_BODIES.load(Ordering::SeqCst)
+}
+
+static LOOPBACK_BODIES: AtomicU64 = AtomicU64::new(0);
 
 /// `from` に topic_publish が呼ばれた回数分の、渡された型の名前 (型が無ければ None。テスト用)
 pub fn loopback_published() -> Vec<Option<String>> {
@@ -312,6 +340,7 @@ fn serve(stream: TcpStream, peer: SocketAddr, host: ServerHost, stop: &AtomicBoo
 
 impl ServerHandle for Server {
     const TOPICS: bool = true;
+    const TOPIC_BODIES: bool = true;
 
     fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> {
         if !self.ready.load(Ordering::SeqCst) {
@@ -330,7 +359,7 @@ impl ServerHandle for Server {
                 let schema = topic.schema.as_ref().and_then(|s| s["name"].as_str()).map(|s| s.to_owned());
                 LOOPBACK_PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).push(schema);
                 log::debug!("tcptest: publishing topic '{}' (schema: {:?})", topic.name, topic.schema.as_ref().map(|s| &s["name"]));
-                Ok(Some(Box::new(LoopbackPublisher { route: self.route.clone() })))
+                Ok(Some(Box::new(LoopbackPublisher { topic: topic.name.clone(), route: self.route.clone() })))
             }
             _ => Ok(None),
         }
@@ -339,13 +368,17 @@ impl ServerHandle for Server {
     fn topic_subscribe(&self, topic: TopicInfo, sink: TopicSink) -> Result<Option<Box<dyn TopicSubscriber>>, BrokerError> {
         match self.loopback.as_ref() {
             Some(lb) if lb.to == topic.name => {
-                let (tx, rx) = mpsc::channel::<Vec<u8>>();
+                let (tx, rx) = mpsc::channel::<Routed>();
                 *self.route.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
                 let name = topic.name.clone();
                 let thread = std::thread::Builder::new().name("tcptest_topic".to_owned()).spawn(move || {
                     // 送り口が外れると rx が終わる
-                    for v in rx {
-                        if let Err(e) = sink.deliver(&v) {
+                    for (desc, v) in rx {
+                        let r = match desc {
+                            Some(d) => sink.deliver_body(&d, &v),
+                            None => sink.deliver(&v),
+                        };
+                        if let Err(e) = r {
                             log::debug!("tcptest: topic '{name}': deliver failed. {e}");
                         }
                     }

@@ -11,6 +11,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::frame::BodyDesc;
 
 /// 取り込む Topic 1 つ (`topic_imports` の一覧の要素、§16.2)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +42,12 @@ pub struct TopicInfo {
 pub trait TopicPublisher: Send + Sync {
     /// 値 (MessagePack、§16.3) を 1 つ書く。相手が受け取るのを待たずに戻ること。並行に呼ばれてよい (§16.5)
     fn write(&self, value: &[u8]) -> Result<(), BrokerError>;
+
+    /// 本体 (画像など、encoding 2、§16.11) を 1 つ書く。desc は本体の説明 (large-data.md §3.4)、body はその生バイト。
+    /// ホストは [`ServerHandle::TOPIC_BODIES`] が true のときだけ呼ぶ。既定は断る
+    fn write_body(&self, _desc: &BodyDesc, _body: &[u8]) -> Result<(), BrokerError> {
+        Err(BrokerError::error("this topic does not take bodies (images)"))
+    }
 }
 
 /// 取り込んでいる Topic。落とすと topic_unsubscribe。
@@ -85,14 +92,31 @@ impl TopicSink {
         let deliver = s.deliver.expect("checked in from_raw");
         let sample = JuizTopicSample::new(TOPIC_ENCODING_MSGPACK, value);
         let code = deliver(s.ctx, &sample);
-        if code < 0 {
-            return Err(BrokerError::with_code(
-                code,
-                format!("the host returned {code} ({})", error_code_name(code)),
-            ));
-        }
-        Ok(())
+        host_result(code)
     }
+
+    /// 本体 (画像など、encoding 2、§16.11) を 1 つ juiz の Topic に push する。deliver と同じく push が終わるまで戻らない。
+    /// ホストが本体を受け取れるのは、server_start の manifest に `"topic_encodings"` の 2 があるとき
+    /// ([`super::host_accepts_topic_bodies`])。受け取れないホストは `JUIZ_BROKER_HOST_REFUSED` を返す
+    pub fn deliver_body(&self, desc: &BodyDesc, body: &[u8]) -> Result<(), BrokerError> {
+        // SAFETY: from_raw で確かめた。topic_unsubscribe まで有効
+        let s = unsafe { &*self.raw };
+        let deliver = s.deliver.expect("checked in from_raw");
+        let desc = serde_json::to_vec(desc).map_err(|e| BrokerError::error(e.to_string()))?;
+        let sample = JuizTopicSample::body(&desc, body);
+        let code = deliver(s.ctx, &sample);
+        host_result(code)
+    }
+}
+
+fn host_result(code: i64) -> Result<(), BrokerError> {
+    if code < 0 {
+        return Err(BrokerError::with_code(
+            code,
+            format!("the host returned {code} ({})", error_code_name(code)),
+        ));
+    }
+    Ok(())
 }
 
 fn read_topic_info(topic_json: JuizBytes) -> Result<TopicInfo, BrokerError> {
@@ -108,6 +132,7 @@ fn no_topic_port<T: BrokerPlugin>() -> BrokerError {
 /// export_broker_plugin! が表に入れる Topic の口の 6 つの関数 (§16.1)
 pub mod glue {
     use super::*;
+use crate::frame::BodyDesc;
 
     /// publisher のハンドル (Box::into_raw した Box<Box<dyn TopicPublisher>>)
     type PublisherBox = Box<dyn TopicPublisher>;
@@ -170,15 +195,23 @@ pub mod glue {
             let p = unsafe { (publisher as *const PublisherBox).as_ref() }.ok_or_else(null)?;
             // SAFETY: ホストは sample を呼び出しの間有効に保つ
             let sample = unsafe { sample.as_ref() }.ok_or_else(null)?;
-            if (sample.struct_size as usize) < std::mem::size_of::<JuizTopicSample>() {
+            if (sample.struct_size as usize) < TOPIC_SAMPLE_BASE_SIZE {
                 return Err(BrokerError::error(format!("the topic sample is {} bytes", sample.struct_size)));
-            }
-            if sample.encoding != TOPIC_ENCODING_MSGPACK {
-                return Err(BrokerError::error(format!("the topic encoding {} is not supported", sample.encoding)));
             }
             // SAFETY: ホストは value を呼び出しの間有効に保つ
             let value = unsafe { sample.value.as_slice() }.ok_or_else(null)?;
-            p.write(value)
+            match sample.encoding {
+                TOPIC_ENCODING_MSGPACK => p.write(value),
+                TOPIC_ENCODING_BODY => {
+                    // SAFETY: sample は struct_size バイト読める。body_desc は呼び出しの間有効
+                    let desc = unsafe { JuizTopicSample::body_desc_bytes(sample) }
+                        .ok_or_else(|| BrokerError::error("the topic sample has no body description"))?;
+                    let desc: BodyDesc = serde_json::from_slice(desc)
+                        .map_err(|e| BrokerError::error(format!("the body description is not valid ({e})")))?;
+                    p.write_body(&desc, value)
+                }
+                e => Err(BrokerError::error(format!("the topic encoding {e} is not supported"))),
+            }
         })
     }
 

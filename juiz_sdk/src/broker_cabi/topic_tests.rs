@@ -12,8 +12,10 @@ use crate::prelude::*;
 
 struct MemTopicBroker;
 
+/// 出した値 (本体なら説明付き、§16.11)
+type Routed = (Option<crate::frame::BodyDesc>, Vec<u8>);
 /// 出した値の行き先 (取り込みのスレッドへの送り口)。Topic の名前 → 送り口
-type Routes = Arc<Mutex<HashMap<String, mpsc::Sender<Vec<u8>>>>>;
+type Routes = Arc<Mutex<HashMap<String, mpsc::Sender<Routed>>>>;
 
 struct MemTopicServer {
     /// 出した値をどの Topic の取り込みに返すか (from → to)
@@ -65,7 +67,14 @@ impl TopicPublisher for MemPublisher {
             return Err(BrokerError::error("write failed on purpose"));
         }
         if let Some(tx) = self.routes.lock().unwrap().get(&self.to) {
-            let _ = tx.send(value.to_vec());
+            let _ = tx.send((None, value.to_vec()));
+        }
+        Ok(())
+    }
+
+    fn write_body(&self, desc: &crate::frame::BodyDesc, body: &[u8]) -> Result<(), BrokerError> {
+        if let Some(tx) = self.routes.lock().unwrap().get(&self.to) {
+            let _ = tx.send((Some(desc.clone()), body.to_vec()));
         }
         Ok(())
     }
@@ -93,6 +102,7 @@ impl ServerHandle for MemTopicServer {
     fn stop(self) {}
 
     const TOPICS: bool = true;
+    const TOPIC_BODIES: bool = true;
 
     fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> {
         Ok(vec![TopicDecl { name: self.loopback.1.clone(), schema: self.schema.clone() }])
@@ -112,11 +122,15 @@ impl ServerHandle for MemTopicServer {
         if topic.name != self.loopback.1 {
             return Ok(None);
         }
-        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        let (tx, rx) = mpsc::channel::<Routed>();
         self.routes.lock().unwrap().insert(topic.name.clone(), tx);
         let thread = std::thread::spawn(move || {
-            for v in rx {
-                if let Err(e) = sink.deliver(&v) {
+            for (desc, v) in rx {
+                let r = match desc {
+                    Some(d) => sink.deliver_body(&d, &v),
+                    None => sink.deliver(&v),
+                };
+                if let Err(e) = r {
                     log::debug!("memtopic: deliver failed. {e}");
                 }
             }
@@ -140,9 +154,12 @@ fn info_has_topic_and_mem_broker_does_not() {
     let e = entry();
     assert_eq!(e.info().topic, Some(TOPIC_PORT_VERSION));
     assert!(e.has_topic_port());
+    // 本体を受け取るブローカーは topic_encodings に 2 を書く (§16.11)
+    assert_eq!(e.info().topic_encodings, vec![TOPIC_ENCODING_MSGPACK, TOPIC_ENCODING_BODY]);
     // Topic の口を書かないブローカー (tests.rs の mem) は "topic" を書かない
     let mem = unsafe { BrokerEntry::load(super::tests::broker_factory_cabi, "mem (test)", None) }.unwrap();
     assert_eq!(mem.info().topic, None);
+    assert_eq!(mem.info().topic_encodings, vec![TOPIC_ENCODING_MSGPACK]);
     assert!(!mem.has_topic_port());
     let server = mem.start_server(&jvalue!({}), Arc::new(EchoHandler::default())).unwrap();
     assert!(!server.has_topic_port());
@@ -165,19 +182,20 @@ fn publish_write_and_deliver() {
     let imports = server.topic_imports().unwrap();
     assert_eq!(imports, vec![TopicDecl { name: "in".to_owned(), schema: Some(schema.clone()) }]);
 
-    let (tx, rx) = mpsc::channel::<(u32, Vec<u8>)>();
+    assert!(server.topic_accepts_bodies());
+    let (tx, rx) = mpsc::channel::<(u32, Vec<u8>, Vec<u8>)>();
     let tx = Mutex::new(tx);
     let sub = server
         .topic_subscribe(
             &info("in", Some(schema.clone())),
-            Arc::new(move |encoding, v: &[u8]| {
+            Arc::new(move |encoding, v: &[u8], desc: &[u8]| {
                 if v == b"refuse" {
                     return JUIZ_BROKER_HOST_REFUSED;
                 }
                 if v == b"panic" {
                     panic!("deliver panicked");
                 }
-                tx.lock().unwrap().send((encoding, v.to_vec())).unwrap();
+                tx.lock().unwrap().send((encoding, v.to_vec(), desc.to_vec())).unwrap();
                 JUIZ_OK
             }),
         )
@@ -185,16 +203,27 @@ fn publish_write_and_deliver() {
         .expect("memtopic subscribes 'in'");
     // 出さない Topic は None
     assert!(server.topic_publish(&info("other", None)).unwrap().is_none());
-    assert!(server.topic_subscribe(&info("other", None), Arc::new(|_, _| JUIZ_OK)).unwrap().is_none());
+    assert!(server.topic_subscribe(&info("other", None), Arc::new(|_, _, _| JUIZ_OK)).unwrap().is_none());
 
     let publisher = server.topic_publish(&info("out", None)).unwrap().expect("memtopic publishes 'out'");
     publisher.write(TOPIC_ENCODING_MSGPACK, b"\x01").unwrap();
-    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), (TOPIC_ENCODING_MSGPACK, b"\x01".to_vec()));
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), (TOPIC_ENCODING_MSGPACK, b"\x01".to_vec(), vec![]));
     // 断った値・panic した値の後も届く
     publisher.write(TOPIC_ENCODING_MSGPACK, b"refuse").unwrap();
     publisher.write(TOPIC_ENCODING_MSGPACK, b"panic").unwrap();
     publisher.write(TOPIC_ENCODING_MSGPACK, b"\x02").unwrap();
     assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().1, b"\x02".to_vec());
+
+    // 本体 (§16.11): 説明と生バイトがそのまま往復する
+    let desc = br#"{"kind":"image","width":2,"height":1,"format":"l8","stride":2}"#;
+    publisher.write_body(desc, &[7, 9]).unwrap();
+    let (enc, body, got) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!((enc, body), (TOPIC_ENCODING_BODY, vec![7, 9]));
+    let got: crate::frame::BodyDesc = serde_json::from_slice(&got).unwrap();
+    assert_eq!(got, serde_json::from_slice(desc).unwrap());
+    // 読めない説明はグルーが断る
+    let f = publisher.write_body(b"{", &[1]).unwrap_err();
+    assert!(f.message.contains("body description"), "{f}");
 
     // プラグインの失敗はコードと文になる
     let f = publisher.write(TOPIC_ENCODING_MSGPACK, b"fail").unwrap_err();
@@ -348,4 +377,31 @@ fn old_host_table_has_no_imports_changed() {
     assert!(!host.topic_imports_changed());
     let small = JuizBrokerServerHost { struct_size: (BROKER_SERVER_HOST_BASE_SIZE - 1) as u32, ..table };
     assert!(unsafe { ServerHost::from_raw(&small) }.is_err());
+}
+
+/// body_desc を持たない古い表 (#672 より前) の値も、グルーとホストが読む (§16.11)
+#[test]
+fn old_topic_samples_are_read() {
+    let routes: Routes = Arc::default();
+    let (tx, rx) = mpsc::channel::<Routed>();
+    routes.lock().unwrap().insert("in".to_owned(), tx);
+    let p: Box<Box<dyn TopicPublisher>> = Box::new(Box::new(MemPublisher { to: "in".to_owned(), routes }));
+    let ptr = Box::into_raw(p) as *mut std::ffi::c_void;
+    let mut sample = JuizTopicSample::new(TOPIC_ENCODING_MSGPACK, b"\x05");
+    sample.struct_size = TOPIC_SAMPLE_BASE_SIZE as u32;
+    let code = glue::topic_write(ptr, &sample, std::ptr::null());
+    assert_eq!(code, JUIZ_OK);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), (None, b"\x05".to_vec()));
+    // 古い表の本体は説明が無いので断る
+    sample.encoding = TOPIC_ENCODING_BODY;
+    assert!(glue::topic_write(ptr, &sample, std::ptr::null()) < 0);
+    glue::topic_unpublish(ptr);
+    assert_eq!(unsafe { JuizTopicSample::body_desc_bytes(&sample) }, None);
+}
+
+#[test]
+fn host_bodies_in_manifest() {
+    assert!(host_accepts_topic_bodies(&jvalue!({ "topic_encodings": [1, 2] })));
+    assert!(!host_accepts_topic_bodies(&jvalue!({ "topic_encodings": [1] })));
+    assert!(!host_accepts_topic_bodies(&jvalue!({})));
 }

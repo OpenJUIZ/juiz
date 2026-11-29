@@ -182,12 +182,21 @@ pub const BROKER_SERVER_HOST_BASE_SIZE: usize = std::mem::offset_of!(JuizBrokerS
 /// Topic の値 1 つ (§16.1)
 #[repr(C)]
 pub struct JuizTopicSample {
-    /// sizeof(JuizTopicSample)。Step 7 で後ろに足す
+    /// sizeof(JuizTopicSample)。読む側は [`TOPIC_SAMPLE_BASE_SIZE`] 以上なら読み、
+    /// body_desc は struct_size が含むときだけ読む (§16.11)
     pub struct_size: u32,
-    /// 1: MessagePack の値 (§16.3、[`TOPIC_ENCODING_MSGPACK`])
+    /// 1: MessagePack の値 (§16.3、[`TOPIC_ENCODING_MSGPACK`])。
+    /// 2: 本体 (画像などの生バイト、§16.11、[`TOPIC_ENCODING_BODY`])
     pub encoding: u32,
+    /// encoding 1 では MessagePack、2 では本体のバイト列
     pub value: JuizBytes,
+    /// encoding 2 のときの本体の説明 (large-data.md §3.4 の JSON)。1 では空。
+    /// ROS 2 ブローカー Step 7 (#672) で足した
+    pub body_desc: JuizBytes,
 }
+
+/// Topic の値の、body_desc (§16.11) より前の大きさ。#672 より前の juiz_sdk の表はこの大きさ
+pub const TOPIC_SAMPLE_BASE_SIZE: usize = std::mem::offset_of!(JuizTopicSample, body_desc);
 
 impl JuizTopicSample {
     /// encoding と値から作る。value は使い終わるまで有効でなければならない
@@ -196,7 +205,34 @@ impl JuizTopicSample {
             struct_size: std::mem::size_of::<JuizTopicSample>() as u32,
             encoding,
             value: JuizBytes::from_slice(value),
+            body_desc: JuizBytes::empty(),
         }
+    }
+
+    /// 本体 (encoding 2、§16.11) の値を作る。desc は本体の説明の JSON。どちらも使い終わるまで有効でなければならない
+    pub fn body(desc: &[u8], body: &[u8]) -> Self {
+        JuizTopicSample {
+            struct_size: std::mem::size_of::<JuizTopicSample>() as u32,
+            encoding: TOPIC_ENCODING_BODY,
+            value: JuizBytes::from_slice(body),
+            body_desc: JuizBytes::from_slice(desc),
+        }
+    }
+
+    /// 本体の説明 (§16.11)。表が body_desc を含まない (古い) か、null なら None
+    ///
+    /// # Safety
+    /// self は struct_size バイトの読める領域でなければならない (相手の作った表は短いことがある)。
+    /// body_desc は使い終わるまで有効でなければならない
+    pub unsafe fn body_desc_bytes<'a>(this: *const JuizTopicSample) -> Option<&'a [u8]> {
+        if this.is_null() {
+            return None;
+        }
+        let size = std::ptr::addr_of!((*this).struct_size).read();
+        if (size as usize) < std::mem::size_of::<JuizTopicSample>() {
+            return None;
+        }
+        std::ptr::addr_of!((*this).body_desc).read().as_slice()
     }
 }
 
@@ -271,6 +307,20 @@ pub type JuizBrokerTopicUnsubscribeFn = extern "C" fn(subscriber: *mut c_void);
 pub const TOPIC_PORT_VERSION: u32 = 1;
 /// [`JuizTopicSample::encoding`] の 1: MessagePack の値 (§16.3)
 pub const TOPIC_ENCODING_MSGPACK: u32 = 1;
+/// [`JuizTopicSample::encoding`] の 2: 本体 (画像などの生バイトと、その説明、§16.11)。
+/// プラグインは info の `"topic_encodings"`、ホストは server_start の manifest の `"topic_encodings"` に 2 を書いたときだけ使う
+pub const TOPIC_ENCODING_BODY: u32 = 2;
+/// info と manifest で Topic の値の形の一覧を書くキー (§16.11)
+pub const TOPIC_ENCODINGS_KEY: &str = "topic_encodings";
+
+/// server_start の manifest を読み、ホストが本体 (encoding 2、§16.11) を受け取れるか。
+/// #672 より前のホストは manifest に `"topic_encodings"` を書かないので false
+pub fn host_accepts_topic_bodies(manifest: &serde_json::Value) -> bool {
+    manifest
+        .get(TOPIC_ENCODINGS_KEY)
+        .and_then(|v| v.as_array())
+        .is_some_and(|a| a.iter().any(|e| e.as_u64() == Some(TOPIC_ENCODING_BODY as u64)))
+}
 
 /// 入口の表 (§3.2)。プラグイン側が static に置き、`broker_factory_cabi()` がそのポインタを返す。
 /// 並びと型を変えるときは ABI の版を上げる (§9.1)
@@ -777,6 +827,11 @@ pub trait ServerHandle: Send + Sync + 'static {
     /// false (既定) なら Topic の口は無い
     const TOPICS: bool = false;
 
+    /// Topic の値の本体 (画像など、encoding 2、§16.11) を受け取るか。true にすると info に
+    /// `"topic_encodings": [1, 2]` を書き、ホストは画像の Topic の値を [`TopicPublisher::write_body`] で渡す。
+    /// false (既定) なら MessagePack の値だけ (画像の値は渡らない)
+    const TOPIC_BODIES: bool = false;
+
     /// 取り込む Topic の一覧 (§16.2)。起動の後に 1 回だけ呼ばれる
     fn topic_imports(&self) -> Result<Vec<TopicDecl>, BrokerError> {
         Ok(Vec::new())
@@ -875,6 +930,9 @@ pub mod glue {
             }
             if <T::Server as ServerHandle>::TOPICS {
                 v["topic"] = serde_json::json!(TOPIC_PORT_VERSION);
+                if <T::Server as ServerHandle>::TOPIC_BODIES {
+                    v[TOPIC_ENCODINGS_KEY] = serde_json::json!([TOPIC_ENCODING_MSGPACK, TOPIC_ENCODING_BODY]);
+                }
             }
             let bytes = serde_json::to_vec(&v).map_err(|e| BrokerError::error(e.to_string()))?;
             write_sink(out, &bytes);

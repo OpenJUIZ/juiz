@@ -669,9 +669,10 @@ typedef struct juiz_broker_entry {
 
 /* Topic の値 1 つ */
 typedef struct juiz_topic_sample {
-    uint32_t struct_size;   /* sizeof(juiz_topic_sample)。Step 7 で後ろに足す */
-    uint32_t encoding;      /* 1: MessagePack の値(§16.3)。ほかの値は Step 7 で決める */
-    juiz_bytes value;
+    uint32_t struct_size;   /* sizeof(juiz_topic_sample) */
+    uint32_t encoding;      /* 1: MessagePack の値(§16.3)。2: 本体(画像の生バイト、§16.11) */
+    juiz_bytes value;       /* encoding 1 は MessagePack、2 は本体のバイト列 */
+    juiz_bytes body_desc;   /* encoding 2 の本体の説明の JSON(§16.11)。1 では空。Step 7(#672)で足した */
 } juiz_topic_sample;
 
 /* 取り込んだ値の渡し先。ホストが用意する */
@@ -721,7 +722,7 @@ typedef struct juiz_topic_sink {
 ### 16.3 値
 
 - `encoding: 1` の `value` は、juiz の値(datatype.md §4 の辞書の表し方)を MessagePack にしたもの。辞書は MessagePack の map(キーは文字列)、配列は array、整数・浮動小数・文字列・真偽・null はそれぞれの型。`bytes` の型も base64 の文字列のまま(MessagePack の bin は使わない。ホストは bin・ext を読めずに断る)。ホストは `rmp-serde` で `serde_json::Value` と行き来する(§16.9)。
-- ホストは `Capsule::Value` の値だけを渡す。`Capsule::Image` と `Capsule::Native` は Step 7(#672)まで渡さず、Topic ごとに 1 回 debug のログを出す。
+- ホストは `Capsule::Value` の値を encoding 1 で渡す。`Capsule::Image` は、プラグインが本体を受け取るときだけ encoding 2 で渡す(§16.11、Step 7 #672)。受け取らないプラグインと `Capsule::Native` には渡さず、Topic ごとに 1 回 debug のログを出す。
 - ブローカーは、型参照があれば値をその型で読んでよい(datatype.md §4 のレコードの読み方)。
 
 ### 16.4 ホストのすること
@@ -824,3 +825,16 @@ ros2-broker.md §7.7 の型記述サービスのように、起動の後で取�
 - 古いホストとの組み合わせ: ホストの表の `struct_size` が `topic_imports_changed` を含まない(§16.10 より前の juiz)ときは、プラグインは呼ばない。プラグインは表の大きさを `handle` まで(`juiz_sdk::broker_cabi::BROKER_SERVER_HOST_BASE_SIZE`)と比べ、それより小さいときだけエラーにする(§16.9 の「古い表も読む」と同じ)。
 - グルー: プラグインは `ServerHost::topic_imports_changed()` を呼ぶ(ホストが口を持たなければ何もせずに false)。ホストの道具(`juiz_sdk::broker_cabi::host`)は `ServerHandler::topic_imports_changed` で知らせを受ける(既定は何もしない)。juiz_core は `ImportsWatch` で知らせを受け、`CabiTopicPort::reimport` で読み直す。
 - 試験: `tcptest` の `topic_loopback` に `delay_ms` を足した。起動の時点では `to` を一覧に入れず、その時間の後に足して知らせる(`brokers/tcp_test_broker/tests/broker/topic.rs` の `topics_added_later_are_imported`)。グルーの単体テストは `broker_cabi::topic_tests` の `imports_changed_reaches_the_host`・`old_host_table_has_no_imports_changed`。
+
+### 16.11 画像を本体で渡す(ROS 2 ブローカー Step 7、#672)
+
+画像の Topic を外のミドルウェア(ROS 2 の `sensor_msgs/msg/Image`、ros2-broker.md §7.10)とやり取りするための値の形。画像を MessagePack(base64 の文字列)にせず、画素の生バイトをそのままポインタで渡す。`juiz_topic_sample` の後ろに `body_desc` を足したので、ABI の版は 1 のまま(§9.1)。
+
+- **encoding 2(本体)。** `value` は本体のバイト列、`body_desc` はその説明の JSON。説明は large-data.md §3.4 の本体の説明と同じ形(`{"kind": "image", "width": 1280, "height": 720, "format": "rgb8", "stride": 3840}`)。`shm` は使わない(共有メモリの本体は断る)。画素の形式・`stride`・長さの決まり(リトルエンディアン、本体の長さは `stride × height`、余白のある `stride` は受け手が取り除く)も large-data.md §3.4 のまま。`kind: "array"` の本体も読めるが(ホストは数の配列の Value にする)、ホストが書くのは画像だけ。
+- **受け取れることの知らせ。** プラグインは `info` に `"topic_encodings": [1, 2]` を書く(書かなければ `[1]`、§3.3)。ホストは `server_start` の manifest に `"topic_encodings": [1, 2]` を足す(§16.2 の `system_uuid` と同じ)。どちらも 2 が無い相手には encoding 2 を渡さない。プラグインは、ホストが 2 を受け取らないなら、ROS の画像を画像としてでなく、今までどおりレコードとして取り込む(ros2-broker.md §7.10)。
+- **出す。** ホストは Topic の関数が受けた `Capsule::Image` を、ロックしたまま `as_bytes()` の領域をそのまま `value` に入れて `topic_write` を 1 回呼ぶ(複製しない)。プラグインは `topic_write` の間にその領域を読み終えるか、自分の領域へ写す(§16.5 の「待たずに戻る」はそのまま)。
+- **取り込む。** プラグインは `deliver` に encoding 2 の値を渡す。ホストは説明どおりに `DynamicImage` を作り(1 回写す)、`Capsule::Image` で Topic に push する。説明が読めない・長さが合わないときは `JUIZ_BROKER_HOST_REFUSED`(§16.9 の `deliver` の戻り値と同じ扱い)。
+- **古い表との組み合わせ。** 読む側は `struct_size` が `body_desc` の前(`value` まで、`juiz_sdk::broker_cabi::TOPIC_SAMPLE_BASE_SIZE`)以上なら読み、`body_desc` は `struct_size` が含むときだけ読む。#672 より前のグルーは `struct_size` が `sizeof` 以上なら読むので、新しい表(大きい)も読める。古いグルーは encoding 2 を断るが、上の知らせで渡さない。
+- **型。** 画像の Topic の型参照は、datatype.md §3.3 の `image`(`TypeSchema::from_data_type(&DataType::Image)`、名前 `image`)。`topic_publish` には、その Topic に publish する `image` の戻り値の Process の型が渡る。取り込むときは `topic_imports` の `schema` にそれを書けば、`image` の引数の Process とつながる(datatype.md §7 の互換)。
+- **グルー**(§16.8): プラグインは `ServerHandle::TOPIC_BODIES = true` にし、`TopicPublisher::write_body(&BodyDesc, &[u8])` を実装する(既定は断る)。取り込みは `TopicSink::deliver_body(&BodyDesc, &[u8])`。ホストが受け取るかは `juiz_sdk::broker_cabi::host_accepts_topic_bodies(&manifest)`。ホストの道具は `RunningServer::topic_accepts_bodies`・`TopicPublisherHandle::write_body`、`deliver` の関数は `(encoding, value, body_desc)` を受ける。`BodyDesc` は juiz_sdk の `frame::BodyDesc`(フレームの本体の説明と同じ型)。
+- **試験**: `tcptest` の `topic_loopback` は本体もそのまま返す(`brokers/tcp_test_broker/tests/broker/topic.rs` の `images_go_as_bodies`)。グルーの単体テストは `broker_cabi::topic_tests` の `publish_write_and_deliver`(本体の往復)・`old_topic_samples_are_read`(古い表)・`host_bodies_in_manifest`。

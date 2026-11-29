@@ -172,6 +172,11 @@ impl Broker for CabiBroker {
         let system_uuid = self.core_broker.lock()?.worker().system_uuid().to_string();
         if let Some(obj) = manifest.as_object_mut() {
             obj.insert("system_uuid".to_owned(), jvalue!(system_uuid));
+            // Topic の値として受け取れる形 (§16.11)。2 は本体 (画像など)
+            obj.insert(
+                juiz_sdk::broker_cabi::TOPIC_ENCODINGS_KEY.to_owned(),
+                jvalue!([juiz_sdk::broker_cabi::TOPIC_ENCODING_MSGPACK, juiz_sdk::broker_cabi::TOPIC_ENCODING_BODY]),
+            );
         }
         let core_broker = self.core_broker.clone();
         let topic_port = self.topic_port.clone();
