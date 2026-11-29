@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="pyjuiz",
-    version="0.5.0",
+    version="0.6.0",
     description='Python binding interface for JUIZ robot middleware components',
     url='https://github.com/OpenJUIZ/juiz',
     author='ysuga',

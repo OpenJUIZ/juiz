@@ -3,7 +3,7 @@
 hsjuiz の版は juiz(crates.io の juiz_app、PyPI の pyjuiz / juiz-cli)と同じ番号にそろえています。
 使う libjuiz_sdk も同じ版にしてください。
 
-## 次の版(未公開)
+## 0.6.0
 
 - 関数の結果を `Maybe T`(T は型付きの型)にした Process の manifest に、`output_schema` として `T?` を載せるようにした。
   `Nothing` を返すと、juiz は「値なし」として扱い、push・apply の先へ送らない(docs/spec/conditional-dataflow.md §4・§8、juiz#648)。
