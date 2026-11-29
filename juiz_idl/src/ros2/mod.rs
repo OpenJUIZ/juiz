@@ -230,6 +230,8 @@ pub struct Ros2ImportOptions {
     /// ファイルの無いメッセージの `.msg` の文 (`<package>/msg/<Name>` → 文)。探し先のファイルが先
     /// (ROS 2 ブローカーが同梱する標準メッセージ、ros2-broker.md §7.6)
     pub texts: HashMap<String, String>,
+    /// `std_map` が true でも置き換えない標準メッセージ (`<package>/msg/<Name>`。対応表の `std_map: false`、ros2-broker.md §7.4)
+    pub no_std_map: HashSet<String>,
 }
 
 impl Default for Ros2ImportOptions {
@@ -238,6 +240,7 @@ impl Default for Ros2ImportOptions {
             search_dirs: Vec::new(),
             std_map: true,
             texts: HashMap::new(),
+            no_std_map: HashSet::new(),
         }
     }
 }
@@ -519,7 +522,7 @@ fn type_name_of(t: &DataType) -> &'static str {
 
 impl Importer {
     fn std_type(&mut self, package: &str, name: &str) -> Option<DataType> {
-        if !self.options.std_map {
+        if !self.options.std_map || self.options.no_std_map.contains(&format!("{package}/msg/{name}")) {
             return None;
         }
         let (_, _, _, full) = std_entry(package, name)?;

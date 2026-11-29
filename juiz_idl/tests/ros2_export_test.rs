@@ -52,6 +52,10 @@ fn import_message_of_std_types_and_texts() {
     .unwrap_err()
     .to_string();
     assert!(e.contains("geometry_msgs/msg/Twist is not found"), "{e}");
+    let mut o = Ros2ImportOptions::default();
+    o.no_std_map.insert("geometry_msgs/msg/Twist".into());
+    assert!(import_message("geometry_msgs/msg/Twist", &o).is_err());
+    assert!(import_message("geometry_msgs/msg/Point", &o).is_ok());
     // 文で渡す (ファイルが先)
     let mut texts = HashMap::new();
     texts.insert("std_msgs/msg/String".to_owned(), "string data\n".to_owned());
