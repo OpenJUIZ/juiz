@@ -172,6 +172,7 @@ pub(crate) fn named_path(t: &DataType) -> Result<String, IdlError> {
 
 pub(crate) fn cpp_type(t: &DataType) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("C++")),
         DataType::Null => {
             return Err(generate_error(
                 "null cannot be a field type in C++".to_owned(),

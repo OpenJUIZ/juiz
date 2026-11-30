@@ -1,0 +1,36 @@
+// nav.jidl: レコードの union (datatype.md §3.5・§9.2・§11.1、条件付きデータフロー Step 5.1 #700)
+namespace robot.nav;
+
+import idl "geometry.jidl";
+
+/** 自己位置を合わせ直す */
+record Relocalize {
+  robot.geometry.Pose2D hint;
+}
+
+@aliases(["Wait"])
+record Hold {
+  string reason = "busy";
+}
+
+/** 次にすること */
+union Action { null, Relocalize, Hold };
+
+/** 名前空間だけが違う同名のレコード */
+@namespace("robot.other")
+record Hold {
+  long seconds;
+}
+
+record Plan {
+  // 名前のない union (生成コードの名前は PlanNext)、既定値は最初の枝
+  union { Hold, Relocalize } next = {"robot.nav.Hold": {"reason": "start"}};
+  // 名前付きの union (null を含むので Option<Action>)
+  Action later = null;
+  array<union { robot.nav.Hold, robot.other.Hold }> holds = [];
+}
+
+process Action decide(double distance);
+
+/** 名前のない union の戻り値 (DecideAgainResult)。引数の union は Plan.next と同じ枝なので PlanNext になる */
+process union { robot.other.Hold, Relocalize }? decide_again(union { null, Hold, Relocalize } previous = null);

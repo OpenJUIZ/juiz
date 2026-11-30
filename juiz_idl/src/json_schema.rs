@@ -105,6 +105,25 @@ fn schema_of(t: &DataType) -> Value {
         DataType::Record(_) | DataType::Enum(_) => {
             json!({"$ref": format!("#/$defs/{}", t.full_name().unwrap())})
         }
+        // レコードの union は枝ごとに鍵 1 つ (完全名) のオブジェクト (仕様 §4・§11.1)
+        DataType::Union(branches) => {
+            let one_of: Vec<Value> = branches
+                .iter()
+                .map(|b| match b {
+                    DataType::Record(r) => {
+                        let name = r.full_name();
+                        json!({
+                            "type": "object",
+                            "properties": {name.clone(): schema_of(b)},
+                            "required": [name],
+                            "additionalProperties": false,
+                        })
+                    }
+                    other => schema_of(other),
+                })
+                .collect();
+            json!({"oneOf": one_of})
+        }
         // 何でも入る
         DataType::Any => json!({}),
         // 辞書には入らない (Capsule::Image で渡す)。引数・戻り値の型そのものとしてだけ出てくる

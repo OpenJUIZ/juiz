@@ -80,6 +80,53 @@ fn compare_at(w: &DataType, r: &DataType, path: &str) -> std::result::Result<(),
         (Image, Image) | (Image, Any) => Ok(()),
         (Image, _) | (_, Image) => incompatible(names()),
         (Any, _) | (_, Any) => Ok(()),
+        // 規則 10: レコードの union。辞書では包むので、包まない型とは混ぜない
+        (Union(wb), Union(rb)) => {
+            for b in wb.iter() {
+                match b {
+                    Null if rb.contains(&Null) => {}
+                    Null => {
+                        return incompatible(format!(
+                            "{} may be null but {} has no null branch",
+                            w.display_name(),
+                            r.display_name()
+                        ))
+                    }
+                    Record(wr) => {
+                        let wname = wr.full_name();
+                        let found = rb.iter().find(|x| match x {
+                            Record(rr) => {
+                                rr.full_name() == wname || rr.alias_full_names().contains(&wname)
+                            }
+                            _ => false,
+                        });
+                        match found {
+                            Some(rr) => compare_at(b, rr, &format!("{path}.{wname}"))?,
+                            None => {
+                                return incompatible(format!(
+                                    "record {wname} of {} is not a branch of {}",
+                                    w.display_name(),
+                                    r.display_name()
+                                ))
+                            }
+                        }
+                    }
+                    _ => return incompatible(names()),
+                }
+            }
+            Ok(())
+        }
+        (Null, Union(rb)) if rb.contains(&Null) => Ok(()),
+        (Union(_), _) => incompatible(format!(
+            "{} is a union of records (wrapped by the record name) and cannot be read as {} (use case on the connection to pick a record)",
+            w.display_name(),
+            r.display_name()
+        )),
+        (_, Union(_)) => incompatible(format!(
+            "{} cannot be read as the union of records {} (a union value is wrapped by the record name)",
+            w.display_name(),
+            r.display_name()
+        )),
         // 規則 7: 省略可能
         (Null, Optional { .. }) => Ok(()),
         (Optional { inner: t, .. }, Optional { inner: u, .. }) => compare_at(t, u, path),

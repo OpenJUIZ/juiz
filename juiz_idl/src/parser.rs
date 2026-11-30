@@ -38,8 +38,20 @@ pub struct Pos {
 pub enum Declaration {
     Record(RecordDecl),
     Enum(EnumDecl),
+    /// 名前付きの union `union Action { null, A, B };` (仕様 §9.2)
+    Union(UnionDecl),
     Process(ProcessDecl),
     Container(ContainerDecl),
+}
+
+/// 名前付きの union。名前は生成コードの型名にだけ使い、スキーマにも指紋にも入らない (仕様 §3.5)
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnionDecl {
+    pub name: String,
+    pub doc: Option<String>,
+    /// 中身 (`TypeExpr::Union` か、`null` と 1 つの型の組の `TypeExpr::Optional`)
+    pub type_expr: TypeExpr,
+    pub pos: Pos,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +125,8 @@ pub enum TypeExpr {
         inner: Box<TypeExpr>,
         null_first: Option<bool>,
     },
+    /// レコードの union `union { null, A, B }` (仕様 §3.5)。`null` と 1 つの型の組は `Optional`
+    Union(Vec<TypeExpr>),
     /// 名前付き型の参照 (書かれたままの名前)
     Named(String),
 }
@@ -415,6 +429,20 @@ impl<'a> Parser<'a> {
             let decl = match keyword.as_str() {
                 "record" => Declaration::Record(self.record(doc, annotations, start)?),
                 "enum" => Declaration::Enum(self.enum_decl(doc, annotations, start)?),
+                "union" => {
+                    no_annotations(self, &annotations, "union")?;
+                    let (name, _) = self.name()?;
+                    let ustart = self.pos;
+                    self.skip_trivia()?;
+                    let type_expr = self.union(ustart)?;
+                    self.expect_punct(';')?;
+                    Declaration::Union(UnionDecl {
+                        name,
+                        doc,
+                        type_expr,
+                        pos: self.position_of(start),
+                    })
+                }
                 "process" => {
                     no_annotations(self, &annotations, "process")?;
                     Declaration::Process(self.process(doc, start)?)
@@ -432,7 +460,7 @@ impl<'a> Parser<'a> {
                 other => {
                     return Err(self.error_at(
                         start,
-                        format!("expected record, enum, process or container but found '{other}'"),
+                        format!("expected record, enum, union, process or container but found '{other}'"),
                     ))
                 }
             };
@@ -746,28 +774,28 @@ impl<'a> Parser<'a> {
 
     fn union(&mut self, start: usize) -> Result<TypeExpr, IdlError> {
         self.expect_punct('{')?;
-        let first = self.type_expr()?;
-        self.expect_punct(',')?;
-        let second = self.type_expr()?;
+        let mut branches = vec![self.type_expr()?];
+        while self.eat_punct(',')? {
+            branches.push(self.type_expr()?);
+        }
         self.expect_punct('}')?;
-        let is_null = |t: &TypeExpr| *t == TypeExpr::Primitive("null".to_owned());
-        let (inner, null_first) = match (is_null(&first), is_null(&second)) {
-            (true, false) => (second, true),
-            (false, true) => (first, false),
-            _ => {
-                return Err(self.error_at(
-                    start,
-                    "only a union of null and one other type (union { null, T }) is supported",
-                ))
-            }
-        };
-        if matches!(inner, TypeExpr::Optional { .. }) {
+        if branches.iter().any(|b| matches!(b, TypeExpr::Optional { .. })) {
             return Err(self.error_at(start, "a union cannot contain an optional type"));
         }
-        Ok(TypeExpr::Optional {
-            inner: Box::new(inner),
-            null_first: Some(null_first),
-        })
+        if branches.iter().any(|b| matches!(b, TypeExpr::Union(_))) {
+            return Err(self.error_at(start, "a union cannot contain a union"));
+        }
+        let is_null = |t: &TypeExpr| *t == TypeExpr::Primitive("null".to_owned());
+        // null と 1 つの型の組は T? (仕様 §3.5)
+        if branches.len() == 2 && branches.iter().filter(|b| is_null(b)).count() == 1 {
+            let null_first = is_null(&branches[0]);
+            let inner = branches.into_iter().find(|b| !is_null(b)).unwrap();
+            return Ok(TypeExpr::Optional {
+                inner: Box::new(inner),
+                null_first: Some(null_first),
+            });
+        }
+        Ok(TypeExpr::Union(branches))
     }
 }
 

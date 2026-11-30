@@ -191,12 +191,27 @@ impl<'a> Checker<'a> {
             },
             TypeExpr::Optional { inner, null_first } => match self.data_type(inner)? {
                 Some(DataType::Null) => return Err("null cannot be optional".to_owned()),
+                Some(i @ DataType::Union(_)) if i.is_optional_union() => {
+                    return Err(format!("{} already has null and cannot be optional again", i.display_name()))
+                }
+                // レコードの union に ? を付けると null を先頭に足す (datatype.md §9.2)
+                Some(i @ DataType::Union(_)) => DataType::optional(i),
                 Some(i) => DataType::Optional {
                     inner: Box::new(i),
                     null_first: null_first.unwrap_or(true),
                 },
                 None => return Ok(None),
             },
+            TypeExpr::Union(branches) => {
+                let mut ts = Vec::new();
+                for b in branches.iter() {
+                    match self.data_type(b)? {
+                        Some(t) => ts.push(t),
+                        None => return Ok(None),
+                    }
+                }
+                DataType::record_union(ts).map_err(|e| e.to_string())?
+            }
             TypeExpr::Named(name) => {
                 let Some(model) = &self.model else {
                     return Ok(None);
@@ -392,6 +407,7 @@ impl<'a> Checker<'a> {
             main: super::FILE_NAME.to_owned(),
             signatures,
             uses_juiz_std,
+            unions: self.model.as_ref().map(|m| m.unions.clone()).unwrap_or_default(),
         }
     }
 
@@ -417,6 +433,8 @@ impl<'a> Checker<'a> {
                     } else {
                         Vec::new()
                     },
+                    unions: plan.unions.clone(),
+                    ..Default::default()
                 };
                 juiz_idl::rust_design_items(&plan.signatures, &self.design.component.name, &options, &Default::default())
                     .map(|_| ())

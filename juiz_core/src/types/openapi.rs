@@ -99,6 +99,8 @@ fn schema_of(t: &DataType, keys: &SchemaKeys) -> Value {
         DataType::Record(_) | DataType::Enum(_) => {
             json!({"$ref": format!("#/components/schemas/{}", keys.key(t))})
         }
+        // レコードの union は object のまま (datatype.md §11.1)。中身は鍵 1 つ (完全名) のオブジェクト
+        DataType::Union(_) => json!({"type": "object", "description": t.display_name()}),
         // 何でも入る
         DataType::Any => json!({}),
         // 辞書には入らない (Capsule::Image)。HTTP では multipart のファイルで送る

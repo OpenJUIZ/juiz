@@ -7,7 +7,7 @@
 mod juiz_type;
 mod rust_native;
 
-pub use juiz_type::{JuizType, TypeTag};
+pub use juiz_type::{union_branch_of, union_value, JuizType, TypeTag};
 pub use rust_native::{
     native_extract, native_from_capsule_ptr, native_into_capsule, rust_abi_tag, RustNative,
 };

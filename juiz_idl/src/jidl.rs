@@ -85,6 +85,14 @@ pub(crate) fn type_expr(t: &DataType, ns: &str, default_is_null: bool) -> String
         }
         DataType::Any => "any".to_owned(),
         DataType::Image => "image".to_owned(),
+        DataType::Union(branches) => format!(
+            "union {{ {} }}",
+            branches
+                .iter()
+                .map(|b| type_expr(b, ns, true))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 

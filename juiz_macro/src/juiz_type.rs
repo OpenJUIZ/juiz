@@ -72,6 +72,55 @@ pub(crate) fn derive_juiz_type_inner(input: proc_macro::TokenStream) -> proc_mac
     }
 }
 
+/// レコードの union (仕様 §3.5・§11.1)。並びは宣言順で、`null` は `Option<…>` で表す
+fn derive_union(ident: &syn::Ident, data: &syn::DataEnum) -> syn::Result<TokenStream> {
+    let name = ident.to_string();
+    let mut variants = Vec::new();
+    let mut types = Vec::new();
+    for v in data.variants.iter() {
+        if let Some(a) = v.attrs.iter().find(|a| a.path().is_ident("juiz")) {
+            return Err(syn::Error::new_spanned(
+                a,
+                "#[juiz(...)] cannot be used on a variant of a union of records",
+            ));
+        }
+        let Fields::Unnamed(u) = &v.fields else {
+            unreachable!()
+        };
+        variants.push(v.ident.clone());
+        types.push(u.unnamed.first().unwrap().ty.clone());
+    }
+    let message = format!("{name} must be a union of two or more distinct records (datatype.md §3.5)");
+    Ok(quote! {
+        impl juiz_sdk::types::JuizType for #ident {
+            fn data_type() -> juiz_sdk::types::DataType {
+                juiz_sdk::types::DataType::record_union(vec![
+                    #(<#types as juiz_sdk::types::JuizType>::data_type(),)*
+                ])
+                .expect(#message)
+            }
+            fn to_value(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::prelude::Value> {
+                Ok(match self {
+                    #(Self::#variants(v) => juiz_sdk::types::union_value(
+                        &<#types as juiz_sdk::types::JuizType>::data_type().full_name().unwrap_or_default(),
+                        juiz_sdk::types::JuizType::to_value(v)?,
+                    ),)*
+                })
+            }
+            fn from_value(value: &juiz_sdk::prelude::Value) -> juiz_sdk::prelude::JuizResult<Self> {
+                let t = <Self as juiz_sdk::types::JuizType>::data_type();
+                let (key, inner) = juiz_sdk::types::union_branch_of(&t, value, #name)?;
+                #(
+                    if <#types as juiz_sdk::types::JuizType>::data_type().full_name().as_deref() == Some(key.as_str()) {
+                        return Ok(Self::#variants(<#types as juiz_sdk::types::JuizType>::from_value(&inner)?));
+                    }
+                )*
+                unreachable!()
+            }
+        }
+    })
+}
+
 fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
     let ident = &input.ident;
     if !input.generics.params.is_empty() {
@@ -81,6 +130,23 @@ fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
         ));
     }
     let attrs = parse_juiz_attrs(&input.attrs)?;
+    // 変種がすべて「型を 1 つ持つタプル変種」の enum はレコードの union (仕様 §11.1)。union は名前を持たないので名前空間は要らない
+    if let Data::Enum(data) = &input.data {
+        let tuple1 = |v: &syn::Variant| matches!(&v.fields, Fields::Unnamed(u) if u.unnamed.len() == 1);
+        if !data.variants.is_empty() && data.variants.iter().all(tuple1) {
+            return derive_union(ident, data);
+        }
+        if let Some(v) = data
+            .variants
+            .iter()
+            .find(|v| !matches!(v.fields, Fields::Unit))
+        {
+            return Err(syn::Error::new_spanned(
+                v,
+                "JuizType can be derived only for enums whose variants have no fields (an enum) or whose variants all have exactly one record type (a union of records)",
+            ));
+        }
+    }
     let namespace = attrs.namespace.ok_or_else(|| {
         syn::Error::new_spanned(
             ident,

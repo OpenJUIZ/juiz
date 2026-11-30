@@ -42,6 +42,9 @@ pub enum DataType {
     Enum(EnumType),
     Any,
     Image,
+    /// レコードの union (仕様 §3.5)。枝は名前付きレコード 2 つ以上と、任意で `Null` 1 つ。
+    /// 並びは Avro の union の並びのままで、指紋に入る。組み立てるときは [`DataType::record_union`] で検査する
+    Union(Vec<DataType>),
 }
 
 /// レコード (名前付き型)
@@ -277,12 +280,70 @@ impl DataType {
         DataType::Map(Box::new(values))
     }
 
-    /// `T?` (`["null",T]`)
+    /// `T?` (`["null",T]`)。
+    ///
+    /// `inner` が `null` を含まないレコードの union なら、`null` を先頭に足した省略可能な union にする (仕様 §9.2)
     pub fn optional(inner: DataType) -> Self {
-        DataType::Optional {
-            inner: Box::new(inner),
-            null_first: true,
+        match inner {
+            DataType::Union(branches) if !branches.contains(&DataType::Null) => {
+                let mut with_null = vec![DataType::Null];
+                with_null.extend(branches);
+                DataType::Union(with_null)
+            }
+            inner => DataType::Optional {
+                inner: Box::new(inner),
+                null_first: true,
+            },
         }
+    }
+
+    /// レコードの union (仕様 §3.5) を組み立てる。枝は名前付きレコード 2 つ以上と、任意で `Null` 1 つ。
+    /// 合わなければ `TypeSchemaInvalidError`
+    pub fn record_union(branches: Vec<DataType>) -> Result<DataType> {
+        check_union_branches(&branches, "union")?;
+        Ok(DataType::Union(branches))
+    }
+
+    /// レコードの union の、`null` 以外の枝 (レコード)。union でなければ `None`
+    pub fn union_records(&self) -> Option<Vec<&RecordType>> {
+        match self {
+            DataType::Union(branches) => Some(
+                branches
+                    .iter()
+                    .filter_map(|b| match b {
+                        DataType::Record(r) => Some(r),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        }
+    }
+
+    /// レコードの union で、`null` の枝を持つもの (省略可能な union、仕様 §3.5) か
+    pub fn is_optional_union(&self) -> bool {
+        matches!(self, DataType::Union(branches) if branches.contains(&DataType::Null))
+    }
+
+    /// レコードの union から `null` の枝を除いたもの。union でなければそのまま
+    pub fn union_without_null(&self) -> DataType {
+        match self {
+            DataType::Union(branches) => DataType::Union(
+                branches
+                    .iter()
+                    .filter(|b| **b != DataType::Null)
+                    .cloned()
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// レコードの union の枝のうち、完全名 `full_name` のレコード (別名は見ない)
+    pub fn union_branch(&self, full_name: &str) -> Option<&RecordType> {
+        self.union_records()?
+            .into_iter()
+            .find(|r| r.full_name() == full_name)
     }
 
     /// 名前付き型 (record / enum と予約名) の完全名
@@ -314,6 +375,14 @@ impl DataType {
             DataType::Enum(e) => e.full_name(),
             DataType::Any => "any".to_owned(),
             DataType::Image => "image".to_owned(),
+            DataType::Union(branches) => format!(
+                "union {{ {} }}",
+                branches
+                    .iter()
+                    .map(|b| b.display_name())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         }
     }
 
@@ -334,14 +403,19 @@ impl DataType {
             DataType::Float | DataType::Double => "Float",
             DataType::String | DataType::Bytes | DataType::Enum(_) => "String",
             DataType::Array(_) => "Array",
-            DataType::Map(_) | DataType::Record(_) | DataType::Any | DataType::Null => "Object",
+            DataType::Map(_)
+            | DataType::Record(_)
+            | DataType::Any
+            | DataType::Null
+            | DataType::Union(_) => "Object",
             DataType::Image => "Image",
             DataType::Optional { inner, .. } => inner.argument_type_name(),
         }
     }
 
+    /// `null` を受け付けるか (`null`、`T?`、省略可能な union)
     pub fn is_nullable(&self) -> bool {
-        matches!(self, DataType::Null | DataType::Optional { .. })
+        matches!(self, DataType::Null | DataType::Optional { .. }) || self.is_optional_union()
     }
 
     /// Avro のスキーマ (.avsc の JSON) を読む。仕様 §3 に合わなければ `TypeSchemaInvalidError`
@@ -411,6 +485,12 @@ impl DataType {
                 Ok(())
             }
             DataType::Enum(e) => check(e.full_name(), definitions).map(|_| ()),
+            DataType::Union(branches) => {
+                for b in branches.iter() {
+                    b.collect_named(definitions, path)?;
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -463,6 +543,12 @@ impl DataType {
                     serde_json::json!([inner, "null"])
                 }
             }
+            DataType::Union(branches) => Value::Array(
+                branches
+                    .iter()
+                    .map(|b| b.write_avro(seen, enclosing_namespace))
+                    .collect(),
+            ),
             DataType::Any | DataType::Image => {
                 let full_name = self.full_name().unwrap();
                 if !seen.insert(full_name.clone()) {
@@ -575,6 +661,16 @@ impl DataType {
                 } else {
                     inner.write_pcf(seen, out);
                     out.push_str(",\"null\"");
+                }
+                out.push(']');
+            }
+            DataType::Union(branches) => {
+                out.push('[');
+                for (i, b) in branches.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    b.write_pcf(seen, out);
                 }
                 out.push(']');
             }
@@ -761,28 +857,33 @@ impl Parser {
             Value::Object(o) => o.len() == 1 && o.get("type") == Some(&Value::from("null")),
             _ => false,
         };
-        let err = || {
-            schema_invalid(
-                path,
-                "only a union of null and one other type (T?) is supported",
-            )
-        };
-        if branches.len() != 2 {
-            return Err(err());
+        let nulls = branches.iter().filter(|b| is_null(b)).count();
+        if branches.iter().any(|b| b.is_array()) {
+            return Err(schema_invalid(path, "a union cannot contain a union"));
         }
-        let (null_first, other) = match (is_null(&branches[0]), is_null(&branches[1])) {
-            (true, false) => (true, &branches[1]),
-            (false, true) => (false, &branches[0]),
-            _ => return Err(err()),
-        };
-        if other.is_array() {
-            return Err(err());
+        // null と 1 つの型の組は T? (仕様 §3.5)
+        if branches.len() == 2 && nulls == 1 {
+            let (null_first, other) = if is_null(&branches[0]) {
+                (true, &branches[1])
+            } else {
+                (false, &branches[0])
+            };
+            let inner = self.parse(other, enclosing_namespace, path, false)?;
+            return Ok(DataType::Optional {
+                inner: Box::new(inner),
+                null_first,
+            });
         }
-        let inner = self.parse(other, enclosing_namespace, path, false)?;
-        Ok(DataType::Optional {
-            inner: Box::new(inner),
-            null_first,
-        })
+        let mut parsed = Vec::new();
+        for b in branches.iter() {
+            if is_null(b) {
+                parsed.push(DataType::Null);
+            } else {
+                parsed.push(self.parse(b, enclosing_namespace, path, false)?);
+            }
+        }
+        check_union_branches(&parsed, path)?;
+        Ok(DataType::Union(parsed))
     }
 
     fn parse_object(
@@ -1036,6 +1137,43 @@ impl Parser {
     }
 }
 
+const UNION_RULE: &str = "a union must be null and one other type (T?), or two or more named records and optionally null";
+
+/// レコードの union の枝を検査する (仕様 §3.5)
+pub(crate) fn check_union_branches(branches: &[DataType], path: &str) -> Result<()> {
+    let nulls = branches.iter().filter(|b| **b == DataType::Null).count();
+    if nulls > 1 {
+        return Err(schema_invalid(path, "a union can contain null only once"));
+    }
+    let mut names = HashSet::new();
+    for b in branches.iter() {
+        match b {
+            DataType::Null => {}
+            DataType::Record(r) => {
+                if !names.insert(r.full_name()) {
+                    return Err(schema_invalid(
+                        path,
+                        format!("record '{}' is in the union twice", r.full_name()),
+                    ));
+                }
+            }
+            other => {
+                return Err(schema_invalid(
+                    path,
+                    format!(
+                        "{} cannot be in a union of records ({UNION_RULE})",
+                        other.display_name()
+                    ),
+                ))
+            }
+        }
+    }
+    if names.len() < 2 {
+        return Err(schema_invalid(path, UNION_RULE));
+    }
+    Ok(())
+}
+
 /// フィールドの既定値 (Avro の JSON 表記) を検査する
 fn check_avro_default(t: &DataType, v: &Value, path: &str) -> Result<()> {
     let bad = || {
@@ -1119,6 +1257,15 @@ fn check_avro_default(t: &DataType, v: &Value, path: &str) -> Result<()> {
             .unwrap_or(false),
         DataType::Any => true,
         DataType::Image => false,
+        // Avro の union の既定値は最初の枝の値 (包まない、仕様 §3.5)
+        DataType::Union(branches) => match branches.first() {
+            Some(DataType::Null) => v.is_null(),
+            Some(first) => {
+                check_avro_default(first, v, path)?;
+                true
+            }
+            None => false,
+        },
     };
     if ok {
         Ok(())
@@ -1145,6 +1292,15 @@ pub(crate) fn avro_default_to_dict(t: &DataType, v: &Value) -> Value {
                 .collect(),
         ),
         (DataType::Optional { inner, .. }, v) if !v.is_null() => avro_default_to_dict(inner, v),
+        // 最初の枝の値を、辞書では完全名で包む (仕様 §4)
+        (DataType::Union(branches), v) if !v.is_null() => match branches.first() {
+            Some(first @ DataType::Record(r)) => {
+                let mut m = Map::new();
+                m.insert(r.full_name(), avro_default_to_dict(first, v));
+                Value::Object(m)
+            }
+            _ => v.clone(),
+        },
         (DataType::Record(r), Value::Object(m)) => Value::Object(
             m.iter()
                 .map(|(k, e)| match r.get_field(k) {
@@ -1197,6 +1353,34 @@ pub(crate) fn dict_to_avro_default(t: &DataType, v: &Value, path: &str) -> Resul
                 ));
             } else {
                 dict_to_avro_default(inner, v, path)?
+            }
+        }
+        (DataType::Union(branches), v) => {
+            let first = branches.first();
+            let first_err = || {
+                schema_invalid(
+                    path,
+                    format!(
+                        "the default of a union must be of its first branch ({}), found {v}",
+                        first.map(|f| f.display_name()).unwrap_or_default()
+                    ),
+                )
+            };
+            if v.is_null() {
+                if first != Some(&DataType::Null) {
+                    return Err(first_err());
+                }
+                Value::Null
+            } else {
+                // read_value で検査済み (鍵 1 つのオブジェクト)
+                let read = crate::value_check::read_value(t, v, path)?;
+                let (key, inner) = read.as_object().and_then(|m| m.iter().next()).unwrap();
+                match first {
+                    Some(f @ DataType::Record(r)) if r.full_name() == *key => {
+                        dict_to_avro_default(f, inner, path)?
+                    }
+                    _ => return Err(first_err()),
+                }
             }
         }
         (DataType::Record(r), Value::Object(m)) => {

@@ -623,3 +623,234 @@ fn non_finite_floats_in_constraints_and_defaults() {
         .default_value(jvalue!("inf"))
         .is_err());
 }
+
+// ---- §3.5 レコードの union (条件付きデータフロー Step 5.1、#700) ----
+
+const RELOCALIZE: &str = r#"{"type": "record", "name": "Relocalize", "namespace": "robot.nav",
+  "fields": [{"name": "hint", "type": "double", "default": 0.0}]}"#;
+const HOLD: &str = r#"{"type": "record", "name": "Hold", "namespace": "robot.nav", "aliases": ["Wait"],
+  "fields": [{"name": "reason", "type": "string"}]}"#;
+
+fn action(with_null: bool) -> String {
+    if with_null {
+        format!(r#"["null", {RELOCALIZE}, {HOLD}]"#)
+    } else {
+        format!(r#"[{RELOCALIZE}, {HOLD}]"#)
+    }
+}
+
+#[test]
+fn record_union_reads_and_writes_avro() {
+    let t = data_type(&action(true));
+    let DataType::Union(branches) = &t else {
+        panic!("not a union: {t:?}")
+    };
+    assert_eq!(branches.len(), 3);
+    assert_eq!(branches[0], DataType::Null);
+    assert_eq!(
+        t.display_name(),
+        "union { null, robot.nav.Relocalize, robot.nav.Hold }"
+    );
+    assert_eq!(t.argument_type_name(), "Object");
+    assert!(t.is_nullable() && t.is_optional_union());
+    assert_eq!(
+        t.canonical_form(),
+        r#"["null",{"name":"robot.nav.Relocalize","type":"record","fields":[{"name":"hint","type":"double"}]},{"name":"robot.nav.Hold","type":"record","fields":[{"name":"reason","type":"string"}]}]"#
+    );
+    // 書いて読み直すと同じ型 (doc・default・aliases も残る)
+    let avro = t.to_avro().unwrap();
+    assert_eq!(DataType::from_avro(&avro).unwrap(), t);
+    let s = TypeSchema::from_data_type(&t).unwrap();
+    assert_eq!(s.validate().unwrap(), t);
+    // 並びは指紋に入る
+    let swapped = data_type(&format!(r#"[{HOLD}, {RELOCALIZE}, "null"]"#));
+    assert_ne!(swapped.fingerprint(), t.fingerprint());
+    // null を除く
+    let without = t.union_without_null();
+    assert!(!without.is_optional_union());
+    assert_eq!(without.union_records().unwrap().len(), 2);
+    assert_eq!(DataType::optional(without.clone()), t);
+    assert_eq!(
+        t.union_branch("robot.nav.Hold").unwrap().full_name(),
+        "robot.nav.Hold"
+    );
+}
+
+#[test]
+fn record_union_constructor_checks_branches() {
+    let r = data_type(RELOCALIZE);
+    let h = data_type(HOLD);
+    assert!(DataType::record_union(vec![r.clone(), h.clone()]).is_ok());
+    assert!(DataType::record_union(vec![DataType::Null, r.clone(), h.clone()]).is_ok());
+    for bad in [
+        vec![r.clone()],
+        vec![DataType::Null, r.clone()],
+        vec![r.clone(), r.clone()],
+        vec![DataType::Null, DataType::Null, r.clone(), h.clone()],
+        vec![r.clone(), DataType::Long],
+        vec![r.clone(), DataType::Any],
+        vec![r.clone(), DataType::optional(h.clone())],
+    ] {
+        assert!(
+            matches!(
+                DataType::record_union(bad.clone()),
+                Err(TypeError::SchemaInvalid { .. })
+            ),
+            "{bad:?}"
+        );
+    }
+}
+
+#[test]
+fn record_union_unsupported_schemas() {
+    assert_schema_invalid(&format!("[{RELOCALIZE}]"));
+    assert_schema_invalid(r#"["null"]"#);
+    assert_schema_invalid(r#"[]"#);
+    assert_schema_invalid(&format!(r#"["null", "null", {RELOCALIZE}, {HOLD}]"#));
+    assert_schema_invalid(&format!(r#"[{RELOCALIZE}, "long"]"#));
+    assert_schema_invalid(&format!(r#"[{RELOCALIZE}, {HOLD}, ["null", "long"]]"#));
+    assert_schema_invalid(&format!(
+        r#"[{RELOCALIZE}, {{"type": "enum", "name": "E", "symbols": ["A"]}}]"#
+    ));
+    // 同じ完全名を 2 回
+    assert_schema_invalid(&format!(r#"[{RELOCALIZE}, "robot.nav.Relocalize"]"#));
+}
+
+#[test]
+fn record_union_values_are_wrapped_by_full_name() {
+    let t = data_type(&action(true));
+    let ok = jvalue!({"robot.nav.Hold": {"reason": "busy"}});
+    assert_eq!(read_value(&t, &ok, "a").unwrap(), ok);
+    // 足りないフィールドは既定値で埋める
+    assert_eq!(
+        read_value(&t, &jvalue!({"robot.nav.Relocalize": {}}), "a").unwrap(),
+        jvalue!({"robot.nav.Relocalize": {"hint": 0.0}})
+    );
+    // 別名の鍵も読めて、読んだ値の鍵は完全名になる
+    assert_eq!(
+        read_value(&t, &jvalue!({"robot.nav.Wait": {"reason": "x"}}), "a").unwrap(),
+        jvalue!({"robot.nav.Hold": {"reason": "x"}})
+    );
+    assert_eq!(read_value(&t, &Value::Null, "a").unwrap(), Value::Null);
+    let without = t.union_without_null();
+    for bad in [
+        // null の枝が無い
+        (without.clone(), Value::Null),
+        // 包んでいない
+        (t.clone(), jvalue!({"reason": "busy"})),
+        // 鍵が 2 つ
+        (
+            t.clone(),
+            jvalue!({"robot.nav.Hold": {"reason": "a"}, "robot.nav.Relocalize": {}}),
+        ),
+        // 短い名前は鍵にならない
+        (t.clone(), jvalue!({"Hold": {"reason": "busy"}})),
+        // 中身が合わない
+        (t.clone(), jvalue!({"robot.nav.Hold": {}})),
+        (t.clone(), jvalue!("robot.nav.Hold")),
+    ] {
+        assert!(
+            matches!(
+                read_value(&bad.0, &bad.1, "a"),
+                Err(TypeError::ValueDoesNotMatch { .. })
+            ),
+            "{}",
+            bad.1
+        );
+    }
+}
+
+#[test]
+fn record_union_defaults_are_of_the_first_branch() {
+    // Avro の既定値は最初の枝の値で、包まない。辞書の表記では完全名で包む
+    let avro = format!(
+        r#"{{"type": "record", "name": "Plan", "namespace": "robot.nav", "fields": [
+          {{"name": "next", "type": [{RELOCALIZE}, {HOLD}], "default": {{"hint": 1.5}}}},
+          {{"name": "maybe", "type": ["null", "Relocalize", "Hold"], "default": null}}]}}"#
+    );
+    let t = data_type(&avro);
+    let DataType::Record(r) = &t else { panic!() };
+    assert_eq!(
+        r.fields[0].default_as_dict(),
+        Some(jvalue!({"robot.nav.Relocalize": {"hint": 1.5}}))
+    );
+    assert_eq!(r.fields[1].default_as_dict(), Some(Value::Null));
+    assert_eq!(
+        read_value(&t, &jvalue!({}), "Plan").unwrap(),
+        jvalue!({"next": {"robot.nav.Relocalize": {"hint": 1.5}}, "maybe": null})
+    );
+    // 最初の枝でない既定値はエラー
+    assert_schema_invalid(&format!(
+        r#"{{"type": "record", "name": "Plan", "fields": [
+          {{"name": "next", "type": [{RELOCALIZE}, {HOLD}], "default": null}}]}}"#
+    ));
+    assert_schema_invalid(&format!(
+        r#"{{"type": "record", "name": "Plan", "fields": [
+          {{"name": "next", "type": ["null", {RELOCALIZE}, {HOLD}], "default": {{"hint": 1.0}}}}]}}"#
+    ));
+    // 辞書の表記で付ける
+    let union = data_type(&action(false));
+    let f = RecordField::new("next", union.clone())
+        .default_value(jvalue!({"robot.nav.Relocalize": {"hint": 2.0}}))
+        .unwrap();
+    assert_eq!(f.default, Some(jvalue!({"hint": 2.0})));
+    assert_eq!(
+        f.default_as_dict(),
+        Some(jvalue!({"robot.nav.Relocalize": {"hint": 2.0}}))
+    );
+    assert!(RecordField::new("next", union.clone())
+        .default_value(jvalue!({"robot.nav.Hold": {"reason": "x"}}))
+        .is_err());
+    // 並べ替えない (指紋が変わるため)
+    let optional = data_type(&action(true));
+    let f = RecordField::new("maybe", optional.clone())
+        .default_value(Value::Null)
+        .unwrap();
+    assert_eq!(f.data_type, optional);
+}
+
+#[test]
+fn compatibility_record_unions() {
+    let wr = format!(r#"[{RELOCALIZE}, {HOLD}]"#);
+    let wide = format!(
+        r#"["null", {RELOCALIZE}, {HOLD}, {{"type": "record", "name": "Stop", "namespace": "robot.nav", "fields": []}}]"#
+    );
+    // 枝が R にすべてあれば互換 (並びは問わない)
+    assert_eq!(compat(&wr, &wide), Compatibility::Compatible);
+    let swapped = format!(r#"[{HOLD}, {RELOCALIZE}]"#);
+    assert_eq!(compat(&wr, &swapped), Compatibility::Compatible);
+    // R に無い枝があれば互換でない
+    assert!(!compat(&wide, &wr).is_connectable());
+    // null の枝は R が null を含むときだけ
+    assert!(!compat(&action(true), &wr).is_connectable());
+    assert_eq!(compat(&action(true), &wide), Compatibility::Compatible);
+    assert_eq!(compat(r#""null""#, &wide), Compatibility::Compatible);
+    assert!(!compat(r#""null""#, &wr).is_connectable());
+    // 別名で読める
+    let renamed = r#"[{"type": "record", "name": "Relocalize", "namespace": "robot.nav",
+        "fields": [{"name": "hint", "type": "double", "default": 0.0}]},
+        {"type": "record", "name": "Pause", "namespace": "robot.nav", "aliases": ["Hold"],
+        "fields": [{"name": "reason", "type": "string"}]}]"#;
+    assert_eq!(compat(&wr, renamed), Compatibility::Compatible);
+    // 枝の中身が合わなければ、位置は枝の完全名
+    let bad_hold = r#"[{"type": "record", "name": "Relocalize", "namespace": "robot.nav",
+        "fields": [{"name": "hint", "type": "double", "default": 0.0}]},
+        {"type": "record", "name": "Hold", "namespace": "robot.nav",
+        "fields": [{"name": "reason", "type": "long"}]}]"#;
+    match compat(&wr, bad_hold) {
+        Compatibility::Incompatible { path, .. } => {
+            assert!(path.contains("robot.nav.Hold.reason"), "{path}")
+        }
+        c => panic!("{c:?}"),
+    }
+    // レコード・T? と union は混ぜない (辞書の包みが違う)
+    assert!(!compat(RELOCALIZE, &wr).is_connectable());
+    assert!(!compat(&wr, RELOCALIZE).is_connectable());
+    assert!(!compat(&format!(r#"["null", {RELOCALIZE}]"#), &wide).is_connectable());
+    assert!(!compat(&action(true), &format!(r#"["null", {RELOCALIZE}]"#)).is_connectable());
+    // any は何でも読める
+    assert_eq!(
+        compat(&wr, r#"{"type": "record", "name": "Any", "namespace": "juiz", "fields": []}"#),
+        Compatibility::Compatible
+    );
+}
