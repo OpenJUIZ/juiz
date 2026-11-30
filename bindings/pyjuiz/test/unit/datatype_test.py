@@ -235,4 +235,29 @@ assert isinstance(moved, Pose2D) and moved.position.x == 3.0
 # proxy (juiz.proxy) は生成した型の値を辞書にして送る
 assert datatype.to_value({'a': [MotorMode.Idle, pose]}) == {'a': ['Idle', pose.to_value()]}
 
+# 基本型の戻り値にも型参照 (avro だけ) を載せる。値はそのまま (#674)
+@juiz_process
+def say() -> str:
+    return "hi"
+
+@juiz_process
+def count(n: int = 0) -> int:
+    return n + 1
+
+@juiz_process
+def ratio() -> float:
+    return 0.5
+
+@juiz_process
+def ok() -> bool:
+    return True
+
+assert say.manifest()['output_schema'] == {'avro': 'string'}
+assert say.manifest()['outputs']['type_name'] == 'String'
+assert count.manifest()['output_schema'] == {'avro': 'long'}
+assert 'schema' not in count.manifest()['arguments'][0]  # 引数は今のとおり型なし
+assert ratio.manifest()['output_schema'] == {'avro': 'double'}
+assert ok.manifest()['output_schema'] == {'avro': 'boolean'}
+assert say() == "hi" and count(1) == 2
+
 print('datatype_test: OK')
