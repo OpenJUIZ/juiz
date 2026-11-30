@@ -3,6 +3,12 @@
 hsjuiz の版は juiz(crates.io の juiz_app、PyPI の pyjuiz / juiz-cli)と同じ番号にそろえています。
 使う libjuiz_sdk も同じ版にしてください。
 
+## 未公開
+
+- レコードの union(`data Action = ActionRelocalize Relocalize | ActionHold Hold`)を juiz-idl で生成できるようにした。
+  生成コードが使う `unsafeUnionTypeInfo`・`unionFromValue`・`unionValue` を `Juiz.Type` に足した
+  (docs/spec/datatype.md §11.1、juiz#702)。既存の API は変えていない。
+
 ## 0.6.1
 
 - hsjuiz の API は 0.6.0 から変えていない(pyjuiz の基本型の戻り値の型参照 #674 の公開に版をそろえた)。

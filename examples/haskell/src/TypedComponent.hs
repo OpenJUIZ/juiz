@@ -3,7 +3,7 @@
 -- | 型付きの引数・戻り値のテスト用 Component (typed_component_hs、juiz_core/tests/integration/haskell_typed_test.rs、
 -- issue #196、docs/spec/datatype.md §22)。
 --
--- 型は juiz-idl -g haskell が juiz_idl/test_package/idl/geometry.jidl から作ったもの (build.sh が gen/ に作る) と、
+-- 型は juiz-idl -g haskell が juiz_idl/test_package/idl/geometry.jidl・nav.jidl から作ったもの (build.sh が gen/ に作る) と、
 -- 手で書いた TypedOdometry の Odometry を使う。C++ の cpp_typed_component と同じ構成。
 module TypedComponent () where
 
@@ -14,6 +14,7 @@ import Juiz
 
 import Robot.Common (Header (..))
 import Robot.Geometry
+import Robot.Nav (Action (..), Hold (..), Relocalize (..))
 import TypedOdometry
 
 origin :: Pose2D
@@ -51,6 +52,27 @@ poseFar :: Pose2D -> Double -> Maybe Pose2D
 poseFar pose threshold
   | point2DX (pose2DPosition pose) < threshold = Nothing
   | otherwise = Just pose
+
+-- レコードの union (docs/spec/datatype.md §3.5・§11.1、issue #702)。結果が Maybe Action なら output_schema は
+-- union { null, Relocalize, Hold } になる。distance が 1 未満なら Nothing (値なし)、5 未満なら Hold、それ以上なら Relocalize
+decideManifest :: ProcessManifest
+decideManifest = processManifest "hs_decide"
+  & addFloatArg "distance" "" 0
+
+decide :: Double -> Maybe Action
+decide distance
+  | distance < 1 = Nothing
+  | distance < 5 = Just (ActionHold (Hold "near"))
+  | otherwise = Just (ActionRelocalize (Relocalize origin { pose2DPosition = Point2D distance 0 }))
+
+-- union の引数は枝のどれかで届く。枝の名前と中身 (Hold の reason、Relocalize の hint.frame) を文字列で返す
+actManifest :: ProcessManifest
+actManifest = processManifest "hs_act"
+  & addTypedArgNoDefault (Proxy :: Proxy Action) "action" ""
+
+act :: Action -> Text
+act (ActionHold h) = "Hold:" <> holdReason h
+act (ActionRelocalize r) = "Relocalize:" <> pose2DFrame (relocalizeHint r)
 
 poseXManifest :: ProcessManifest
 poseXManifest = processManifest "hs_pose_x"
@@ -132,6 +154,8 @@ juizComponent 'component
   [ componentProcess 'poseMake 'poseMakeManifest
   , componentProcess 'poseMove 'poseMoveManifest
   , componentProcess 'poseFar 'poseFarManifest
+  , componentProcess 'decide 'decideManifest
+  , componentProcess 'act 'actManifest
   , componentProcess 'poseX 'poseXManifest
   , componentProcess 'poseFrame 'poseFrameManifest
   , componentProcess 'everythingEcho 'everythingEchoManifest

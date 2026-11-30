@@ -14,9 +14,11 @@ use serde_json::Value;
 
 use crate::python::{docstring, literal, namespace_alias, str_lit, KEYWORDS};
 use crate::rust_skeleton::camel_case;
+use crate::model::UnionDef;
+use crate::python::union_def_of;
 use crate::{
-    ArgumentSignature, ContainerSignature, DesignSkeleton, GeneratedFile, IdlError,
-    ProcessSignature, Signatures, StateInit,
+    ArgumentSignature, ContainerSignature, DesignSkeleton, GenerateOptions, GeneratedFile,
+    IdlError, ProcessSignature, Signatures, StateInit,
 };
 
 /// デコレータなど、雛形が自分で使う名前 (関数名・型名に使えない)
@@ -34,6 +36,13 @@ fn generate_error(message: String) -> IdlError {
 
 /// 名前空間ごとの雛形
 pub fn generate_python_skeleton(signatures: &[Signatures]) -> Result<Vec<GeneratedFile>, IdlError> {
+    generate_python_skeleton_with(signatures, &GenerateOptions::default())
+}
+
+pub(crate) fn generate_python_skeleton_with(
+    signatures: &[Signatures],
+    options: &GenerateOptions,
+) -> Result<Vec<GeneratedFile>, IdlError> {
     signatures
         .iter()
         .filter(|s| !s.processes.is_empty() || !s.containers.is_empty())
@@ -46,7 +55,7 @@ pub fn generate_python_skeleton(signatures: &[Signatures]) -> Result<Vec<Generat
                  # 1 つの名前空間が 1 つのコンポーネントのファイルになる。\n\n",
                 ns = s.namespace
             ));
-            contents.push_str(&python_skeleton_items(s)?);
+            contents.push_str(&python_skeleton_items(s, options)?);
             Ok(GeneratedFile {
                 path: format!("{}.skeleton.py", s.namespace).into(),
                 contents,
@@ -75,10 +84,16 @@ struct TypeNames {
     refs: BTreeMap<(String, String), String>,
     from_imports: BTreeMap<String, BTreeSet<String>>,
     module_imports: BTreeSet<String>,
+    /// レコードの union の生成コードの名前 (仕様 §11.1)
+    unions: Vec<UnionDef>,
 }
 
 impl TypeNames {
-    fn new(types: &[(String, String)], taken: &BTreeSet<String>) -> Result<Self, IdlError> {
+    fn new(
+        types: &[(String, String)],
+        taken: &BTreeSet<String>,
+        unions: &[UnionDef],
+    ) -> Result<Self, IdlError> {
         let mut by_name: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         for (ns, name) in types.iter() {
             if KEYWORDS.contains(&name.as_str()) || KEYWORDS.contains(&ns.split('.').next().unwrap_or("")) {
@@ -92,6 +107,7 @@ impl TypeNames {
             refs: BTreeMap::new(),
             from_imports: BTreeMap::new(),
             module_imports: BTreeSet::new(),
+            unions: unions.to_vec(),
         };
         for (ns, name) in types.iter() {
             let plain = by_name[name.as_str()].len() == 1 && !taken.contains(name) && !name.starts_with('_');
@@ -108,6 +124,11 @@ impl TypeNames {
     }
 
     fn get(&self, t: &DataType) -> String {
+        if let DataType::Union(_) = t {
+            // collect_named で名前を確かめてある
+            let u = union_def_of(t, &self.unions).unwrap();
+            return self.refs[&(u.namespace.clone(), u.name.clone())].clone();
+        }
         let (ns, name) = named(t).unwrap();
         self.refs[&(ns.to_owned(), name.to_owned())].clone()
     }
@@ -137,7 +158,9 @@ fn unsupported(where_: &str, t: &DataType) -> IdlError {
 /// 型注釈。`where_` はエラーの文に使う
 fn annotation(t: &DataType, names: &TypeNames, where_: &str) -> Result<String, IdlError> {
     Ok(match t {
-        DataType::Union(_) => return Err(crate::union_not_supported("Python")),
+        // レコードの union (仕様 §11.1)。null を含めば `Action | None`
+        DataType::Union(_) if t.is_optional_union() => format!("{} | None", names.get(t)),
+        DataType::Union(_) => names.get(t),
         DataType::Boolean => "bool".to_owned(),
         DataType::Int | DataType::Long => "int".to_owned(),
         DataType::Float | DataType::Double => "float".to_owned(),
@@ -162,6 +185,8 @@ fn default_expr(t: &DataType, v: &Value, names: &TypeNames) -> String {
         (DataType::Record(_) | DataType::Enum(_), _) => {
             format!("{}.from_value({})", names.get(t), literal(v))
         }
+        // レコードの union は完全名で包んだ辞書のまま書く (pyjuiz が枝のレコードにして渡す)
+        (DataType::Union(_), _) => literal(v),
         _ => literal(v),
     }
 }
@@ -395,36 +420,53 @@ fn design_container(
     Ok(out)
 }
 
-/// 宣言の引数・戻り値に出てくる名前付き型
-fn collect_named(t: &DataType, out: &mut BTreeSet<(String, String)>) {
-    if let Some((ns, name)) = named(t) {
+/// 宣言の引数・戻り値に出てくる名前付き型 (とレコードの union の生成コードの名前)
+fn collect_named(
+    t: &DataType,
+    out: &mut BTreeSet<(String, String)>,
+    unions: &[UnionDef],
+) -> Result<(), IdlError> {
+    if let DataType::Union(_) = t {
+        let u = union_def_of(t, unions)?;
+        out.insert((u.namespace.clone(), u.name.clone()));
+    } else if let Some((ns, name)) = named(t) {
         out.insert((ns.to_owned(), name.to_owned()));
     }
+    Ok(())
 }
 
 /// 状態の型に出てくる名前付き型 (配列・辞書・T? の中も。型注釈に書くので)
-fn collect_all_named(t: &DataType, out: &mut BTreeSet<(String, String)>) {
+fn collect_all_named(
+    t: &DataType,
+    out: &mut BTreeSet<(String, String)>,
+    unions: &[UnionDef],
+) -> Result<(), IdlError> {
     match t {
-        DataType::Array(i) | DataType::Map(i) => collect_all_named(i, out),
-        DataType::Optional { inner, .. } => collect_all_named(inner, out),
-        t => collect_named(t, out),
+        DataType::Array(i) | DataType::Map(i) => collect_all_named(i, out, unions),
+        DataType::Optional { inner, .. } => collect_all_named(inner, out, unions),
+        t => collect_named(t, out, unions),
     }
 }
 
 /// 雛形の中身 (import、宣言ごとの関数)。ファイルの先頭の説明は付けない。
 /// `juiz pkg create --idl` (docs/spec/pkg.md §6.5) が app/python/<name>.py に使う
-pub fn python_skeleton_items(s: &Signatures) -> Result<String, IdlError> {
-    items(s, Mode::Jidl)
+/// レコードの union の名前は `options.unions` から引く (型を読んだモデルの `unions` を入れて渡す)
+pub fn python_skeleton_items(s: &Signatures, options: &GenerateOptions) -> Result<String, IdlError> {
+    items(s, Mode::Jidl, &options.unions)
 }
 
 /// 設計文書から作る雛形の中身 (docs/spec/design.md §6.2)。[`python_skeleton_items`] と同じ並びで、
 /// Container の引数・状態 (状態のクラスは `<Name>`)、ContainerProcess の `readonly=True`、
 /// 本体の断片 (`design.bodies`) と最後のコード (`design.tail`) も出す。`juiz pkg create -d`・`-t` が使う
-pub fn python_design_items(s: &Signatures, design: &DesignSkeleton) -> Result<String, IdlError> {
-    items(s, Mode::Design(design))
+pub fn python_design_items(
+    s: &Signatures,
+    options: &GenerateOptions,
+    design: &DesignSkeleton,
+) -> Result<String, IdlError> {
+    items(s, Mode::Design(design), &options.unions)
 }
 
-fn items(s: &Signatures, mode: Mode) -> Result<String, IdlError> {
+fn items(s: &Signatures, mode: Mode, unions: &[UnionDef]) -> Result<String, IdlError> {
     // 関数・クラスの名前 (重なれば Python では後のものが前のものを隠すのでエラー)
     let mut defined: BTreeMap<String, String> = BTreeMap::new();
     let mut define = |n: String, what: String| -> Result<(), IdlError> {
@@ -463,16 +505,16 @@ fn items(s: &Signatures, mode: Mode) -> Result<String, IdlError> {
         for schema in p.arguments.iter().map(|a| &a.schema).chain([&p.output_schema]) {
             let t = schema_type(schema)?;
             uses_image |= matches!(t, DataType::Image);
-            collect_named(&t, &mut types);
+            collect_named(&t, &mut types, unions)?;
         }
     }
     for c in s.containers.iter() {
         for a in c.arguments.iter() {
-            collect_named(&schema_type(&a.schema)?, &mut types);
+            collect_named(&schema_type(&a.schema)?, &mut types, unions)?;
         }
         for st in c.state.iter() {
             let t = schema_type(&st.schema)?;
-            collect_all_named(&t, &mut types);
+            collect_all_named(&t, &mut types, unions)?;
             if let StateInit::Value(Value::String(v)) = &st.init {
                 let inner = match &t {
                     DataType::Optional { inner, .. } => inner.as_ref(),
@@ -482,7 +524,7 @@ fn items(s: &Signatures, mode: Mode) -> Result<String, IdlError> {
             }
         }
     }
-    let names = TypeNames::new(&types.into_iter().collect::<Vec<_>>(), &taken)?;
+    let names = TypeNames::new(&types.into_iter().collect::<Vec<_>>(), &taken, unions)?;
 
     let mut decorators = Vec::new();
     if !s.containers.is_empty() {

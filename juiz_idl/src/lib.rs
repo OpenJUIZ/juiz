@@ -123,15 +123,6 @@ pub enum IdlError {
     Generate { message: String },
 }
 
-/// レコードの union を `lang` の生成器がまだ扱えないときのエラー (5.3 #702 で対応する)
-pub(crate) fn union_not_supported(lang: &str) -> IdlError {
-    IdlError::Generate {
-        message: format!(
-            "a union of records is not supported in {lang} yet (datatype.md §11.1, issue #702)"
-        ),
-    }
-}
-
 /// 書き出すものの種類
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum OutputKind {
@@ -429,14 +420,14 @@ pub fn generate_with(
                 &signatures,
                 options,
             )?),
-            OutputKind::Python => files.extend(generate_python(&types, &signatures)?),
-            OutputKind::PythonSkeleton => files.extend(generate_python_skeleton(&signatures)?),
-            OutputKind::Cpp => files.extend(generate_cpp(&types)?),
-            OutputKind::CppSkeleton => files.extend(generate_cpp_skeleton(&signatures)?),
-            OutputKind::Haskell => files.extend(generate_haskell(&types)?),
-            OutputKind::HaskellSkeleton => files.extend(generate_haskell_skeleton(&signatures)?),
-            OutputKind::Zig => files.extend(generate_zig(&types)?),
-            OutputKind::ZigSkeleton => files.extend(generate_zig_skeleton(&signatures)?),
+            OutputKind::Python => files.extend(python::generate_python_with(&types, &signatures, options)?),
+            OutputKind::PythonSkeleton => files.extend(python_skeleton::generate_python_skeleton_with(&signatures, options)?),
+            OutputKind::Cpp => files.extend(cpp::generate_cpp_with(&types, options)?),
+            OutputKind::CppSkeleton => files.extend(cpp_skeleton::generate_cpp_skeleton_with(&signatures, options)?),
+            OutputKind::Haskell => files.extend(haskell::generate_haskell_with(&types, options)?),
+            OutputKind::HaskellSkeleton => files.extend(haskell_skeleton::generate_haskell_skeleton_with(&signatures, options)?),
+            OutputKind::Zig => files.extend(zig::generate_zig_with(&types, options)?),
+            OutputKind::ZigSkeleton => files.extend(zig_skeleton::generate_zig_skeleton_with(&signatures, options)?),
             OutputKind::TypeScript => files.extend(generate_typescript(&types)?),
         }
     }

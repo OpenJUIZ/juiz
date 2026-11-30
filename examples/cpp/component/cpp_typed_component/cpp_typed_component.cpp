@@ -1,7 +1,7 @@
 // 型付きの引数・戻り値とネイティブ値 (遅延評価 L3) のテスト用コンポーネント
 // (juiz_core/tests/integration/cpp_typed_test.rs、issue #195・#177、docs/spec/datatype.md §21)
 //
-// 型は juiz-idl -g cpp が juiz_idl/test_package/idl/geometry.jidl から作ったもの (juiz_idl.h) と、
+// 型は juiz-idl -g cpp が juiz_idl/test_package/idl/geometry.jidl・nav.jidl から作ったもの (juiz_idl.h) と、
 // 手で書いて JUIZ_TYPE で登録したもの (odometry.h) を使う。
 
 #include "juiz/juiz.h"
@@ -12,6 +12,9 @@ using robot::geometry::Everything;
 using robot::geometry::MotorMode;
 using robot::geometry::Point2D;
 using robot::geometry::Pose2D;
+using robot::nav::Action;
+using robot::nav::Hold;
+using robot::nav::Relocalize;
 
 static auto cpp_pose_make_manif = ProcessManifest("cpp_pose_make")
     .add_float_arg("x", "", 0.0)
@@ -46,6 +49,35 @@ std::optional<Pose2D> cpp_pose_far(const Pose2D& pose, double threshold) {
     return pose;
 }
 COMPONENT_PROCESS_FACTORY(cpp_pose_far_manif, cpp_pose_far);
+
+// レコードの union (datatype.md §3.5・§11.1、issue #702)。Action は std::variant<Relocalize, Hold>。
+// distance が 1 未満なら null (値なし)、5 未満なら Hold、それ以上なら Relocalize
+static auto cpp_decide_manif = ProcessManifest("cpp_decide")
+    .add_float_arg("distance", "", 0.0)
+    .returns<std::optional<Action>>();
+std::optional<Action> cpp_decide(double distance) {
+    if (distance < 1.0) {
+        return std::nullopt;
+    }
+    if (distance < 5.0) {
+        return Action(Hold{"near"});
+    }
+    Relocalize r;
+    r.hint.position = Point2D{distance, 0.0};
+    return Action(r);
+}
+COMPONENT_PROCESS_FACTORY(cpp_decide_manif, cpp_decide);
+
+// union の引数は枝のどれかで届く。枝の名前と中身 (Hold の reason、Relocalize の hint.frame) を文字列で返す
+static auto cpp_act_manif = ProcessManifest("cpp_act")
+    .add_typed_arg<Action>("action", "");
+std::optional<std::string> cpp_act(const Action& action) {
+    if (const auto* h = std::get_if<Hold>(&action)) {
+        return "Hold:" + h->reason;
+    }
+    return "Relocalize:" + std::get<Relocalize>(action).hint.frame;
+}
+COMPONENT_PROCESS_FACTORY(cpp_act_manif, cpp_act);
 
 static auto cpp_pose_x_manif = ProcessManifest("cpp_pose_x")
     .add_typed_arg<Pose2D>("pose", "")
@@ -146,6 +178,8 @@ auto component_manifest() {
         .add_process(cpp_pose_make_manifest())
         .add_process(cpp_pose_move_manifest())
         .add_process(cpp_pose_far_manifest())
+        .add_process(cpp_decide_manifest())
+        .add_process(cpp_act_manifest())
         .add_process(cpp_pose_x_manifest())
         .add_process(cpp_pose_frame_manifest())
         .add_process(cpp_everything_echo_manifest())

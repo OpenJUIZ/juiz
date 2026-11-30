@@ -30,10 +30,13 @@ module Juiz.Type
   , typeInfoFingerprint
   , newTypeInfo
   , unsafeTypeInfo
+  , unsafeUnionTypeInfo
     -- * 生成したコードが使う関数
   , recordFromValue
   , field
   , enumFromValue
+  , unionFromValue
+  , unionValue
   ) where
 
 import Control.Exception (bracket)
@@ -89,6 +92,25 @@ newTypeInfo avro = BS.useAsCString (TE.encodeUtf8 avro) $ \cs -> alloca $ \pt ->
 -- 型ごとに 1 度だけ作るよう、@{-# NOINLINE … #-}@ を付けたトップレベルの値にすること
 unsafeTypeInfo :: Text -> TypeInfo
 unsafeTypeInfo = unsafePerformIO . newTypeInfo
+
+-- | レコードの union の型 (docs/spec/datatype.md §3.5・§11.1)。1 つ目は null を除いた union、2 つ目は null を含む union
+-- ('Maybe' の結果の output_schema に使う) の Avro のスキーマ。null の枝の位置は宣言のとおり (並べ替えると指紋が変わる)。
+-- 'unsafeTypeInfo' と同じく、@{-# NOINLINE … #-}@ を付けたトップレベルの値にすること
+unsafeUnionTypeInfo :: Text -> Text -> TypeInfo
+unsafeUnionTypeInfo avro withNull = (unsafeTypeInfo avro) {typeInfoOptional = unsafeTypeInfo withNull}
+
+-- | レコードの union を辞書から読む (仕様 §4)。値は鍵 1 つのオブジェクト @{"<完全名>": {...}}@ で、
+-- 鍵は枝の完全名かその別名。枝ごとに (完全名, 別名の完全名, 中身を読む関数) を渡す
+unionFromValue :: Text -> [(Text, [Text], Value -> Either Text a)] -> Value -> Either Text a
+unionFromValue name branches v = case v of
+  JObject o | [(k, inner)] <- Map.toList o -> case [r | (full, aliases, r) <- branches, k == full || k `elem` aliases] of
+    (r : _) -> either (\msg -> Left (k <> ": " <> msg)) Right (r inner)
+    [] -> Left (k <> " is not a record of " <> name)
+  _ -> Left ("expected " <> name <> " (an object with one key, the full name of a record), but got " <> T.pack (show v))
+
+-- | レコードの union の値を辞書にする (完全名を鍵にした 1 鍵のオブジェクト、仕様 §4)
+unionValue :: Text -> Value -> Value
+unionValue full inner = JObject (Map.singleton full inner)
 
 -- | record を辞書 (オブジェクト) から読む。オブジェクトでなければ Left
 recordFromValue :: Text -> Value -> (Map Text Value -> Either Text a) -> Either Text a

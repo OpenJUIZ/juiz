@@ -118,7 +118,7 @@ fn python_design_items_write_the_container_state_and_readonly() {
     let s = signatures();
     let mut d = DesignSkeleton::default();
     d.bodies.insert("add".into(), "container.count += step\nreturn container.count".into());
-    let code = python_design_items(&s, &d).unwrap();
+    let code = python_design_items(&s, &GenerateOptions::default(), &d).unwrap();
     assert!(code.starts_with("from juiz import juiz_container, juiz_container_process, juiz_process\n\nfrom robot import Vec2\n"), "{code}");
     // 状態のクラスは <Name>、引数から作る
     assert!(code.contains("class Counter:\n    \"\"\"State of the container counter.\"\"\"\n\n    def __init__(self, count: int, label: str, first_label: str | None, history: list[int], last: Vec2 | None, origin: Vec2, scale: float):\n        self.count = count  # the count\n        self.label = label\n"), "{code}");
@@ -128,7 +128,7 @@ fn python_design_items_write_the_container_state_and_readonly() {
     // .jidl からの雛形は今までどおり (<Name>State、readonly は書かない)
     let mut jidl_sigs = signatures();
     jidl_sigs.containers[0].container_processes[1].readonly = false;
-    let jidl = python_skeleton_items(&jidl_sigs).unwrap();
+    let jidl = python_skeleton_items(&jidl_sigs, &GenerateOptions::default()).unwrap();
     assert!(jidl.contains("class CounterState:"), "{jidl}");
 }
 
@@ -137,13 +137,13 @@ fn python_design_items_errors() {
     // Container の引数も pyjuiz の受ける型だけ (bytes は不可)
     let mut s = signatures();
     s.containers[0].arguments[0].schema = TypeSchema::from_data_type(&DataType::Bytes).unwrap();
-    let e = python_design_items(&s, &DesignSkeleton::default()).unwrap_err().to_string();
+    let e = python_design_items(&s, &GenerateOptions::default(), &DesignSkeleton::default()).unwrap_err().to_string();
     assert!(e.contains("counter argument start"), "{e}");
     // 既定値のある引数の後ろの、既定値の無い record の引数
     let mut s = signatures();
     s.containers[0].arguments[1].default = None;
     s.containers[0].arguments[1].schema = s.processes[0].arguments[0].schema.clone();
-    let e = python_design_items(&s, &DesignSkeleton::default()).unwrap_err().to_string();
+    let e = python_design_items(&s, &GenerateOptions::default(), &DesignSkeleton::default()).unwrap_err().to_string();
     assert!(e.contains("argument label has no default but comes after start"), "{e}");
     // bytes の状態は base64 で初期化する
     let mut s = signatures();
@@ -153,7 +153,7 @@ fn python_design_items_errors() {
         init: StateInit::Value(json!("AAE=")),
         description: None,
     }];
-    let code = python_design_items(&s, &DesignSkeleton::default()).unwrap();
+    let code = python_design_items(&s, &GenerateOptions::default(), &DesignSkeleton::default()).unwrap();
     assert!(code.starts_with("import base64\n\nfrom juiz import"), "{code}");
     assert!(code.contains("    return Counter(base64.b64decode(\"AAE=\"))\n"), "{code}");
 }

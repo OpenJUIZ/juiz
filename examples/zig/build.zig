@@ -54,10 +54,10 @@ pub fn build(b: *std.Build) void {
         });
         b.installArtifact(lib);
     }
-    // juiz_idl/test_package/idl/geometry.jidl の型 (common.jidl・stamp.avsc を import する)
+    // juiz_idl/test_package/idl/geometry.jidl・nav.jidl の型 (common.jidl・stamp.avsc を import する)
     const idl_dir = "../../juiz_idl/test_package/idl";
     const geometry = juiz.addTypes(.{
-        .files = &.{b.path(idl_dir ++ "/geometry.jidl")},
+        .files = &.{ b.path(idl_dir ++ "/geometry.jidl"), b.path(idl_dir ++ "/nav.jidl") },
         .depends = &.{ b.path(idl_dir ++ "/common.jidl"), b.path(idl_dir ++ "/stamp.avsc") },
     });
     for (typed_examples) |name| {

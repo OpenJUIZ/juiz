@@ -11,6 +11,7 @@
 //! | array<T> / map<T> | []const T / juiz.Map(T) |
 //! | T? | ?T |
 //! | record / enum | 型付きの struct / enum (フィールド名は IDL の名前、enum は TypeInfo.symbols の順) |
+//! | レコードの union | 型付きの union(enum) (フィールドは枝のレコード 1 つずつ、宣言の順。null の枝は ?T) |
 //! | any | juiz.Value |
 //!
 //! 引数は libjuiz_sdk が型で読み (capsule_ptr_read_typed_value。足りないフィールドを既定値で埋め、型にないキーを落とし、
@@ -30,6 +31,9 @@ pub const TypeInfo = struct {
     avro: []const u8,
     /// enum の記号 (Zig の enum のフィールドの順)。空なら Zig のフィールド名を記号にする
     symbols: []const []const u8 = &.{},
+    /// レコードの union の ?T (null を含む union) の Avro のスキーマ。宣言に書いた null の位置を守るため、
+    /// 生成コードが書く (datatype.md §3.5)。空なら `["null", avro]`
+    optional_avro: []const u8 = "",
 };
 
 /// bytes (辞書では base64 の文字列、datatype.md §4)
@@ -64,12 +68,18 @@ fn hasDeclSafe(comptime T: type, comptime name: []const u8) bool {
     };
 }
 
-/// T が型付きの型 (juiz_type を持つ struct / enum) か
+/// T が型付きの型 (juiz_type を持つ struct / enum、レコードの union の union(enum)) か
 pub fn isTyped(comptime T: type) bool {
     return hasDeclSafe(T, "juiz_type") and switch (@typeInfo(T)) {
         .@"struct", .@"enum" => true,
+        .@"union" => |u| u.tag_type != null,
         else => false,
     };
+}
+
+/// T がレコードの union (juiz_type を持つ union(enum)) か
+pub fn isUnion(comptime T: type) bool {
+    return isTyped(T) and @typeInfo(T) == .@"union";
 }
 
 fn isMap(comptime T: type) bool {
@@ -89,7 +99,7 @@ pub fn checkField(comptime T: type, comptime what: []const u8) void {
             if (p.size != .slice or !p.attrs.@"const") @compileError(what ++ ": " ++ @typeName(T) ++ " is not supported (use []const T for array<T>)");
             checkField(p.child, what);
         },
-        .@"struct", .@"enum" => if (!isTyped(T)) @compileError(what ++ ": " ++ @typeName(T) ++
+        .@"struct", .@"enum", .@"union" => if (!isTyped(T)) @compileError(what ++ ": " ++ @typeName(T) ++
             " is not a typed type (generate it with juiz-idl -g zig, or declare pub const juiz_type: juiz.TypeInfo)"),
         else => @compileError(what ++ ": " ++ @typeName(T) ++ " can not be a field of a typed type"),
     }
@@ -105,6 +115,13 @@ pub fn checkTyped(comptime T: type) void {
         .@"enum" => |e| {
             if (info.symbols.len != 0 and info.symbols.len != e.field_names.len) {
                 @compileError(info.name ++ ": juiz_type.symbols must list one symbol for each field of the enum");
+            }
+        },
+        .@"union" => |u| {
+            for (u.field_names, u.field_types) |name, FT| {
+                if (!(isTyped(FT) and @typeInfo(FT) == .@"struct")) {
+                    @compileError(info.name ++ "." ++ name ++ ": a branch of a union must be a typed struct (a record)");
+                }
             }
         },
         else => unreachable,
@@ -143,7 +160,10 @@ pub fn handle(comptime T: type) SchemaError!*c.juiz_type {
     const H = Handle(T);
     if (H.slot.load(.acquire)) |h| return h;
     const avro: [:0]const u8 = comptime if (isOptionalTyped(T))
-        "[\"null\"," ++ @as(TypeInfo, @typeInfo(T).optional.child.juiz_type).avro ++ "]"
+        if (@as(TypeInfo, @typeInfo(T).optional.child.juiz_type).optional_avro.len != 0)
+            @as(TypeInfo, @typeInfo(T).optional.child.juiz_type).optional_avro ++ ""
+        else
+            "[\"null\"," ++ @as(TypeInfo, @typeInfo(T).optional.child.juiz_type).avro ++ "]"
     else
         @as(TypeInfo, T.juiz_type).avro ++ "";
     var t: ?*c.juiz_type = null;
@@ -258,6 +278,19 @@ pub fn fromValue(comptime T: type, allocator: std.mem.Allocator, v: Value) Conve
             }
             return out;
         },
+        // レコードの union は鍵 1 つのオブジェクト {"<完全名>": {...}} (datatype.md §4)。
+        // 引数は libjuiz_sdk が型で読んだ後なので、別名の鍵も枝の完全名になっている
+        .@"union" => |u| {
+            comptime checkTyped(T);
+            const members = v.asObject() orelse return error.TypeMismatch;
+            if (members.len != 1) return error.TypeMismatch;
+            inline for (u.field_names, u.field_types) |name, FT| {
+                if (std.mem.eql(u8, members[0].key, @as(TypeInfo, FT.juiz_type).name)) {
+                    return @unionInit(T, name, try fromValue(FT, allocator, members[0].value));
+                }
+            }
+            return error.TypeMismatch;
+        },
         .@"enum" => |e| {
             comptime checkTyped(T);
             const s = v.asString() orelse return error.TypeMismatch;
@@ -313,6 +346,17 @@ pub fn toValue(comptime T: type, allocator: std.mem.Allocator, x: T) error{OutOf
                 if (x == @field(T, name)) return .{ .string = comptime symbolOf(T, i) };
             }
             unreachable;
+        },
+        .@"union" => {
+            comptime checkTyped(T);
+            switch (x) {
+                inline else => |inner| {
+                    const FT = @TypeOf(inner);
+                    const members = try allocator.alloc(Value.Member, 1);
+                    members[0] = .{ .key = @as(TypeInfo, FT.juiz_type).name, .value = try toValue(FT, allocator, inner) };
+                    return .{ .object = members };
+                },
+            }
         },
         else => @compileError(@typeName(T) ++ " can not be converted to a juiz value"),
     }

@@ -48,7 +48,8 @@ if [[ ! -x "$juiz_idl" ]]; then
     echo "error: $juiz_idl がありません。先にリポジトリの直下で cargo build -p juiz_idl を実行してください。" >&2
     exit 1
 fi
-"$juiz_idl" -g haskell -o "$here/gen" "$repo_root/juiz_idl/test_package/idl/geometry.jidl" > /dev/null
+"$juiz_idl" -g haskell -o "$here/gen" "$repo_root/juiz_idl/test_package/idl/geometry.jidl" \
+    "$repo_root/juiz_idl/test_package/idl/nav.jidl" > /dev/null
 
 if [[ "$ext" == dll ]]; then
     # Windows: Rust が作る libjuiz_sdk のインポートライブラリは juiz_sdk.dll.lib という名前で、

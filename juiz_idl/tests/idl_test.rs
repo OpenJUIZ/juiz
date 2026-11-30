@@ -773,13 +773,17 @@ fn python_code() {
     assert!(generate(&model, &[OutputKind::Python]).is_err());
 }
 
-/// bindings/pyjuiz/test/gen は test_package/idl/geometry.jidl から作った Python のコード。
+/// bindings/pyjuiz/test/gen は test_package/idl/geometry.jidl と nav.jidl (レコードの union) から作った Python のコード。
 /// pyjuiz のテストと juiz_core の Python のテストが使う。生成器を変えたら
 /// `JUIZ_IDL_UPDATE_PYTHON_GEN=1 cargo test -p juiz_idl --test idl_test python_gen_is_up_to_date` で作り直す
 #[test]
 fn python_gen_is_up_to_date() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let model = load_files(&[root.join("test_package/idl/geometry.jidl")]).unwrap();
+    let model = load_files(&[
+        root.join("test_package/idl/geometry.jidl"),
+        root.join("test_package/idl/nav.jidl"),
+    ])
+    .unwrap();
     let files = generate(&model, &[OutputKind::Python]).unwrap();
     let gen = root.join("../bindings/pyjuiz/test/gen");
     if std::env::var_os("JUIZ_IDL_UPDATE_PYTHON_GEN").is_some() {
@@ -1517,15 +1521,108 @@ fn union_generated_code() {
         ts.contains(r#"later: null | { "robot.nav.Relocalize": Relocalize } | { "robot.nav.Hold": Hold };"#),
         "{ts}"
     );
-    // ほかの言語は 5.3 (#702) まで書き出せない
-    for kind in [
-        OutputKind::Python,
-        OutputKind::Cpp,
-        OutputKind::Haskell,
-        OutputKind::Zig,
-    ] {
-        let e = generate(&model, &[kind]).unwrap_err().to_string();
-        assert!(e.contains("not supported in"), "{kind:?}: {e}");
+    // ほかの言語 (5.3 #702、仕様 §11.1)
+    let files = generate(
+        &model,
+        &[
+            OutputKind::Python,
+            OutputKind::PythonSkeleton,
+            OutputKind::Cpp,
+            OutputKind::CppSkeleton,
+            OutputKind::Haskell,
+            OutputKind::HaskellSkeleton,
+            OutputKind::Zig,
+            OutputKind::ZigSkeleton,
+        ],
+    )
+    .unwrap();
+    let file = |name: &str| {
+        files
+            .iter()
+            .find(|f| f.path.to_str() == Some(name))
+            .unwrap_or_else(|| panic!("{name} is not generated"))
+            .contents
+            .clone()
+    };
+    let has = |text: &str, parts: &[&str]| {
+        for p in parts {
+            assert!(text.contains(p), "{p}\n---\n{text}");
+        }
+    };
+    has(
+        &file("robot/nav/__init__.py"),
+        &[
+            "Action = Relocalize | Hold\n",
+            "PlanNext = Hold | Relocalize\n",
+            "_jt.define_union(",
+            r#"("later", "later", _jt.Union(lambda: Action, nullable=True), None)"#,
+            "all: list[Action | None]",
+            "def peek(self) -> PlanNext | None:",
+        ],
+    );
+    has(
+        &file("robot.nav.skeleton.py"),
+        &[
+            "def decide(distance: float) -> Action | None:",
+            r#"def again(previous: Action = {"robot.nav.Relocalize": {}}) -> PlanNext | None:"#,
+        ],
+    );
+    has(
+        &file("robot.nav.h"),
+        &[
+            "#include <variant>",
+            "using Action = std::variant<::robot::nav::Relocalize, ::robot::nav::Hold>;",
+            "local_type_info<std::optional<::robot::nav::Action>>(",
+            r#"if (k == "robot.nav.Hold" || k == "robot.nav.Wait")"#,
+            "std::optional<::robot::nav::Action> later{std::nullopt};",
+        ],
+    );
+    has(
+        &file("robot.nav.skeleton.cpp"),
+        &[
+            ".returns<std::optional<::robot::nav::Action>>();\nstd::optional<::robot::nav::Action> decide(double distance)",
+            ".add_typed_arg_value<::robot::nav::Action>(\"previous\"",
+            "std::optional<::robot::nav::PlanNext> again(const ::robot::nav::Action& previous)",
+        ],
+    );
+    has(
+        &file("Robot/Nav.hs"),
+        &[
+            "data Action\n  = ActionRelocalize Relocalize\n  | ActionHold Hold\n",
+            "typeInfoAction = JT.unsafeUnionTypeInfo",
+            r#"("robot.nav.Hold", ["robot.nav.Wait"], \v -> ActionHold <$> JC.fromValue v)"#,
+            r#"ActionHold v -> JT.unionValue "robot.nav.Hold" (JC.toValue v)"#,
+        ],
+    );
+    has(
+        &file("RobotNavComponent.hs"),
+        &[
+            "decide_process :: Double -> Maybe Robot.Nav.Action",
+            "again_process :: Robot.Nav.Action -> Maybe Robot.Nav.PlanNext",
+            "addTypedArgValue (Proxy :: Proxy Robot.Nav.Action) \"previous\"",
+        ],
+    );
+    has(
+        &file("robot/nav.zig"),
+        &[
+            "pub const Action = union(enum) {\n    relocalize: Relocalize,\n    hold: Hold,\n",
+            ".optional_avro = ",
+        ],
+    );
+    has(
+        &file("robot_nav_component.zig"),
+        &[
+            "fn decide(args: struct { distance: f64 }) !?types.robot.nav.Action {",
+            "previous: types.robot.nav.Action = .{ .relocalize = .{} }",
+        ],
+    );
+    // null を含む union の引数は C++ と Zig では書けない (T? と同じ)
+    let nullable_arg = load(&NAV.replace(
+        r#"union { Relocalize, Hold } previous = {"robot.nav.Relocalize": {}}"#,
+        "Action previous = null",
+    ));
+    for kind in [OutputKind::CppSkeleton, OutputKind::ZigSkeleton] {
+        assert!(generate(&nullable_arg, &[kind]).is_err(), "{kind:?}");
     }
     // ROS 2 には書き出せない
     let e = juiz_idl::ros2::export_ros2(

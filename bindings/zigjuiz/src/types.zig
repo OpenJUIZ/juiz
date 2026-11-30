@@ -8,6 +8,7 @@
 //! | []const u8 | String | 呼び出しの arena に複製する |
 //! | juiz.Value | Object | 辞書・配列などそのまま |
 //! | 型付きの struct / enum (datatype.zig) | Object / String と schema | libjuiz_sdk が型で読む (issue #576) |
+//! | レコードの union の union(enum) (datatype.zig) | Object と schema | 同上 (issue #702) |
 //! | juiz.Image | Image | 画像を arena に複製する (image.zig、issue #576) |
 const std = @import("std");
 const c = @import("c");

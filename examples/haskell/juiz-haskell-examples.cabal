@@ -130,7 +130,7 @@ foreign-library broken_component_hs
     other-modules:    BrokenComponent
 
 -- 型付きの引数・戻り値 (docs/spec/datatype.md §22)。gen/ の Robot.* は build.sh が juiz-idl -g haskell で
--- juiz_idl/test_package/idl/geometry.jidl から作る
+-- juiz_idl/test_package/idl/geometry.jidl・nav.jidl から作る
 foreign-library typed_component_hs
     import:           plugin
     type:             native-shared
@@ -143,6 +143,8 @@ foreign-library typed_component_hs
                       TypedOdometry
                       Robot.Common
                       Robot.Geometry
+                      Robot.Nav
+                      Robot.Other
 
 -- 画像の引数・戻り値 (docs/spec/large-data.md §10)
 foreign-library image_component_hs
