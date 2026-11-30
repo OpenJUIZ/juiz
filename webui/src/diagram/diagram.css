@@ -654,6 +654,11 @@
   padding: 6px 12px;
 }
 
+.connect-menu-case {
+  flex-wrap: wrap;
+  padding-top: 0;
+}
+
 .connect-menu-kind button {
   padding: 1px 10px;
 }

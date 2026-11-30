@@ -267,6 +267,34 @@ pub fn connection_writer_schema(writer: Option<&TypeSchema>) -> Option<TypeSchem
     }
 }
 
+/// 接続の `case` の型検査で使う writer の型参照 (docs/spec/conditional-dataflow.md §10.4)。
+///
+/// 上流の戻り値 `writer` がレコードの union (省略可能なものを含む) で、完全名 `case` の枝を持てば、
+/// その枝のレコードを返す。型なし・union でない・枝がないときは `ConnectionCaseError`
+pub fn case_writer_schema(writer: Option<&TypeSchema>, case: &str) -> JuizResult<TypeSchema> {
+    let case_error = |reason: String| {
+        anyhow!(JuizError::ConnectionCaseError {
+            case: case.to_owned(),
+            reason,
+        })
+    };
+    let w = writer.ok_or_else(|| case_error("the source process has no output type".to_owned()))?;
+    let t = w.data_type().map_err(type_error)?;
+    if t.union_records().is_none() {
+        return Err(case_error(format!(
+            "the output type of the source process ({}) is not a union of records",
+            t.display_name()
+        )));
+    }
+    let record = t.union_branch(case).ok_or_else(|| {
+        case_error(format!(
+            "the output type of the source process ({}) has no branch named {case}",
+            t.display_name()
+        ))
+    })?;
+    TypeSchema::from_data_type(&DataType::Record(record.clone())).map_err(type_error)
+}
+
 /// manifest の型参照のうち、`avro` だけで `fingerprint` の無いもの (pyjuiz の `T | None`) に、
 /// 表示名と指紋を avro から埋める (docs/spec/conditional-dataflow.md §8)。
 ///

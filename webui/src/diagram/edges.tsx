@@ -52,6 +52,7 @@ export function JuizEdgeView(props: EdgeProps<JuizEdge>) {
           <div
             className={`dedge-label dedge-label-${kind}`}
             style={{ transform: `translate(-100%, -100%) translate(${targetX - 12}px, ${targetY - 2}px)` }}
+            title={data.title}
           >
             {data.label}
           </div>

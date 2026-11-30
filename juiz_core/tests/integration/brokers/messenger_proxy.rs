@@ -266,23 +266,20 @@ fn check_load_plugins(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
         "python".to_owned(),
         "tests/python/py_bench_identity.py".to_owned(),
     )?;
-    assert_eq!(
-        p["type_name"],
-        jvalue!("py_bench_identity"),
-        "{p:?}"
-    );
+    assert_eq!(p["type_name"], jvalue!("py_bench_identity"), "{p:?}");
     let c = bp.system_load_container("python".to_owned(), "tests/python/py_counter.py".to_owned());
     // 同じ型名の Factory は二重に登録できない
     assert!(c.is_err() || c?["type_name"] == jvalue!("py_counter"));
-    let m = bp.system_load_component(
-        "rust".to_owned(),
-        rust_plugin_path("native_pose_component"),
-    )?;
+    let m =
+        bp.system_load_component("rust".to_owned(), rust_plugin_path("native_pose_component"))?;
     assert_eq!(m.type_name, "native_pose_component");
     Ok(())
 }
 
-fn bound_arg1(bp: &Arc<RwLock<dyn BrokerProxy>>, id: &ProcessIdentifier) -> JuizResult<Option<Value>> {
+fn bound_arg1(
+    bp: &Arc<RwLock<dyn BrokerProxy>>,
+    id: &ProcessIdentifier,
+) -> JuizResult<Option<Value>> {
     Ok(juiz_borrow(bp)?
         .any_process_profile(id)?
         .argument_values
@@ -331,6 +328,40 @@ fn check_process_proxy(bp: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<()> {
     assert_eq!(bound_arg1(&bp, &id)?, Some(jvalue!(41)));
     assert_eq!(int_of(juiz_write(&bp)?.process_execute(&id)), 42);
     assert!(proxy.lock()?.openapi_spec()?.is_object());
+
+    // case の付いた apply 接続も、枝を選ぶのは送り手なので相手には中身だけが届く
+    // (conditional-dataflow.md §10.5、#701)。型の検査は connection_builder の役目なので、ここでは
+    // 送り分けだけを見る (中身は相手の引数に合わせて整数にしている)
+    let tagged = ProcessPtr::new(process_new(
+        ProcessManifest::new("tagged")
+            .name("case_to_proxy")
+            .add_object_arg("v", "", Value::Null),
+        |args: CapsuleMap| -> JuizResult<Capsule> {
+            Ok(args.get("v")?.lock_as_value(|v| v.clone())?.into())
+        },
+    )?);
+    let cm = ConnectionManifest::new(
+        ConnectionType::Apply,
+        tagged.identifier(),
+        "arg1".to_owned(),
+        id.clone(),
+    )
+    .with_case(Some("t.nav.Hold".to_owned()));
+    tagged.lock_mut()?.try_connect_to(proxy.clone(), &cm)?;
+    tagged
+        .lock_mut()?
+        .p_apply("v", jvalue!({"t.nav.Hold": 50}).into())?;
+    tagged.lock()?.execute()?;
+    assert_eq!(bound_arg1(&bp, &id)?, Some(jvalue!(50)));
+    tagged
+        .lock_mut()?
+        .p_apply("v", jvalue!({"t.nav.Relocalize": 60}).into())?;
+    tagged.lock()?.execute()?;
+    assert_eq!(
+        bound_arg1(&bp, &id)?,
+        Some(jvalue!(50)),
+        "合わない枝は送らない"
+    );
 
     // 相手側でのコネクションの作成も BrokerProxy に任せる
     let dst_id = find_process(&ids, "pyinc0").clone();

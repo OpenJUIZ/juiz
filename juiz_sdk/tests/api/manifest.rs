@@ -393,7 +393,9 @@ fn process_profile_builder_and_instance_manifest() -> JuizResult<()> {
     assert!(p.outputs().is_some());
 
     // インスタンスの manifest は Manifest 側で作る (Profile の build_instance_manifest は #505 で消した)
-    let partial = ProcessManifest::new("ignored").name("inst").add_int_arg("i", "", 100);
+    let partial = ProcessManifest::new("ignored")
+        .name("inst")
+        .add_int_arg("i", "", 100);
     let inst = p.manifest.build_instance_manifest(partial)?;
     assert_eq!(inst.type_name, "p");
     assert_eq!(inst.name.as_deref(), Some("inst"));
@@ -1000,5 +1002,65 @@ fn process_manifest_run_on_instance_overrides_factory() -> JuizResult<()> {
     let inst = factory
         .build_instance_manifest(ProcessManifest::new("t").name("p2").run_on(RunOn::Updated))?;
     assert_eq!(inst.run_on_value(), RunOn::Updated);
+    Ok(())
+}
+
+/// 接続の `case` (docs/spec/conditional-dataflow.md §10.3)。書いたときだけ JSON に出し、どの読み方でも読める。
+/// 書いていない JSON は今までと同じなので、古い juiz とも読み合える
+#[test]
+fn connection_case_round_trips() -> JuizResult<()> {
+    let plain = ConnectionManifest::new(ConnectionType::Push, pid("a"), "arg".to_owned(), pid("b"));
+    assert!(serde_json::to_value(&plain)?.get("case").is_none());
+    let v: Value = plain.clone().into();
+    assert!(v.get("case").is_none());
+
+    let m = plain.with_case(Some("t.nav.Hold".to_owned()));
+    let sv = serde_json::to_value(&m)?;
+    assert_eq!(sv["case"], jvalue!("t.nav.Hold"));
+    let back: ConnectionManifest = serde_json::from_value(sv.clone())?;
+    assert_eq!(back.case.as_deref(), Some("t.nav.Hold"));
+    // 古い juiz の ConnectionManifest には case が無いので、知らない鍵として読み飛ばされる
+    let mut old = sv.clone();
+    old.as_object_mut().unwrap().remove("case");
+    let old_m: ConnectionManifest = serde_json::from_value(old)?;
+    assert_eq!(old_m.case, None);
+
+    let v: Value = m.clone().into();
+    assert_eq!(v["case"], jvalue!("t.nav.Hold"));
+    let back: ConnectionManifest = v.try_into()?;
+    assert_eq!(back.case.as_deref(), Some("t.nav.Hold"));
+    assert!(format!("{back}").ends_with("(case: t.nav.Hold)"));
+    // case は文字列か null
+    let mut bad: Value = m.clone().into();
+    bad["case"] = jvalue!(1);
+    assert!(ConnectionManifest::try_from(bad.clone()).is_err());
+    bad["case"] = Value::Null;
+    assert_eq!(ConnectionManifest::try_from(bad)?.case, None);
+
+    let cm: CapsuleMap = vec![
+        ("connection_type", jvalue!("apply")),
+        ("source_process_id", jvalue!("core://core/process/a::t")),
+        (
+            "destination_process_id",
+            jvalue!("core://core/process/b::t"),
+        ),
+        ("arg_name", jvalue!("arg")),
+        ("case", jvalue!("t.nav.Hold")),
+    ]
+    .into();
+    let from_map: ConnectionManifest = cm.try_into()?;
+    assert_eq!(from_map.case.as_deref(), Some("t.nav.Hold"));
+
+    // profile にも引き継ぎ、識別子には入れない
+    let p: ConnectionProfile = m.clone().into();
+    assert_eq!(p.case.as_deref(), Some("t.nav.Hold"));
+    let pv: Value = p.clone().into();
+    assert_eq!(pv["case"], jvalue!("t.nav.Hold"));
+    let back: ConnectionProfile = pv.try_into()?;
+    assert_eq!(back.case.as_deref(), Some("t.nav.Hold"));
+    let cid: ConnectionIdentifier = p.into();
+    let plain_cid: ConnectionIdentifier =
+        ConnectionManifest::new(ConnectionType::Push, pid("a"), "arg".to_owned(), pid("b")).into();
+    assert!(cid.is_same_connection(&plain_cid));
     Ok(())
 }

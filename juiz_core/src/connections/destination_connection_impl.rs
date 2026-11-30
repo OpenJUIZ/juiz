@@ -78,6 +78,13 @@ impl DestinationConnection for DestinationConnectionImpl {
 
     fn push(&self, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         log::trace!("DestinationConnectionImpl::push() called");
+        // case があれば、枝が合うときだけ中身を流し、合わなければ値なしとして扱う (§10.2)
+        let value = match self.profile.case.as_deref() {
+            Some(case) if self.connection_type() != ConnectionType::Pull => {
+                super::case::select_case(case, value, &self.identifier().to_string())
+            }
+            _ => value,
+        };
         // 値なし (docs/spec/conditional-dataflow.md §4.2) は送らない。受け手の引数が省略可能なら、
         // 印のない null を送る (§4.6)
         let value = if value.is_none_marked() {

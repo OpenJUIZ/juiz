@@ -1,6 +1,7 @@
 // 図の上で処理の出力を別の処理へドラッグしたときに出す、つなぐ引数を選ぶメニュー。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ConnectionKind } from "../api/client.ts";
+import { unionRecordNames } from "../avro.ts";
 import type { ProcessElement } from "../model.ts";
 
 export interface ConnectRequest {
@@ -14,7 +15,7 @@ export interface ConnectRequest {
 interface Props {
   request: ConnectRequest;
   busy: boolean;
-  onConnect: (argName: string, connectionType: ConnectionKind) => void;
+  onConnect: (argName: string, connectionType: ConnectionKind, caseName?: string) => void;
   onClose: () => void;
 }
 
@@ -26,6 +27,9 @@ function outputTypeName(p: ProcessElement): string | null {
 export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
   const { source, destination, x, y } = request;
   const [connectionType, setConnectionType] = useState<ConnectionKind>("push");
+  // 戻り値がレコードの union なら、送る結果の種類(接続の case)を選べる。undefined はすべて送る
+  const [caseName, setCaseName] = useState<string | undefined>(undefined);
+  const branches = unionRecordNames(source.profile.output_schema?.avro);
   const ref = useRef<HTMLDivElement>(null);
   // 画面の端からはみ出さない位置。離した点の右下に出し、入らなければ左や上へずらす
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -46,6 +50,8 @@ export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
   const connectedArgs = new Set(destination.inputs.map((c) => c.profile.arg_name));
   const subscribed = new Set(Object.keys(destination.profile.subscribes ?? {}));
   const outType = outputTypeName(source);
+  // case を選んだら、届くのはその枝のレコード
+  const expectedType = caseName ?? outType;
 
   // Esc とメニューの外のクリックで閉じる
   useEffect(() => {
@@ -103,6 +109,31 @@ export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
           </button>
         ))}
       </div>
+      {branches && (
+        <div className="connect-menu-kind connect-menu-case" role="radiogroup" aria-label="送る結果の種類">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={caseName === undefined}
+            title="結果の種類を選ばず、そのまま送る"
+            onClick={() => setCaseName(undefined)}
+          >
+            すべて
+          </button>
+          {branches.map((b) => (
+            <button
+              key={b}
+              type="button"
+              role="radio"
+              aria-checked={caseName === b}
+              title={`${b} の結果のときだけ中身を送る。ほかの結果のときは値なし`}
+              onClick={() => setCaseName(b)}
+            >
+              {b.slice(b.lastIndexOf(".") + 1)}
+            </button>
+          ))}
+        </div>
+      )}
       {args.length === 0 ? (
         <div className="connect-menu-empty">この処理には引数がありません</div>
       ) : (
@@ -121,14 +152,14 @@ export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
                   type="button"
                   className="connect-arg"
                   disabled={busy}
-                  onClick={() => onConnect(a.name, connectionType)}
+                  onClick={() => onConnect(a.name, connectionType, caseName)}
                 >
                   <span className="connect-arg-name">{a.name}</span>
                   <span className="connect-arg-type">{a.type_name}</span>
                   {state && <span className="connect-arg-state">{state}</span>}
                   {/* 互換の判定は juiz が行う(datatype.md §8)。ここでは名前が違うことだけ知らせる */}
-                  {outType && a.schema && a.schema.name !== outType && (
-                    <span className="connect-arg-warn" title={`出力は ${outType}`}>
+                  {expectedType && a.schema && a.schema.name !== expectedType && (
+                    <span className="connect-arg-warn" title={`出力は ${expectedType}`}>
                       型が合わない?
                     </span>
                   )}

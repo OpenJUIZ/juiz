@@ -90,6 +90,9 @@ pub enum JuizError {
     },
     #[error("Given Connection type is invalid (type_string: {type_string:})")]
     ConnectionTypeError { type_string: String },
+    /// 接続の `case` が使えない (docs/spec/conditional-dataflow.md §10.4)
+    #[error("Connection case ({case:}) is invalid: {reason:}")]
+    ConnectionCaseError { case: String, reason: String },
     #[error("ContainerFactory({type_name:}) can not be found.")]
     ContainerFactoryCanNotFoundError { type_name: String },
     #[error("Container({id:}) can not be found.")]
@@ -276,7 +279,9 @@ pub enum JuizError {
     },
     /// Zig のプラグイン (zigjuiz) の関数が失敗した (#573)。return_value は juiz_sdk.h の JUIZ_ZIG_* (-1101〜-1104)、
     /// message は zigjuiz が戻り値に入れたエラー文 ("<型名> returned error.Foo"、引数の名前と理由など)
-    #[error("Zig plugin function ({function_name}) failed (return_value={return_value}): {message}")]
+    #[error(
+        "Zig plugin function ({function_name}) failed (return_value={return_value}): {message}"
+    )]
     ZigPluginError {
         function_name: String,
         return_value: i64,
@@ -397,9 +402,14 @@ pub enum JuizError {
     InvalidPoseValueError { message: String },
     /// 基準 R と Container C の両方を木に含む Anchor がない
     #[error("No anchor contains both Container({container}) and reference({reference}).")]
-    NoCommonAnchorError { container: String, reference: String },
+    NoCommonAnchorError {
+        container: String,
+        reference: String,
+    },
     /// 根の Anchor・基準自身・基準が子孫の Container への書き込み、readonly からの書き込み
-    #[error("Pose of Container({container}) can not be written with reference({reference}): {message}")]
+    #[error(
+        "Pose of Container({container}) can not be written with reference({reference}): {message}"
+    )]
     PoseNotWritableError {
         container: String,
         reference: String,

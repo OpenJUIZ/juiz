@@ -87,6 +87,26 @@ fn delete_connection_to_other_system() {
     wait_for(client, &listener_host, &listener, &listener_daemon);
     wait_for(client, &talker_host, &talker, &talker_daemon);
 
+    // talker の戻り値は型なしなので、case を付けた接続は作れない (conditional-dataflow.md §10.4、#701)
+    let out = run_ok_with(
+        client,
+        &[
+            "connection",
+            "create",
+            "--case",
+            "t.nav.Hold",
+            &talker,
+            "arg1",
+            &listener,
+        ],
+    );
+    assert!(
+        out.contains("Connection case (t.nav.Hold) is invalid"),
+        "{out}"
+    );
+    let list = run_ok_with(client, &["-s", &talker_host, "connection", "list"]);
+    assert_eq!(list.trim(), "[]");
+
     let out = run_ok_with(
         client,
         &[

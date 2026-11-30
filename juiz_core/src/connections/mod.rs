@@ -1,3 +1,4 @@
+pub mod case;
 pub mod connection_builder;
 pub mod connection_factory;
 pub mod connection_factory_impl;

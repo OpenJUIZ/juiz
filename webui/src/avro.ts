@@ -169,6 +169,23 @@ export function initialValue(t: AvroType): unknown {
   }
 }
 
+/**
+ * レコードの union(datatype.md §3.5)の枝のレコードの完全名。null の枝は除く。
+ * レコードの union でなければ null(接続の case を選ぶメニュー用、conditional-dataflow.md §10.3)
+ */
+export function unionRecordNames(schema: unknown): string[] | null {
+  if (!Array.isArray(schema)) return null;
+  const named = new Map<string, AvroType>();
+  const names: string[] = [];
+  for (const b of schema) {
+    if (b === "null") continue;
+    const t = parse(b, "", named);
+    if (t.kind !== "record") return null;
+    names.push(t.fullName);
+  }
+  return names.length >= 2 ? names : null;
+}
+
 /** 画面に出す型の名前(名前付き型は名前空間を省く) */
 export function typeLabel(t: AvroType): string {
   switch (t.kind) {
