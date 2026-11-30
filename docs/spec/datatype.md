@@ -458,7 +458,7 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 - **枝の名前**(Rust の変種、Haskell の構成子、Zig のフィールド): 枝のレコードの名前(名前空間を除いたもの)。Haskell は `<型の名前><レコード名>`、Zig は snake_case。名前空間だけが違う同名のレコードが 2 つあれば、名前空間の各要素を PascalCase にして前に付けた名前にする(`RobotNavPose` など)。
 - **null の枝**は §11 の表のとおり、各言語の省略可能(`Option` など)で表し、union の型には入れない。
 - Rust の `#[derive(JuizType)]` は、**変種がすべて「`JuizType` のレコードを 1 つ持つタプル変種」の enum** をレコードの union にする(並びは宣言順)。単位変種だけの enum は今のとおり列挙。混ぜたらエラー。
-- 各言語の細部(Python の変換の関数、C++ の `type_traits`、Haskell の `FromCapsule` など)は Step 5.1(#700)・5.3(#702)で決め、§15〜§26 の各節に書き足す。
+- 各言語の細部は Step 5.1(#700)・5.3(#702)で決めた(下の 2 つの項目)。
 - **Step 5.1(#700)で決めたこと**(juiz_types・juiz-idl・Rust):
   - `juiz_types::DataType::Union(Vec<DataType>)`(枝は `Record` と、任意で `Null` 1 つ)。組み立ては `DataType::record_union` で検査する。`DataType::optional` にレコードの union を渡すと、`T?` ではなく `null` を先頭に足した省略可能な union にする(JIDL の `Action?` と同じ)。
   - **同じ枝の並びの union は 1 つの型にまとめる**: 生成コードの名前は、`null` の枝を除いた枝の並びで引く(`IdlModel::unions`、`GenerateOptions::unions`)。名前付きの宣言があればその名前、なければ最初に出てきた場所の名前を使う。枝の並びが同じ名前付きの宣言が 2 つあればエラー。並びが違えば別の型(指紋が違うため)。
@@ -466,7 +466,12 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
   - Rust の生成コードの `Option<Action>` は、宣言に書いた `null` の位置を守る(`JuizType::optional_data_type` を上書きする。並べ替えると指紋が変わるため)。辞書との変換は `juiz_sdk::types::union_value` と `union_branch_of`(別名の鍵も枝の完全名にして返す)を使う。union の enum はネイティブ値にしない(いつも辞書を通す)。
   - `#[derive(JuizType)]` の union は名前空間を書かなくてよい(union は名前を持たないため)。
   - core: `null` を含む union を返す Process の `null` は `T?` と同じく値なし。push・pull・apply の接続を作るときは writer の `null` の枝を数えない(§7.2 の規則 10)。OpenAPI は `type: object` に表示名の説明を付ける。
-  - Python・C++・Haskell・Zig の生成器は、5.3(#702)までレコードの union をエラーにする。
+- **Step 5.3(#702)で決めたこと**(Python・C++・Haskell・Zig):
+  - 共通: 値はいつも完全名で包んだ 1 鍵の辞書でやりとりする(ネイティブ値にしない)。読むときは別名の鍵も受け取り、包んでいない辞書から枝を推し量らない。生成器の雛形の関数(`python_skeleton_items`・`cpp_skeleton_items`・`haskell_skeleton_items`・`zig_skeleton_items` と `*_design_items`)は `GenerateOptions` を受け取るようにした(union の名前を引くため)。
+  - Python: `Action = Relocalize | Hold` と `juiz.datatype.define_union(...)`(枝のクラスの並びで union の名前・スキーマ・別名を登録する)。変換は `juiz.datatype.Union(lambda: Action, nullable=...)`。`Action | None` が null を含む union。デコレータは `Action`・`Action | None` の注釈を union の引数・戻り値にし、引数は枝のレコードに直して渡す(辞書でも枝のレコードの値でも受け取る)。戻り値は包んだ辞書で返す。登録していない並びの注釈は `TypeError`。
+  - C++: `using Action = std::variant<Relocalize, Hold>;` と `juiz::type_traits<Action>` の特殊化(`native = false`)。`std::optional<Action>` の型参照は `type_traits<Action>::optional_type_info()`(宣言の `null` の位置を守る。`juiz::optional_type_info<T>` はこれがあれば使う)。`null` を含む union の引数は書けない(`T?` の引数と同じ。雛形はエラー)。戻り値は `.returns<std::optional<Action>>()` で、関数が `std::nullopt` を返すと値なし。
+  - Haskell: `data Action = ActionRelocalize Relocalize | ActionHold Hold`、`Maybe Action` が null を含む union。hsjuiz の `Juiz.Type` に `unsafeUnionTypeInfo`(null を除いた union と含む union の 2 つの avro)・`unionFromValue`・`unionValue` を足した。`null` を含む union の引数は雛形では型なし(`addArg`)にする。
+  - Zig: `pub const Action = union(enum) { relocalize: Relocalize, hold: Hold, pub const juiz_type = ... }`(フィールドは枝の名前の snake_case)、`?Action` が null を含む union。`juiz_type` の `optional_avro` が `?Action` のスキーマ(宣言の `null` の位置を守る)。zigjuiz は `union(enum)` を型付きの型として辞書と変換する。`null` を含む union の引数は書けない(雛形はエラー)。
 - JSON Schema は `oneOf` に枝ごとの `{"type": "object", "properties": {"<完全名>": <レコード>}, "required": ["<完全名>"], "additionalProperties": false}`(と `null`)を並べる。OpenAPI(§23)は `type: object` のまま。
 - ROS 2 の書き出し(§25)は、レコードの union を含む型をエラーにする(ROS 2 に対応する型がないため)。取り込みは今のとおり union を作らない。
 

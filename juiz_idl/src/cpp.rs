@@ -13,7 +13,8 @@ use juiz_types::DataType;
 use serde_json::Value;
 
 use crate::constants::record_constants;
-use crate::{GeneratedFile, IdlError};
+use crate::model::{find_union_def, UnionDef};
+use crate::{GenerateOptions, GeneratedFile, IdlError};
 
 /// 全部の名前空間を読み込むヘッダのファイル名
 pub const CPP_ALL_HEADER: &str = "juiz_idl.h";
@@ -170,9 +171,40 @@ pub(crate) fn named_path(t: &DataType) -> Result<String, IdlError> {
     Ok(out)
 }
 
-pub(crate) fn cpp_type(t: &DataType) -> Result<String, IdlError> {
+/// レコードの union の生成コードの名前。見つからなければエラー
+pub(crate) fn union_def_of<'a>(t: &DataType, unions: &'a [UnionDef]) -> Result<&'a UnionDef, IdlError> {
+    find_union_def(unions, t).ok_or_else(|| {
+        generate_error(format!(
+            "{} has no name for the generated code (write it in a .jidl, or name it with union Name {{ … }};)",
+            t.display_name()
+        ))
+    })
+}
+
+/// レコードの union の C++ の完全修飾名 (`::a::b::Action`)
+pub(crate) fn union_path(u: &UnionDef) -> Result<String, IdlError> {
+    let mut out = String::new();
+    for e in u.namespace.split('.') {
+        out.push_str("::");
+        out.push_str(&type_ident(e)?);
+    }
+    out.push_str("::");
+    out.push_str(&type_ident(&u.name)?);
+    Ok(out)
+}
+
+/// 型の C++ の表記。レコードの union は生成した `std::variant` の名前 (null を含めば `std::optional<…>`)
+pub(crate) fn cpp_type(t: &DataType, unions: &[UnionDef]) -> Result<String, IdlError> {
+    let cpp_type = |t: &DataType| cpp_type(t, unions);
     Ok(match t {
-        DataType::Union(_) => return Err(crate::union_not_supported("C++")),
+        DataType::Union(_) => {
+            let path = union_path(union_def_of(t, unions)?)?;
+            if t.is_optional_union() {
+                format!("std::optional<{path}>")
+            } else {
+                path
+            }
+        }
         DataType::Null => {
             return Err(generate_error(
                 "null cannot be a field type in C++".to_owned(),
@@ -198,11 +230,16 @@ pub(crate) fn cpp_type(t: &DataType) -> Result<String, IdlError> {
     })
 }
 
-/// 型が参照する名前付き型の完全名 (入れ子の record の中には入らない)
-fn collect_refs(t: &DataType, out: &mut BTreeSet<String>) {
+/// 型が参照する名前付き型の完全名 (入れ子の record の中には入らない)。レコードの union は生成した型の完全名
+fn collect_refs(t: &DataType, out: &mut BTreeSet<String>, unions: &[UnionDef]) {
     match t {
-        DataType::Array(i) | DataType::Map(i) => collect_refs(i, out),
-        DataType::Optional { inner, .. } => collect_refs(inner, out),
+        DataType::Array(i) | DataType::Map(i) => collect_refs(i, out, unions),
+        DataType::Optional { inner, .. } => collect_refs(inner, out, unions),
+        DataType::Union(_) => {
+            if let Some(u) = find_union_def(unions, t) {
+                out.insert(u.full_name());
+            }
+        }
         DataType::Record(_) | DataType::Enum(_) => {
             out.insert(full_name(t));
         }
@@ -210,14 +247,39 @@ fn collect_refs(t: &DataType, out: &mut BTreeSet<String>) {
     }
 }
 
-fn dependencies(t: &DataType) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    if let DataType::Record(r) = t {
-        for f in r.fields.iter() {
-            collect_refs(&f.data_type, &mut out);
+/// ヘッダに書くもの (record・enum と、レコードの union の `using`)
+#[derive(Clone, Copy)]
+enum Item<'a> {
+    Type(&'a DataType),
+    Union(&'a UnionDef),
+}
+
+impl Item<'_> {
+    fn namespace(&self) -> &str {
+        match self {
+            Item::Type(t) => named(t).0,
+            Item::Union(u) => &u.namespace,
         }
     }
-    out
+
+    /// 先に定義が要るもの (record のフィールドの型、union の枝のレコード)
+    fn dependencies(&self, unions: &[UnionDef]) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        match self {
+            Item::Type(DataType::Record(r)) => {
+                for f in r.fields.iter() {
+                    collect_refs(&f.data_type, &mut out, unions);
+                }
+            }
+            Item::Union(u) => {
+                for r in u.data_type.union_records().unwrap_or_default() {
+                    out.insert(r.full_name());
+                }
+            }
+            Item::Type(_) => {}
+        }
+        out
+    }
 }
 
 /// C++ の文字列リテラル。`"`・`\`・制御文字・ASCII 以外のバイトはエスケープする (ソースの文字コードに依らないように)
@@ -298,7 +360,12 @@ pub(crate) fn long_literal(i: i64) -> String {
 }
 
 /// フィールドの既定値の初期化子 (`{}` の中身)。基本型と列挙はリテラル、それ以外は辞書から作る
-pub(crate) fn default_initializer(t: &DataType, dict: &Value) -> Result<String, IdlError> {
+pub(crate) fn default_initializer(
+    t: &DataType,
+    dict: &Value,
+    unions: &[UnionDef],
+) -> Result<String, IdlError> {
+    let cpp_type = |t: &DataType| cpp_type(t, unions);
     Ok(match (t, dict) {
         (DataType::Boolean, Value::Bool(b)) => format!("{b}"),
         (DataType::Int, Value::Number(n)) if n.is_i64() => {
@@ -312,6 +379,7 @@ pub(crate) fn default_initializer(t: &DataType, dict: &Value) -> Result<String, 
         (DataType::String, Value::String(s)) => string_literal(s),
         (DataType::Enum(_), Value::String(s)) => format!("{}::{}", named_path(t)?, ident(s)),
         (DataType::Optional { .. }, Value::Null) => "std::nullopt".to_owned(),
+        (DataType::Union(_), Value::Null) if t.is_optional_union() => "std::nullopt".to_owned(),
         (DataType::Optional { inner, .. }, v)
             if matches!(
                 inner.as_ref(),
@@ -324,7 +392,7 @@ pub(crate) fn default_initializer(t: &DataType, dict: &Value) -> Result<String, 
                     | DataType::Enum(_)
             ) =>
         {
-            format!("{}({})", cpp_type(t)?, default_initializer(inner, v)?)
+            format!("{}({})", cpp_type(t)?, default_initializer(inner, v, unions)?)
         }
         _ => format!(
             "juiz::type_traits<{}>::from_value({})",
@@ -344,9 +412,18 @@ fn doc_lines(doc: &Option<String>, pad: &str) -> String {
     }
 }
 
-/// 名前付き型 (record・enum) の C++ のヘッダ。名前空間ごとのファイルと `juiz_idl.h`
+/// 名前付き型 (record・enum) の C++ のヘッダ。名前空間ごとのファイルと `juiz_idl.h`。
+/// レコードの union を使う型は、union の名前 ([`GenerateOptions::unions`]) が要るので [`crate::generate_with`] を使う
 pub fn generate_cpp(types: &[DataType]) -> Result<Vec<GeneratedFile>, IdlError> {
-    let mut by_name: HashMap<String, &DataType> = HashMap::new();
+    generate_cpp_with(types, &GenerateOptions::default())
+}
+
+pub(crate) fn generate_cpp_with(
+    types: &[DataType],
+    options: &GenerateOptions,
+) -> Result<Vec<GeneratedFile>, IdlError> {
+    let unions = options.unions.as_slice();
+    let mut by_name: HashMap<String, Item> = HashMap::new();
     for t in types.iter() {
         match t {
             DataType::Record(_) | DataType::Enum(_) => {
@@ -357,20 +434,40 @@ pub fn generate_cpp(types: &[DataType]) -> Result<Vec<GeneratedFile>, IdlError> 
                         t.display_name()
                     )));
                 }
-                by_name.insert(full_name(t), t);
+                by_name.insert(full_name(t), Item::Type(t));
             }
             _ => {}
         }
     }
+    // レコードの union (extern の名前空間のものは書き出さない)
+    let local_unions: Vec<&UnionDef> = unions
+        .iter()
+        .filter(|u| options.extern_of(&u.namespace).is_none())
+        .collect();
+    for u in local_unions.iter() {
+        if u.namespace.is_empty() {
+            return Err(generate_error(format!(
+                "union '{}' has no namespace; C++ code needs a namespace",
+                u.name
+            )));
+        }
+        if by_name.insert(u.full_name(), Item::Union(u)).is_some() {
+            return Err(generate_error(format!(
+                "union '{}' conflicts with another type of the same name",
+                u.full_name()
+            )));
+        }
+    }
     // 参照する型が先に来るように並べる (record は値で持つので、使う前に定義が要る)
-    let mut ordered: Vec<&DataType> = Vec::new();
+    let mut ordered: Vec<Item> = Vec::new();
     let mut done: BTreeSet<String> = BTreeSet::new();
     fn visit<'a>(
         name: &str,
-        by_name: &HashMap<String, &'a DataType>,
+        by_name: &HashMap<String, Item<'a>>,
         done: &mut BTreeSet<String>,
         visiting: &mut BTreeSet<String>,
-        ordered: &mut Vec<&'a DataType>,
+        ordered: &mut Vec<Item<'a>>,
+        unions: &[UnionDef],
     ) -> Result<(), IdlError> {
         if done.contains(name) {
             return Ok(());
@@ -381,33 +478,31 @@ pub fn generate_cpp(types: &[DataType]) -> Result<Vec<GeneratedFile>, IdlError> 
         if !visiting.insert(name.to_owned()) {
             return Err(generate_error(format!("type '{name}' refers to itself")));
         }
-        for d in dependencies(t).iter() {
-            visit(d, by_name, done, visiting, ordered)?;
+        for d in t.dependencies(unions).iter() {
+            visit(d, by_name, done, visiting, ordered, unions)?;
         }
         visiting.remove(name);
         done.insert(name.to_owned());
-        ordered.push(t);
+        ordered.push(*t);
         Ok(())
     }
-    for t in types.iter() {
-        if matches!(t, DataType::Record(_) | DataType::Enum(_)) {
-            visit(
-                &full_name(t),
-                &by_name,
-                &mut done,
-                &mut BTreeSet::new(),
-                &mut ordered,
-            )?;
-        }
+    let mut names: Vec<String> = types
+        .iter()
+        .filter(|t| matches!(t, DataType::Record(_) | DataType::Enum(_)))
+        .map(full_name)
+        .collect();
+    names.extend(local_unions.iter().map(|u| u.full_name()));
+    for name in names.iter() {
+        visit(name, &by_name, &mut done, &mut BTreeSet::new(), &mut ordered, unions)?;
     }
 
-    let mut by_namespace: BTreeMap<String, Vec<&DataType>> = BTreeMap::new();
+    let mut by_namespace: BTreeMap<String, Vec<Item>> = BTreeMap::new();
     let mut ns_deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for t in ordered.iter() {
-        let ns = named(t).0.to_owned();
-        for d in dependencies(t).iter() {
+        let ns = t.namespace().to_owned();
+        for d in t.dependencies(unions).iter() {
             if let Some(dt) = by_name.get(d) {
-                let dns = named(dt).0;
+                let dns = dt.namespace();
                 if dns != ns {
                     ns_deps
                         .entry(ns.clone())
@@ -416,7 +511,7 @@ pub fn generate_cpp(types: &[DataType]) -> Result<Vec<GeneratedFile>, IdlError> 
                 }
             }
         }
-        by_namespace.entry(ns).or_default().push(t);
+        by_namespace.entry(ns).or_default().push(*t);
     }
     // 名前空間のヘッダは参照する名前空間のヘッダを読み込むので、名前空間どうしの循環は書けない
     for (ns, deps) in ns_deps.iter() {
@@ -440,14 +535,21 @@ pub fn generate_cpp(types: &[DataType]) -> Result<Vec<GeneratedFile>, IdlError> 
     for (ns, ts) in by_namespace.iter() {
         let mut out = String::from(HEADER);
         out.push_str("#pragma once\n\n");
-        out.push_str("#include <cstdint>\n#include <map>\n#include <optional>\n#include <string>\n#include <vector>\n\n");
+        out.push_str("#include <cstdint>\n#include <map>\n#include <optional>\n#include <string>\n");
+        if ts.iter().any(|t| matches!(t, Item::Union(_))) {
+            out.push_str("#include <variant>\n");
+        }
+        out.push_str("#include <vector>\n\n");
         out.push_str("#include <juiz/types.h>\n");
         for d in ns_deps.get(ns).into_iter().flatten() {
             out.push_str(&format!("#include \"{d}.h\"\n"));
         }
         for t in ts.iter() {
             out.push('\n');
-            out.push_str(&type_code(t)?);
+            out.push_str(&match t {
+                Item::Type(t) => type_code(t, unions)?,
+                Item::Union(u) => union_code(u, unions)?,
+            });
         }
         files.push(GeneratedFile {
             path: format!("{ns}.h").into(),
@@ -474,11 +576,17 @@ fn namespace_open(ns: &str) -> Result<String, IdlError> {
     Ok(format!("namespace {} {{\n", parts.join("::")))
 }
 
-fn type_info_fn(t: &DataType) -> Result<String, IdlError> {
+fn avro_literal(t: &DataType) -> Result<String, IdlError> {
     let avro = t.to_avro().map_err(|e| IdlError::Generate {
         message: format!("{}: {e}", t.display_name()),
     })?;
-    let avro = serde_json::to_string(&avro).unwrap();
+    Ok(long_string_literal(
+        &serde_json::to_string(&avro).unwrap(),
+        "            ",
+    ))
+}
+
+fn type_info_fn(t: &DataType) -> Result<String, IdlError> {
     Ok(format!(
         "    static const TypeInfo& type_info() {{
         return local_type_info<{}>(
@@ -488,12 +596,85 @@ fn type_info_fn(t: &DataType) -> Result<String, IdlError> {
     static std::string layout() {{ return \"juiz-idl-{}\"; }}
 ",
         named_path(t)?,
-        long_string_literal(&avro, "            "),
+        avro_literal(t)?,
         env!("CARGO_PKG_VERSION")
     ))
 }
 
-fn type_code(t: &DataType) -> Result<String, IdlError> {
+/// レコードの union を `std::variant` にして、`type_traits` を特殊化する (仕様 §3.5・§11.1)。
+/// 枝の並びは宣言の順。null の枝は `std::optional<…>` で表す
+fn union_code(u: &UnionDef, unions: &[UnionDef]) -> Result<String, IdlError> {
+    let name = type_ident(&u.name)?;
+    let path = union_path(u)?;
+    let records_type = u.records_type();
+    let records = records_type.union_records().unwrap_or_default();
+    let mut branches = Vec::new();
+    let mut to_values = String::new();
+    let mut from_values = String::new();
+    for (i, r) in records.iter().enumerate() {
+        let ty = cpp_type(&DataType::Record((*r).clone()), unions)?;
+        branches.push(ty.clone());
+        let full = string_literal(&r.full_name());
+        to_values.push_str(&format!(
+            "        case {i}: return juiz::Value(std::map<std::string, juiz::Value>{{{{{full}, type_traits<{ty}>::to_value(std::get<{i}>(v))}}}});\n"
+        ));
+        let mut keys = vec![format!("k == {full}")];
+        keys.extend(r.alias_full_names().iter().map(|a| format!("k == {}", string_literal(a))));
+        from_values.push_str(&format!(
+            "        if ({}) return {path}(std::in_place_index<{i}>, type_traits<{ty}>::from_value(e));\n",
+            keys.join(" || ")
+        ));
+    }
+    // std::optional<…> の型参照は、宣言に書いた null の位置を守る (並べ替えると指紋が変わる、仕様 §3.5)
+    let with_null = if u.data_type.is_optional_union() {
+        u.data_type.clone()
+    } else {
+        DataType::optional(records_type.clone())
+    };
+    let mut out = namespace_open(&u.namespace)?;
+    out.push_str(&doc_lines(&u.doc, ""));
+    out.push_str(&format!(
+        "// レコードの union {} (null の枝は std::optional<{name}> で表す)\n",
+        u.data_type.display_name()
+    ));
+    out.push_str(&format!("using {name} = std::variant<{}>;\n}}\n\n", branches.join(", ")));
+    out.push_str("namespace juiz {\n");
+    out.push_str(&format!("template<> struct type_traits<{path}> {{\n"));
+    out.push_str("    // union は辞書にして渡す (完全名を鍵にした 1 鍵のオブジェクト、仕様 §4)\n");
+    out.push_str("    static constexpr bool native = false;\n");
+    out.push_str(&format!(
+        "    static const TypeInfo& type_info() {{
+        return local_type_info<{path}>(
+            {});
+    }}
+    // std::optional<{name}> (null を含む union) の型参照
+    static const TypeInfo& optional_type_info() {{
+        return local_type_info<std::optional<{path}>>(
+            {});
+    }}
+    static juiz::Value to_value(const {path}& v) {{
+        switch (v.index()) {{
+{to_values}        }}
+        return juiz::Value();
+    }}
+    // v は型で読んだ後の値 (鍵は枝の完全名、仕様 §4)
+    static {path} from_value(const juiz::Value& v) {{
+        if (v.isObjectValue() && v.objectValue().size() == 1) {{
+            const auto& [k, e] = *v.objectValue().begin();
+{from_values}        }}
+        throw ValueDoesNotMatchTypeError(\"value is not a record of \" + type_info().name());
+    }}
+}};
+}}
+",
+        avro_literal(&records_type)?,
+        avro_literal(&with_null)?,
+    ));
+    Ok(out)
+}
+
+fn type_code(t: &DataType, unions: &[UnionDef]) -> Result<String, IdlError> {
+    let cpp_type = |t: &DataType| cpp_type(t, unions);
     let path = named_path(t)?;
     let (ns, _) = named(t);
     let mut out = String::new();
@@ -510,7 +691,7 @@ fn type_code(t: &DataType) -> Result<String, IdlError> {
                 let fident = ident(&f.name);
                 let ty = cpp_type(&f.data_type)?;
                 let init = match f.default_as_dict() {
-                    Some(d) => default_initializer(&f.data_type, &d)?,
+                    Some(d) => default_initializer(&f.data_type, &d, unions)?,
                     None => String::new(),
                 };
                 out.push_str(&doc_lines(&f.doc, "    "));

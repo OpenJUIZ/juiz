@@ -10,4 +10,5 @@ mod rust_native;
 mod type_check;
 mod union;
 mod union_case;
+mod union_lang;
 mod zig;

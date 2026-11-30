@@ -6,5 +6,5 @@ project(cpp_typed_component CXX)
 set(IDL_DIR ${PROJECT_HOME}/juiz_idl/test_package/idl)
 add_juiz_component(${PROJECT_NAME} SOURCES ${PROJECT_NAME}.cpp)
 juiz_generate_types(${PROJECT_NAME}
-  IDL ${IDL_DIR}/geometry.jidl
+  IDL ${IDL_DIR}/geometry.jidl ${IDL_DIR}/nav.jidl
   DEPENDS ${IDL_DIR}/common.jidl ${IDL_DIR}/stamp.avsc)

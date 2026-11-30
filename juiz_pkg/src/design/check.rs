@@ -422,37 +422,38 @@ impl<'a> Checker<'a> {
     fn try_design(&self, lang: Lang, s: Signatures) -> Result<(), String> {
         let plan = self.idl_plan(lang, s, &[]);
         let e = |e: juiz_idl::IdlError| e.to_string();
+        let options = juiz_idl::GenerateOptions {
+            externs: if plan.uses_juiz_std {
+                vec![juiz_idl::ExternNamespace {
+                    namespace: "juiz_std".to_owned(),
+                    rust_path: Some("::juiz_std_types::juiz_std".to_owned()),
+                }]
+            } else {
+                Vec::new()
+            },
+            // レコードの union の生成コードの名前 (datatype.md §11.1)
+            unions: plan.unions.clone(),
+            ..Default::default()
+        };
         match lang {
             Lang::Rust => {
-                let options = juiz_idl::GenerateOptions {
-                    externs: if plan.uses_juiz_std {
-                        vec![juiz_idl::ExternNamespace {
-                            namespace: "juiz_std".to_owned(),
-                            rust_path: Some("::juiz_std_types::juiz_std".to_owned()),
-                        }]
-                    } else {
-                        Vec::new()
-                    },
-                    unions: plan.unions.clone(),
-                    ..Default::default()
-                };
                 juiz_idl::rust_design_items(&plan.signatures, &self.design.component.name, &options, &Default::default())
                     .map(|_| ())
                     .map_err(e)
             }
-            Lang::Python => juiz_idl::python_design_items(&plan.signatures, &Default::default())
+            Lang::Python => juiz_idl::python_design_items(&plan.signatures, &options, &Default::default())
                 .map(|_| ())
                 .map_err(e),
-            Lang::Cpp => juiz_idl::cpp_design_items(&plan.signatures, &self.design.component.name, &Default::default())
+            Lang::Cpp => juiz_idl::cpp_design_items(&plan.signatures, &self.design.component.name, &options, &Default::default())
                 .map(|_| ())
                 .map_err(e),
             Lang::Haskell => {
                 let module = names::camel(&self.design.component.name);
-                juiz_idl::haskell_design_items(&plan.signatures, &self.design.component.name, &module, &Default::default())
+                juiz_idl::haskell_design_items(&plan.signatures, &self.design.component.name, &module, &options, &Default::default())
                     .map(|_| ())
                     .map_err(e)
             }
-            Lang::Zig => juiz_idl::zig_design_items(&plan.signatures, &self.design.component.name, &Default::default())
+            Lang::Zig => juiz_idl::zig_design_items(&plan.signatures, &self.design.component.name, &options, &Default::default())
                 .map(|_| ())
                 .map_err(e),
         }

@@ -370,7 +370,7 @@ impl DesignPlan {
                 ("src/lib.rs".to_owned(), format!("{head}{include}{items}"))
             }
             Lang::Python => {
-                let items = juiz_idl::python_design_items(sigs, &skeleton).map_err(e)?;
+                let items = juiz_idl::python_design_items(sigs, &self.options(), &skeleton).map_err(e)?;
                 let head = match self.origin {
                     Origin::Preset(_) => fragment("python", "header.py", name).unwrap_or_default(),
                     Origin::File { .. } | Origin::Idl { .. } => {
@@ -392,7 +392,7 @@ impl DesignPlan {
                 (format!("app/python/{name}.py"), format!("{head}{items}"))
             }
             Lang::Cpp => {
-                let text = juiz_idl::cpp_design_items(sigs, name, &skeleton).map_err(e)?;
+                let text = juiz_idl::cpp_design_items(sigs, name, &self.options(), &skeleton).map_err(e)?;
                 (format!("src/{name}.cpp"), text)
             }
             Lang::Haskell => {
@@ -402,11 +402,11 @@ impl DesignPlan {
                         "the Haskell module of a namespace of the types is {m}, the same as the module of the component; use another component name or namespace"
                     )));
                 }
-                let text = juiz_idl::haskell_design_items(sigs, name, &module, &skeleton).map_err(e)?;
+                let text = juiz_idl::haskell_design_items(sigs, name, &module, &self.options(), &skeleton).map_err(e)?;
                 (format!("src/{module}.hs"), text)
             }
             Lang::Zig => {
-                let text = juiz_idl::zig_design_items(sigs, name, &skeleton).map_err(e)?;
+                let text = juiz_idl::zig_design_items(sigs, name, &self.options(), &skeleton).map_err(e)?;
                 (format!("src/{name}.zig"), text)
             }
         })

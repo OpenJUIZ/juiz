@@ -1,5 +1,6 @@
 import datetime, dataclasses, traceback, io
 import inspect
+import json
 import functools
 
 from .juiz import *
@@ -182,6 +183,40 @@ class _OptionalType(object):
         return default
 
 
+class _UnionType(object):
+    """レコードの union (`Action`、`Action | None`) の引数・戻り値 (datatype.md §3.5・§11.1)。
+
+    引数は辞書 (完全名を鍵にした 1 鍵のオブジェクト) か枝のレコードの値を、枝のレコードの値にする。
+    戻り値は枝のレコードの値を、完全名で包んだ辞書にして返す (Rust と同じく、union はネイティブ値にしない)。
+    None は null の枝 (値なし、docs/spec/conditional-dataflow.md §4.1)
+    """
+
+    type_name = 'Object'
+
+    def __init__(self, info, nullable):
+        self.info = info
+        self.nullable = nullable
+        self.schema = json.loads(json.dumps(info.optional_schema if nullable else info.schema))
+        self.converter = datatype.Union(lambda: None, nullable)
+        self.converter._info = info
+
+    def coerce(self, v, path=''):
+        return self.converter.from_value(v, path)
+
+    def result(self, v):
+        return self.converter.to_value(v)
+
+    def default_value(self, default, path):
+        if default is inspect.Parameter.empty:
+            return None
+        return self.converter.to_value(default, path)
+
+
+def _union_type(annotation):
+    info = datatype.union_info(annotation)
+    return None if info is None else _UnionType(*info)
+
+
 def _optional_type(annotation):
     inner = datatype.optional_inner(annotation)
     return None if inner is None else _OptionalType(inner)
@@ -192,6 +227,10 @@ def _add_arg_manifest(manifest, function_name, param):
     juiz-idl が生成した型ならその型 (呼び出し時に辞書から変換する)、`T | None` なら _OptionalType、
     それ以外は None を返す。"""
     _require_arg_annotation(function_name, param)
+    union = _union_type(param.annotation)
+    if union is not None:
+        manifest.add_typed_arg(param.name, "", union.default_value(param.default, param.name), union.schema, union.type_name)
+        return union
     optional = _optional_type(param.annotation)
     if optional is not None:
         manifest.add_typed_arg(param.name, "", optional.default_value(param.default, param.name), optional.schema, optional.type_name)
@@ -261,6 +300,11 @@ def _set_returns(manifest, function_name, signature):
     """
     _require_return_annotation(function_name, signature)
     returns = signature.return_annotation
+    union = _union_type(returns)
+    if union is not None:
+        # レコードの union。null を含めば None を返すと値なし
+        manifest.set_output_schema(union.schema, union.type_name)
+        return False, union
     optional = _optional_type(returns)
     if optional is not None:
         # `T | None`。None を返すと値なし (docs/spec/conditional-dataflow.md §4.1)
@@ -294,12 +338,14 @@ def _convert_args(names, arg_types, args, kwargs):
 def _coerce_arg(t, a, n):
     if t is None:
         return a
-    if isinstance(t, _OptionalType):
+    if isinstance(t, (_OptionalType, _UnionType)):
         return t.coerce(a, n)
     return datatype.coerce(t, a, n)
 
 
 def _convert_result(returns_is_dataclass, returns_type, result):
+    if isinstance(returns_type, _UnionType):
+        return returns_type.result(result)
     if isinstance(returns_type, _OptionalType):
         return returns_type.coerce(result)
     if returns_type is not None:

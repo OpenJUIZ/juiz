@@ -20,6 +20,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <variant>
 #include <vector>
 
 #include "core.h"
@@ -288,11 +289,23 @@ namespace juiz {
     inline constexpr bool is_optional_typed_v = is_optional_typed<std::remove_cv_t<std::remove_reference_t<T>>>::value;
 
     namespace detail {
-        // T? (null と T の union) の TypeInfo。型ごとに 1 つ作り、プロセスの終わりまで持つ
+        // type_traits<T> が optional_type_info() を持つか (レコードの union。null の枝の位置は生成コードが決める)
+        template<typename T, typename = void>
+        struct has_optional_type_info : std::false_type {};
+
+        template<typename T>
+        struct has_optional_type_info<T, std::void_t<decltype(type_traits<T>::optional_type_info())>> : std::true_type {};
+
+        // T? (null と T の union) の TypeInfo。型ごとに 1 つ作り、プロセスの終わりまで持つ。
+        // T がレコードの union (std::variant) なら、null を枝に足した union (datatype.md §3.5) の TypeInfo
         template<typename T>
         const TypeInfo& optional_type_info() {
-            static const TypeInfo info(("[\"null\"," + type_traits<T>::type_info().avro_json() + "]").c_str());
-            return info;
+            if constexpr (has_optional_type_info<T>::value) {
+                return type_traits<T>::optional_type_info();
+            } else {
+                static const TypeInfo info(("[\"null\"," + type_traits<T>::type_info().avro_json() + "]").c_str());
+                return info;
+            }
         }
     }
 

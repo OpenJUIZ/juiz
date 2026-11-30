@@ -10,11 +10,13 @@ use juiz_types::{DataType, TypeSchema};
 use serde_json::Value;
 
 use crate::haskell::{
-    atom, doc_lines, hs_type, lower_first, module_name, string_literal, value_literal,
+    atom, doc_lines, hs_type, lower_first, module_name, string_literal, union_def_of, value_literal,
 };
+use crate::model::UnionDef;
 use crate::rust_skeleton::camel_case;
 use crate::{
-    ContainerSignature, DesignSkeleton, GeneratedFile, IdlError, ProcessSignature, Signatures, StateInit,
+    ContainerSignature, DesignSkeleton, GenerateOptions, GeneratedFile, IdlError, ProcessSignature,
+    Signatures, StateInit,
 };
 
 fn generate_error(message: String) -> IdlError {
@@ -31,6 +33,13 @@ pub fn haskell_skeleton_module(namespace: &str) -> String {
 pub fn generate_haskell_skeleton(
     signatures: &[Signatures],
 ) -> Result<Vec<GeneratedFile>, IdlError> {
+    generate_haskell_skeleton_with(signatures, &GenerateOptions::default())
+}
+
+pub(crate) fn generate_haskell_skeleton_with(
+    signatures: &[Signatures],
+    options: &GenerateOptions,
+) -> Result<Vec<GeneratedFile>, IdlError> {
     signatures
         .iter()
         .filter(|s| !s.processes.is_empty() || !s.containers.is_empty())
@@ -45,7 +54,7 @@ pub fn generate_haskell_skeleton(
             );
             Ok(GeneratedFile {
                 path: format!("{module}.hs").into(),
-                contents: haskell_skeleton_items(s, &s.namespace.replace('.', "_"), &module, &doc)?,
+                contents: haskell_skeleton_items(s, &s.namespace.replace('.', "_"), &module, &doc, options)?,
             })
         })
         .collect()
@@ -58,11 +67,11 @@ fn schema_type(schema: &TypeSchema) -> Result<DataType, IdlError> {
 }
 
 /// 引数・戻り値の Haskell の型 (record の中に書けない image・null もここでは書ける)
-fn arg_type(t: &DataType) -> Result<String, IdlError> {
+fn arg_type(t: &DataType, u: &[UnionDef]) -> Result<String, IdlError> {
     match t {
         DataType::Image => Ok("Image".to_owned()),
         DataType::Null => Ok("()".to_owned()),
-        t => hs_type(t, ""),
+        t => hs_type(t, "", u),
     }
 }
 
@@ -76,16 +85,20 @@ fn number(s: String) -> String {
 }
 
 /// マニフェストに足す行
-fn argument_line(a: &crate::ArgumentSignature) -> Result<String, IdlError> {
+fn argument_line(a: &crate::ArgumentSignature, u: &[UnionDef]) -> Result<String, IdlError> {
     let t = schema_type(&a.schema)?;
     let name = string_literal(&a.name);
     let desc = string_literal(a.description.as_deref().unwrap_or(""));
     let d = a.default.as_ref();
+    let arg_type = |t: &DataType| arg_type(t, u);
+    // レコードの union は型付きの引数 (null を含むもの (Maybe) は T? と同じく型なしの引数)
+    let typed = matches!(t, DataType::Record(_) | DataType::Enum(_))
+        || matches!(t, DataType::Union(_) if !t.is_optional_union());
     Ok(match (&t, d) {
-        (DataType::Record(_) | DataType::Enum(_), None) => {
+        (_, None) if typed => {
             format!("addTypedArgNoDefault (Proxy :: Proxy {}) {name} {desc}", arg_type(&t)?)
         }
-        (DataType::Record(_) | DataType::Enum(_), Some(v)) => format!(
+        (_, Some(v)) if typed => format!(
             "addTypedArgValue (Proxy :: Proxy {}) {name} {desc} ({})",
             arg_type(&t)?,
             value_literal(v)
@@ -143,7 +156,11 @@ fn state_name(container: &str) -> String {
 }
 
 /// マニフェストと関数。`container` は (状態の型, Container の型名)
-fn process_code(p: &ProcessSignature, container: Option<(&str, &str)>) -> Result<String, IdlError> {
+fn process_code(
+    p: &ProcessSignature,
+    container: Option<(&str, &str)>,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let manifest = fn_name(&p.type_name, "manifest");
     let func = fn_name(&p.type_name, "process");
     let mut out = doc_lines(&p.description, "", '|');
@@ -160,7 +177,7 @@ fn process_code(p: &ProcessSignature, container: Option<(&str, &str)>) -> Result
         out.push_str(&format!("\n  & description {}", string_literal(d)));
     }
     for a in p.arguments.iter() {
-        out.push_str(&format!("\n  & {}", argument_line(a)?));
+        out.push_str(&format!("\n  & {}", argument_line(a, u)?));
     }
     out.push_str("\n\n");
     let mut types = Vec::new();
@@ -174,10 +191,10 @@ fn process_code(p: &ProcessSignature, container: Option<(&str, &str)>) -> Result
         vars.push(first);
     }
     for a in p.arguments.iter() {
-        types.push(arg_type(&schema_type(&a.schema)?)?);
+        types.push(arg_type(&schema_type(&a.schema)?, u)?);
         vars.push(var(&a.name));
     }
-    let ret = arg_type(&schema_type(&p.output_schema)?)?;
+    let ret = arg_type(&schema_type(&p.output_schema)?, u)?;
     // ContainerProcess は状態 (IORef など) を読み書きするので IO にする
     let ret = if container.is_some() {
         format!("IO {}", atom(ret))
@@ -198,7 +215,7 @@ fn process_code(p: &ProcessSignature, container: Option<(&str, &str)>) -> Result
     Ok(out)
 }
 
-fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
+fn container_code(c: &ContainerSignature, u: &[UnionDef]) -> Result<String, IdlError> {
     let state = state_name(&c.type_name);
     let manifest = fn_name(&c.type_name, "manifest");
     let create = fn_name(&c.type_name, "create");
@@ -219,15 +236,19 @@ fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
     out.push_str(&format!("\n\n{create} :: IO {state}\n{create} = pure {state}\n"));
     for p in c.container_processes.iter() {
         out.push('\n');
-        out.push_str(&process_code(p, Some((&state, &c.type_name)))?);
+        out.push_str(&process_code(p, Some((&state, &c.type_name)), u)?);
     }
     Ok(out)
 }
 
-fn collect_modules(t: &DataType, out: &mut BTreeSet<String>) -> Result<(), IdlError> {
+fn collect_modules(t: &DataType, out: &mut BTreeSet<String>, u: &[UnionDef]) -> Result<(), IdlError> {
     match t {
-        DataType::Array(i) | DataType::Map(i) => collect_modules(i, out),
-        DataType::Optional { inner, .. } => collect_modules(inner, out),
+        DataType::Array(i) | DataType::Map(i) => collect_modules(i, out, u),
+        DataType::Optional { inner, .. } => collect_modules(inner, out, u),
+        DataType::Union(_) => {
+            out.insert(module_name(&union_def_of(t, u)?.namespace)?);
+            Ok(())
+        }
         DataType::Record(r) => {
             out.insert(module_name(&r.namespace)?);
             Ok(())
@@ -248,7 +269,9 @@ pub fn haskell_skeleton_items(
     component_name: &str,
     module: &str,
     doc: &str,
+    options: &GenerateOptions,
 ) -> Result<String, IdlError> {
+    let u = options.unions.as_slice();
     let mut names = Names {
         defined: BTreeMap::new(),
     };
@@ -274,7 +297,7 @@ pub fn haskell_skeleton_items(
         .chain(s.containers.iter().flat_map(|c| c.container_processes.iter()));
     for p in all {
         for schema in p.arguments.iter().map(|a| &a.schema).chain([&p.output_schema]) {
-            collect_modules(&schema_type(schema)?, &mut modules)?;
+            collect_modules(&schema_type(schema)?, &mut modules, u)?;
         }
     }
 
@@ -301,7 +324,7 @@ pub fn haskell_skeleton_items(
     let mut entries = Vec::new();
     for p in s.processes.iter() {
         out.push('\n');
-        out.push_str(&process_code(p, None)?);
+        out.push_str(&process_code(p, None, u)?);
         entries.push(format!(
             "componentProcess '{} '{}",
             fn_name(&p.type_name, "process"),
@@ -310,7 +333,7 @@ pub fn haskell_skeleton_items(
     }
     for c in s.containers.iter() {
         out.push('\n');
-        out.push_str(&container_code(c)?);
+        out.push_str(&container_code(c, u)?);
         entries.push(format!(
             "componentContainer '{} '{}",
             fn_name(&c.type_name, "create"),
@@ -352,7 +375,8 @@ const HS_KEYWORDS: [&str; 22] = [
 ];
 
 /// 設計文書の雛形の型の書き方。hsjuiz (`import Juiz`) の出す名前 (`Int64`・`Text`・`Map`・`Value`) を使う
-fn design_type(t: &DataType) -> Result<String, IdlError> {
+fn design_type(t: &DataType, u: &[UnionDef]) -> Result<String, IdlError> {
+    let design_type = |t: &DataType| design_type(t, u);
     Ok(match t {
         DataType::Null => "()".to_owned(),
         DataType::Long => "Int64".to_owned(),
@@ -362,7 +386,7 @@ fn design_type(t: &DataType) -> Result<String, IdlError> {
         DataType::Array(items) => format!("[{}]", design_type(items)?),
         DataType::Map(values) => format!("Map Text {}", atom(design_type(values)?)),
         DataType::Optional { inner, .. } => format!("Maybe {}", atom(design_type(inner)?)),
-        t => hs_type(t, "")?,
+        t => hs_type(t, "", u)?,
     })
 }
 
@@ -394,7 +418,7 @@ fn ref_vars(c: &ContainerSignature, used: bool) -> Vec<String> {
 }
 
 /// 状態の初期値の式 (design.md §3.3・§4.4)
-fn state_value(t: &DataType, v: &Value) -> Result<String, IdlError> {
+fn state_value(t: &DataType, v: &Value, u: &[UnionDef]) -> Result<String, IdlError> {
     Ok(match (t, v) {
         (DataType::Optional { .. }, Value::Null) => "Nothing".to_owned(),
         (DataType::Boolean, Value::Bool(b)) => (if *b { "True" } else { "False" }).to_owned(),
@@ -406,7 +430,7 @@ fn state_value(t: &DataType, v: &Value) -> Result<String, IdlError> {
         _ => format!(
             "(either (error . show) id (fromValue ({})) :: {})",
             value_literal(v),
-            design_type(t)?
+            design_type(t, u)?
         ),
     })
 }
@@ -430,6 +454,7 @@ fn design_process(
     p: &ProcessSignature,
     container: Option<(&str, &ContainerSignature)>,
     design: &DesignSkeleton,
+    u: &[UnionDef],
 ) -> Result<String, IdlError> {
     let fname = lower_first(&p.type_name);
     let manifest = format!("{fname}_manifest");
@@ -455,7 +480,7 @@ fn design_process(
         out.push_str(&format!("\n  & description {}", string_literal(d)));
     }
     for a in p.arguments.iter() {
-        out.push_str(&format!("\n  & {}", argument_line(a)?));
+        out.push_str(&format!("\n  & {}", argument_line(a, u)?));
     }
     if p.readonly {
         out.push_str("\n  & readonly True");
@@ -474,10 +499,10 @@ fn design_process(
         });
     }
     for a in p.arguments.iter() {
-        types.push(design_type(&schema_type(&a.schema)?)?);
+        types.push(design_type(&schema_type(&a.schema)?, u)?);
         vars.push(design_var(&a.name, used));
     }
-    let ret = design_type(&schema_type(&p.output_schema)?)?;
+    let ret = design_type(&schema_type(&p.output_schema)?, u)?;
     types.push(if container.is_some() { format!("IO {}", atom(ret)) } else { ret });
     out.push_str(&format!("{fname} :: {}\n", types.join(" -> ")));
     let mut head = fname.clone();
@@ -496,14 +521,18 @@ fn design_process(
 }
 
 /// 設計文書の Container: 状態の型 (`<Name>State`、状態ごとの IORef)、マニフェスト、`<name>_create`
-fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<String, IdlError> {
+fn design_container(
+    c: &ContainerSignature,
+    design: &DesignSkeleton,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let state = state_name(&c.type_name);
     let fname = lower_first(&c.type_name);
     let manifest = format!("{fname}_manifest");
     let create = format!("{fname}_create");
     let mut field_types = Vec::new();
     for s in c.state.iter() {
-        field_types.push(format!("(IORef {})", atom(design_type(&schema_type(&s.schema)?)?)));
+        field_types.push(format!("(IORef {})", atom(design_type(&schema_type(&s.schema)?, u)?)));
     }
     let names: Vec<&str> = c.state.iter().map(|s| s.name.as_str()).collect();
     let mut out = match names.as_slice() {
@@ -542,7 +571,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
         out.push_str(&format!("\n  & description {}", string_literal(d)));
     }
     for a in c.arguments.iter() {
-        out.push_str(&format!("\n  & {}", argument_line(a)?));
+        out.push_str(&format!("\n  & {}", argument_line(a, u)?));
     }
     out.push_str("\n\n");
     // 引数から状態を作る
@@ -550,7 +579,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
     let mut vars = Vec::new();
     let mut inits = Vec::new();
     for a in c.arguments.iter() {
-        types.push(design_type(&schema_type(&a.schema)?)?);
+        types.push(design_type(&schema_type(&a.schema)?, u)?);
         let used = c.state.iter().any(|s| matches!(&s.init, StateInit::Argument(n) if *n == a.name));
         vars.push(design_var(&a.name, used));
     }
@@ -573,7 +602,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
                 }
             }
             StateInit::Value(v) => {
-                let e = state_value(&t, v)?;
+                let e = state_value(&t, v, u)?;
                 if e.starts_with('-') { format!("({e})") } else { e }
             }
         };
@@ -598,7 +627,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
     }
     for p in c.container_processes.iter() {
         out.push('\n');
-        out.push_str(&design_process(p, Some((&state, c)), design)?);
+        out.push_str(&design_process(p, Some((&state, c)), design, u)?);
     }
     Ok(out)
 }
@@ -611,8 +640,10 @@ pub fn haskell_design_items(
     s: &Signatures,
     component_name: &str,
     module: &str,
+    options: &GenerateOptions,
     design: &DesignSkeleton,
 ) -> Result<String, IdlError> {
+    let u = options.unions.as_slice();
     let mut names = Names {
         defined: BTreeMap::new(),
     };
@@ -632,10 +663,10 @@ pub fn haskell_design_items(
             names.define(&fn_name(&p.type_name, "manifest"), format!("container_process {}", p.type_name))?;
         }
         for a in c.arguments.iter() {
-            collect_modules(&schema_type(&a.schema)?, &mut modules)?;
+            collect_modules(&schema_type(&a.schema)?, &mut modules, u)?;
         }
         for st in c.state.iter() {
-            collect_modules(&schema_type(&st.schema)?, &mut modules)?;
+            collect_modules(&schema_type(&st.schema)?, &mut modules, u)?;
         }
     }
     let all = s
@@ -644,7 +675,7 @@ pub fn haskell_design_items(
         .chain(s.containers.iter().flat_map(|c| c.container_processes.iter()));
     for p in all {
         for schema in p.arguments.iter().map(|a| &a.schema).chain([&p.output_schema]) {
-            collect_modules(&schema_type(schema)?, &mut modules)?;
+            collect_modules(&schema_type(schema)?, &mut modules, u)?;
         }
     }
     let mut body = format!(
@@ -657,7 +688,7 @@ pub fn haskell_design_items(
     let mut entries = Vec::new();
     for p in s.processes.iter() {
         body.push('\n');
-        body.push_str(&design_process(p, None, design)?);
+        body.push_str(&design_process(p, None, design, u)?);
         entries.push(format!(
             "componentProcess '{} '{}",
             lower_first(&p.type_name),
@@ -666,7 +697,7 @@ pub fn haskell_design_items(
     }
     for c in s.containers.iter() {
         body.push('\n');
-        body.push_str(&design_container(c, design)?);
+        body.push_str(&design_container(c, design, u)?);
         entries.push(format!(
             "componentContainer '{} '{}",
             fn_name(&c.type_name, "create"),

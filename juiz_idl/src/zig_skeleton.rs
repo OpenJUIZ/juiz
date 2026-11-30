@@ -10,8 +10,10 @@ use std::collections::BTreeMap;
 use juiz_types::{DataType, TypeSchema};
 
 use crate::rust_skeleton::camel_case;
+use crate::model::UnionDef;
 use crate::zig::{any_literal, doc_lines, ident, string_literal, value_literal, zig_type, Scope};
 use crate::{
+    GenerateOptions,
     ContainerSignature, DesignSkeleton, GeneratedFile, IdlError, ProcessSignature, Signatures, StateInit,
 };
 
@@ -31,6 +33,13 @@ pub fn zig_skeleton_file(namespace: &str) -> String {
 
 /// 名前空間ごとの雛形
 pub fn generate_zig_skeleton(signatures: &[Signatures]) -> Result<Vec<GeneratedFile>, IdlError> {
+    generate_zig_skeleton_with(signatures, &GenerateOptions::default())
+}
+
+pub(crate) fn generate_zig_skeleton_with(
+    signatures: &[Signatures],
+    options: &GenerateOptions,
+) -> Result<Vec<GeneratedFile>, IdlError> {
     signatures
         .iter()
         .filter(|s| !s.processes.is_empty() || !s.containers.is_empty())
@@ -44,7 +53,7 @@ pub fn generate_zig_skeleton(signatures: &[Signatures]) -> Result<Vec<GeneratedF
             );
             Ok(GeneratedFile {
                 path: zig_skeleton_file(&s.namespace).into(),
-                contents: zig_skeleton_items(s, &s.namespace.replace('.', "_"), &doc)?,
+                contents: zig_skeleton_items(s, &s.namespace.replace('.', "_"), &doc, options)?,
             })
         })
         .collect()
@@ -57,9 +66,10 @@ fn schema_type(schema: &TypeSchema) -> Result<DataType, IdlError> {
 }
 
 /// 引数の型 (zigjuiz が引数に受け取れる型)。受け取れない型はエラー
-fn arg_type(t: &DataType, what: &str) -> Result<String, IdlError> {
+fn arg_type(t: &DataType, what: &str, u: &[UnionDef]) -> Result<String, IdlError> {
     Ok(match t {
-        DataType::Union(_) => return Err(crate::union_not_supported("Zig")),
+        // レコードの union (仕様 §11.1)。null を含むもの (?T) は T? と同じく引数にできない
+        DataType::Union(_) if !t.is_optional_union() => zig_type(t, Scope::Index(TYPES), u)?,
         DataType::Image => "juiz.Image".to_owned(),
         DataType::Boolean
         | DataType::Int
@@ -68,10 +78,10 @@ fn arg_type(t: &DataType, what: &str) -> Result<String, IdlError> {
         | DataType::Double
         | DataType::String
         | DataType::Record(_)
-        | DataType::Enum(_) => zig_type(t, Scope::Index(TYPES))?,
+        | DataType::Enum(_) => zig_type(t, Scope::Index(TYPES), u)?,
         // 配列・辞書・any は型なしの juiz.Value で受け取る
         DataType::Array(_) | DataType::Map(_) | DataType::Any => "juiz.Value".to_owned(),
-        DataType::Optional { .. } | DataType::Bytes | DataType::Null => {
+        DataType::Optional { .. } | DataType::Union(_) | DataType::Bytes | DataType::Null => {
             return Err(generate_error(format!(
                 "{what}: {} cannot be an argument of a zigjuiz process (use a record that holds it)",
                 t.display_name()
@@ -81,8 +91,10 @@ fn arg_type(t: &DataType, what: &str) -> Result<String, IdlError> {
 }
 
 /// 戻り値の型
-fn return_type(t: &DataType) -> Result<String, IdlError> {
+fn return_type(t: &DataType, u: &[UnionDef]) -> Result<String, IdlError> {
     Ok(match t {
+        // レコードの union。null を含めば ?Action を返し、null が値なし
+        DataType::Union(_) => zig_type(t, Scope::Index(TYPES), u)?,
         DataType::Null => "void".to_owned(),
         DataType::Image => "juiz.Image".to_owned(),
         DataType::Boolean
@@ -92,21 +104,25 @@ fn return_type(t: &DataType) -> Result<String, IdlError> {
         | DataType::Double
         | DataType::String
         | DataType::Record(_)
-        | DataType::Enum(_) => zig_type(t, Scope::Index(TYPES))?,
+        | DataType::Enum(_) => zig_type(t, Scope::Index(TYPES), u)?,
         _ => "juiz.Value".to_owned(),
     })
 }
 
 /// 引数の struct のフィールド (既定値つき)
-fn argument_field(a: &crate::ArgumentSignature, what: &str) -> Result<String, IdlError> {
+fn argument_field(
+    a: &crate::ArgumentSignature,
+    what: &str,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let t = schema_type(&a.schema)?;
     let what = format!("{what} argument '{}'", a.name);
-    let ty = arg_type(&t, &what)?;
+    let ty = arg_type(&t, &what, u)?;
     let default = match (&t, a.default.as_ref()) {
         (_, None) | (DataType::Image, _) => None,
         (DataType::Array(_) | DataType::Map(_) | DataType::Any, Some(v)) => Some(any_literal(v)),
         (t, Some(v)) => Some(
-            value_literal(t, v, Scope::Index(TYPES))
+            value_literal(t, v, Scope::Index(TYPES), u)
                 .map_err(|e| generate_error(format!("{what}: {e}")))?,
         ),
     };
@@ -178,7 +194,11 @@ fn create_name(container: &str) -> String {
 }
 
 /// 関数 1 つ。`state` は ContainerProcess のときの状態の型
-fn function_code(p: &ProcessSignature, state: Option<&str>) -> Result<String, IdlError> {
+fn function_code(
+    p: &ProcessSignature,
+    state: Option<&str>,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let what = if state.is_some() {
         format!("container_process {}", p.type_name)
     } else {
@@ -194,12 +214,12 @@ fn function_code(p: &ProcessSignature, state: Option<&str>) -> Result<String, Id
         let fields = p
             .arguments
             .iter()
-            .map(|a| argument_field(a, &what))
+            .map(|a| argument_field(a, &what, u))
             .collect::<Result<Vec<_>, _>>()?;
         params.push(format!("args: struct {{ {} }}", fields.join(", ")));
         discard.push("args");
     }
-    let ret = return_type(&schema_type(&p.output_schema)?)?;
+    let ret = return_type(&schema_type(&p.output_schema)?, u)?;
     let mut out = doc_lines(&p.description, "");
     out.push_str(&format!(
         "fn {}({}) !{ret} {{\n",
@@ -216,7 +236,7 @@ fn function_code(p: &ProcessSignature, state: Option<&str>) -> Result<String, Id
     Ok(out)
 }
 
-fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
+fn container_code(c: &ContainerSignature, u: &[UnionDef]) -> Result<String, IdlError> {
     let state = state_name(&c.type_name);
     let mut out = format!(
         "/// State of the container {name} (the JIDL does not type it: add the fields you need)\n\
@@ -232,7 +252,7 @@ fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
     ));
     for p in c.container_processes.iter() {
         out.push('\n');
-        out.push_str(&function_code(p, Some(&state))?);
+        out.push_str(&function_code(p, Some(&state), u)?);
     }
     Ok(out)
 }
@@ -243,7 +263,9 @@ pub fn zig_skeleton_items(
     s: &Signatures,
     component_name: &str,
     doc: &str,
+    options: &GenerateOptions,
 ) -> Result<String, IdlError> {
+    let u = options.unions.as_slice();
     let mut names = Names {
         defined: BTreeMap::new(),
     };
@@ -291,7 +313,7 @@ pub fn zig_skeleton_items(
     let mut parts = Vec::new();
     for p in s.processes.iter() {
         out.push('\n');
-        out.push_str(&function_code(p, None)?);
+        out.push_str(&function_code(p, None, u)?);
         parts.push(format!(
             "juiz.processPart({}, .{{ {} }})",
             ident(&p.type_name),
@@ -300,7 +322,7 @@ pub fn zig_skeleton_items(
     }
     for c in s.containers.iter() {
         out.push('\n');
-        out.push_str(&container_code(c)?);
+        out.push_str(&container_code(c, u)?);
         let mut o = format!(".type_name = {}", string_literal(&c.type_name));
         if let Some(d) = &c.description {
             o.push_str(&format!(", .description = {}", string_literal(d)));
@@ -350,13 +372,17 @@ fn indent(code: &str) -> String {
 }
 
 /// 引数の struct (`args: struct { a: i64 = 0 }`)。引数が無ければ None
-fn args_param(arguments: &[crate::ArgumentSignature], what: &str) -> Result<Option<String>, IdlError> {
+fn args_param(
+    arguments: &[crate::ArgumentSignature],
+    what: &str,
+    u: &[UnionDef],
+) -> Result<Option<String>, IdlError> {
     if arguments.is_empty() {
         return Ok(None);
     }
     let fields = arguments
         .iter()
-        .map(|a| argument_field(a, what))
+        .map(|a| argument_field(a, what, u))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(format!("args: struct {{ {} }}", fields.join(", "))))
 }
@@ -377,7 +403,12 @@ fn args_docs(arguments: &[crate::ArgumentSignature]) -> Option<String> {
 }
 
 /// 設計文書の Process・ContainerProcess の関数。`state` は ContainerProcess の状態の型
-fn design_function(p: &ProcessSignature, state: Option<&str>, design: &DesignSkeleton) -> Result<String, IdlError> {
+fn design_function(
+    p: &ProcessSignature,
+    state: Option<&str>,
+    design: &DesignSkeleton,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let what = if state.is_some() {
         format!("container_process {}", p.type_name)
     } else {
@@ -390,11 +421,11 @@ fn design_function(p: &ProcessSignature, state: Option<&str>, design: &DesignSke
         params.push(format!("self: {ptr}{}", ident(s)));
         discard.push("self");
     }
-    if let Some(a) = args_param(&p.arguments, &what)? {
+    if let Some(a) = args_param(&p.arguments, &what, u)? {
         params.push(a);
         discard.push("args");
     }
-    let ret = return_type(&schema_type(&p.output_schema)?)?;
+    let ret = return_type(&schema_type(&p.output_schema)?, u)?;
     let doc = match (&p.description, p.readonly) {
         (Some(d), true) => Some(format!("{d} It takes the state as *const, so it is readonly.")),
         (None, true) => Some("It takes the state as *const, so it is readonly.".to_owned()),
@@ -419,7 +450,11 @@ fn design_function(p: &ProcessSignature, state: Option<&str>, design: &DesignSke
 }
 
 /// 設計文書の Container: 状態の struct と、引数から状態を作る関数 (`<name>_create`)
-fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<String, IdlError> {
+fn design_container(
+    c: &ContainerSignature,
+    design: &DesignSkeleton,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let state = state_name(&c.type_name);
     let what = format!("container {}", c.type_name);
     let mut out = format!("/// State of the container `{}`.\nconst {} = struct {{", c.type_name, ident(&state));
@@ -431,7 +466,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
         out.push('\n');
         for s in c.state.iter() {
             let t = schema_type(&s.schema)?;
-            let ty = zig_type(&t, Scope::Index(TYPES))?;
+            let ty = zig_type(&t, Scope::Index(TYPES), u)?;
             out.push_str(&doc_lines(&s.description, "    "));
             out.push_str(&format!("    {}: {ty},\n", ident(&s.name)));
             let expr = match &s.init {
@@ -443,9 +478,9 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
                         ))
                     })?;
                     // 引数の受け取り方 (配列・辞書・any は juiz.Value) が状態の型と違えば作れない
-                    let at = arg_type(&schema_type(&a.schema)?, &format!("{what} argument '{arg}'"))?;
+                    let at = arg_type(&schema_type(&a.schema)?, &format!("{what} argument '{arg}'"), u)?;
                     let inner = match &t {
-                        DataType::Optional { inner, .. } => zig_type(inner, Scope::Index(TYPES))?,
+                        DataType::Optional { inner, .. } => zig_type(inner, Scope::Index(TYPES), u)?,
                         _ => ty.clone(),
                     };
                     if at != ty && at != inner {
@@ -465,7 +500,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
                     uses_args = true;
                     format!("args.{}", ident(arg))
                 }
-                StateInit::Value(v) => value_literal(&t, v, Scope::Index(TYPES))
+                StateInit::Value(v) => value_literal(&t, v, Scope::Index(TYPES), u)
                     .map_err(|e| generate_error(format!("the state {} of the {what}: {e}", s.name)))?,
             };
             inits.push(format!(".{} = {expr}", ident(&s.name)));
@@ -479,7 +514,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
         [one] => out.push_str(&format!(" {one} comes from the entry of the container in app.conf\n")),
         many => out.push_str(&format!(" {} come from the entry of the container in app.conf\n", many.join(", "))),
     }
-    let param = args_param(&c.arguments, &what)?.unwrap_or_default();
+    let param = args_param(&c.arguments, &what, u)?.unwrap_or_default();
     out.push_str(&format!("fn {}({param}) {} {{\n", ident(&create_name(&c.type_name)), ident(&state)));
     if !param.is_empty() && !uses_args {
         out.push_str("    _ = args;\n");
@@ -491,7 +526,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
     }
     for p in c.container_processes.iter() {
         out.push('\n');
-        out.push_str(&design_function(p, Some(&state), design)?);
+        out.push_str(&design_function(p, Some(&state), design, u)?);
     }
     Ok(out)
 }
@@ -527,10 +562,12 @@ fn design_part(kind: &str, func: &str, options: Vec<String>) -> String {
 pub fn zig_design_items(
     s: &Signatures,
     component_name: &str,
+    options: &GenerateOptions,
     design: &DesignSkeleton,
 ) -> Result<String, IdlError> {
+    let u = options.unions.as_slice();
     // 名前の重なりは zig_skeleton_items と同じ規則で確かめる
-    zig_skeleton_items(s, component_name, "")?;
+    zig_skeleton_items(s, component_name, "", options)?;
     let mut out = design.header.clone();
     out.push_str("const std = @import(\"std\");\nconst juiz = @import(\"juiz\");\n");
     if design.types {
@@ -539,7 +576,7 @@ pub fn zig_design_items(
     let mut parts = String::new();
     for p in s.processes.iter() {
         out.push('\n');
-        out.push_str(&design_function(p, None, design)?);
+        out.push_str(&design_function(p, None, design, u)?);
         let mut o = vec![format!(".type_name = {}", string_literal(&p.type_name))];
         if let Some(d) = &p.description {
             o.push(format!(".description = {}", string_literal(d)));
@@ -549,7 +586,7 @@ pub fn zig_design_items(
     }
     for c in s.containers.iter() {
         out.push('\n');
-        out.push_str(&design_container(c, design)?);
+        out.push_str(&design_container(c, design, u)?);
         let mut o = vec![format!(".type_name = {}", string_literal(&c.type_name))];
         if let Some(d) = &c.description {
             o.push(format!(".description = {}", string_literal(d)));

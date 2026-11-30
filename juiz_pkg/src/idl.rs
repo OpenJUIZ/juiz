@@ -206,7 +206,7 @@ impl IdlPlan {
         Ok(match self.lang {
             Lang::Rust => ("src/lib.rs".to_owned(), self.lib_rs(name)?),
             Lang::Python => {
-                let items = juiz_idl::python_skeleton_items(&self.signatures).map_err(e)?;
+                let items = juiz_idl::python_skeleton_items(&self.signatures, &self.options()).map_err(e)?;
                 (
                     format!("app/python/{name}.py"),
                     format!(
@@ -221,7 +221,7 @@ impl IdlPlan {
                 )
             }
             Lang::Cpp => {
-                let items = juiz_idl::cpp_skeleton_items(&self.signatures, name).map_err(e)?;
+                let items = juiz_idl::cpp_skeleton_items(&self.signatures, name, &self.options()).map_err(e)?;
                 (
                     format!("src/{name}.cpp"),
                     format!(
@@ -252,7 +252,7 @@ impl IdlPlan {
                      -- change the functions and the manifests here (and other-modules in the .cabal) to match.\n",
                     main = self.main
                 );
-                let text = juiz_idl::haskell_skeleton_items(&self.signatures, name, &module, &doc)
+                let text = juiz_idl::haskell_skeleton_items(&self.signatures, name, &module, &doc, &self.options())
                     .map_err(e)?;
                 (format!("src/{module}.hs"), text)
             }
@@ -266,7 +266,7 @@ impl IdlPlan {
                      //! When you change {main}, change the functions and the parts here to match.\n",
                     main = self.main
                 );
-                let text = juiz_idl::zig_skeleton_items(&self.signatures, name, &doc).map_err(e)?;
+                let text = juiz_idl::zig_skeleton_items(&self.signatures, name, &doc, &self.options()).map_err(e)?;
                 (format!("src/{name}.zig"), text)
             }
         })

@@ -11,10 +11,14 @@ use std::collections::BTreeMap;
 use juiz_types::{DataType, TypeSchema};
 use serde_json::Value;
 
-use crate::cpp::{double_literal, long_literal, named_path, string_literal, value_literal, KEYWORDS};
+use crate::cpp::{
+    double_literal, long_literal, named_path, string_literal, union_def_of, union_path, value_literal, KEYWORDS,
+};
+use crate::model::UnionDef;
 use crate::rust_skeleton::camel_case;
 use crate::{
-    ContainerSignature, DesignSkeleton, GeneratedFile, IdlError, ProcessSignature, Signatures, StateInit,
+    ContainerSignature, DesignSkeleton, GenerateOptions, GeneratedFile, IdlError, ProcessSignature,
+    Signatures, StateInit,
 };
 
 fn generate_error(message: String) -> IdlError {
@@ -23,6 +27,13 @@ fn generate_error(message: String) -> IdlError {
 
 /// 名前空間ごとの雛形
 pub fn generate_cpp_skeleton(signatures: &[Signatures]) -> Result<Vec<GeneratedFile>, IdlError> {
+    generate_cpp_skeleton_with(signatures, &GenerateOptions::default())
+}
+
+pub(crate) fn generate_cpp_skeleton_with(
+    signatures: &[Signatures],
+    options: &GenerateOptions,
+) -> Result<Vec<GeneratedFile>, IdlError> {
     signatures
         .iter()
         .filter(|s| !s.processes.is_empty() || !s.containers.is_empty())
@@ -35,7 +46,7 @@ pub fn generate_cpp_skeleton(signatures: &[Signatures]) -> Result<Vec<GeneratedF
                  // 1 つの名前空間が 1 つのコンポーネント (プラグイン) になる。\n\n",
                 ns = s.namespace
             ));
-            contents.push_str(&cpp_skeleton_items(s, &s.namespace.replace('.', "_"))?);
+            contents.push_str(&cpp_skeleton_items(s, &s.namespace.replace('.', "_"), options)?);
             Ok(GeneratedFile {
                 path: format!("{}.skeleton.cpp", s.namespace).into(),
                 contents,
@@ -71,13 +82,22 @@ fn argument(
     p: &ProcessSignature,
     a: &crate::ArgumentSignature,
     design: bool,
+    u: &[UnionDef],
 ) -> Result<(String, String), IdlError> {
     let t = schema_type(&a.schema)?;
     let name = string_literal(&a.name);
     let desc = string_literal(a.description.as_deref().unwrap_or(""));
     let d = a.default.as_ref();
     Ok(match &t {
-        DataType::Union(_) => return Err(crate::union_not_supported("C++")),
+        // レコードの union (仕様 §11.1)。null を含むもの (std::optional) は引数にできない (T? と同じ)
+        DataType::Union(_) if !t.is_optional_union() => {
+            let path = union_path(union_def_of(&t, u)?)?;
+            let line = match d {
+                Some(v) => format!(".add_typed_arg_value<{path}>({name}, {desc}, {})", value_literal(v)),
+                None => format!(".add_typed_arg<{path}>({name}, {desc})"),
+            };
+            (format!("const {path}&"), line)
+        }
         DataType::Boolean => (
             "bool".to_owned(),
             format!(".add_bool_arg({name}, {desc}, {})", d.and_then(Value::as_bool).unwrap_or(false)),
@@ -123,17 +143,27 @@ fn argument(
             };
             (ty, line)
         }
-        DataType::Null | DataType::Bytes | DataType::Optional { .. } => {
+        DataType::Null | DataType::Bytes | DataType::Optional { .. } | DataType::Union(_) => {
             return Err(unsupported(&format!("{} argument {}", p.type_name, a.name), &t))
         }
     })
 }
 
 /// 戻り値: (std::optional の中の型, マニフェストに足す行)
-fn returns(p: &ProcessSignature) -> Result<(String, Option<String>), IdlError> {
+fn returns(p: &ProcessSignature, u: &[UnionDef]) -> Result<(String, Option<String>), IdlError> {
     let t = schema_type(&p.output_schema)?;
     Ok(match &t {
-        DataType::Union(_) => return Err(crate::union_not_supported("C++")),
+        // レコードの union (仕様 §11.1)。関数はいつも std::optional<Action> を返す。null を含めば
+        // マニフェストを std::optional<Action> にして、std::nullopt が null (値なし) になる
+        DataType::Union(_) => {
+            let path = union_path(union_def_of(&t, u)?)?;
+            let line = if t.is_optional_union() {
+                format!(".returns<std::optional<{path}>>()")
+            } else {
+                format!(".returns<{path}>()")
+            };
+            (path, Some(line))
+        }
         DataType::Boolean => ("bool".to_owned(), None),
         DataType::Int => ("int32_t".to_owned(), None),
         DataType::Long => ("int64_t".to_owned(), None),
@@ -167,7 +197,11 @@ fn comment(doc: &Option<String>) -> String {
 }
 
 /// マニフェスト・関数・FACTORY。`container` は (状態の型, Container の型名)
-fn process_code(p: &ProcessSignature, container: Option<(&str, &str)>) -> Result<String, IdlError> {
+fn process_code(
+    p: &ProcessSignature,
+    container: Option<(&str, &str)>,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let name = plain_ident(&p.type_name, "process")?;
     let mut manif = vec![format!("static auto {name}_manif = ProcessManifest({})", string_literal(&name))];
     if let Some((_, ct)) = container {
@@ -188,12 +222,12 @@ fn process_code(p: &ProcessSignature, container: Option<(&str, &str)>) -> Result
     }
     for a in p.arguments.iter() {
         let an = plain_ident(&a.name, "argument")?;
-        let (ty, line) = argument(p, a, false)?;
+        let (ty, line) = argument(p, a, false, u)?;
         manif.push(line);
         params.push(format!("{ty} {an}"));
         used.push(an);
     }
-    let (ret, ret_line) = returns(p)?;
+    let (ret, ret_line) = returns(p, u)?;
     manif.extend(ret_line);
     let mut out = comment(&p.description);
     out.push_str(&manif.join("\n    "));
@@ -220,7 +254,7 @@ fn state_name(container: &str) -> String {
     format!("{}State", camel_case(container))
 }
 
-fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
+fn container_code(c: &ContainerSignature, u: &[UnionDef]) -> Result<String, IdlError> {
     let name = plain_ident(&c.type_name, "container")?;
     let state = state_name(&c.type_name);
     let mut out = format!(
@@ -238,7 +272,7 @@ fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
     ));
     for p in c.container_processes.iter() {
         out.push('\n');
-        out.push_str(&process_code(p, Some((&state, &name)))?);
+        out.push_str(&process_code(p, Some((&state, &name)), u)?);
     }
     Ok(out)
 }
@@ -246,7 +280,13 @@ fn container_code(c: &ContainerSignature) -> Result<String, IdlError> {
 /// 雛形の中身 (#include、宣言ごとのマニフェストと関数、Component のマニフェスト)。
 /// ファイルの先頭の説明は付けない。`juiz pkg create --idl` (docs/spec/pkg.md §6.5) が
 /// コンポーネントの名前を `component_name` にして src/<name>.cpp に使う
-pub fn cpp_skeleton_items(s: &Signatures, component_name: &str) -> Result<String, IdlError> {
+/// レコードの union の名前は `options.unions` から引く (型を読んだモデルの `unions` を入れて渡す)
+pub fn cpp_skeleton_items(
+    s: &Signatures,
+    component_name: &str,
+    options: &GenerateOptions,
+) -> Result<String, IdlError> {
+    let u = options.unions.as_slice();
     // マクロが作る名前 (<name>_manif・<name>_manifest など) が重ならないように
     let mut defined: BTreeMap<String, String> = BTreeMap::new();
     let mut define = |n: &str, what: String| -> Result<(), IdlError> {
@@ -273,11 +313,11 @@ pub fn cpp_skeleton_items(s: &Signatures, component_name: &str) -> Result<String
     );
     for p in s.processes.iter() {
         out.push('\n');
-        out.push_str(&process_code(p, None)?);
+        out.push_str(&process_code(p, None, u)?);
     }
     for c in s.containers.iter() {
         out.push('\n');
-        out.push_str(&container_code(c)?);
+        out.push_str(&container_code(c, u)?);
     }
     out.push_str(&format!(
         "\n// The manifest of the whole Component (the types in this plugin)\nauto {component_name}_component_manifest() {{\n    return ComponentManifest({})",
@@ -327,6 +367,7 @@ fn design_process(
     p: &ProcessSignature,
     container: Option<(&str, &str)>,
     design: &DesignSkeleton,
+    u: &[UnionDef],
 ) -> Result<String, IdlError> {
     let name = plain_ident(&p.type_name, "process")?;
     let mut out = match container {
@@ -357,12 +398,12 @@ fn design_process(
     }
     for a in p.arguments.iter() {
         let an = plain_ident(&a.name, "argument")?;
-        let (ty, line) = argument(p, a, true)?;
+        let (ty, line) = argument(p, a, true, u)?;
         manif.push(line);
         params.push(format!("{ty} {an}"));
         used.push(an);
     }
-    let (ret, ret_line) = returns(p)?;
+    let (ret, ret_line) = returns(p, u)?;
     manif.extend(ret_line);
     if p.readonly {
         manif.push(".readonly()".to_owned());
@@ -382,11 +423,11 @@ fn design_process(
 }
 
 /// 整数・小数・真偽・文字列の値は、そのまま C++ のリテラルにする (`0`・`1.5`・`true`・`"a"`)
-fn plain_literal(t: &DataType, v: &Value) -> Result<String, IdlError> {
+fn plain_literal(t: &DataType, v: &Value, u: &[UnionDef]) -> Result<String, IdlError> {
     Ok(match (t, v) {
         (DataType::Int | DataType::Long, Value::Number(n)) => match n.as_i64() {
             Some(i) if i32::try_from(i).is_ok() => i.to_string(),
-            _ => crate::cpp::default_initializer(t, v)?,
+            _ => crate::cpp::default_initializer(t, v, u)?,
         },
         (DataType::Float, Value::Number(n)) => format!("{}f", double_literal(n.as_f64().unwrap_or(0.0))),
         (DataType::Double, Value::Number(n)) => double_literal(n.as_f64().unwrap_or(0.0)),
@@ -395,15 +436,19 @@ fn plain_literal(t: &DataType, v: &Value) -> Result<String, IdlError> {
         // 空の配列・辞書は {} (値の初期化)
         (DataType::Array(_), Value::Array(a)) if a.is_empty() => "{}".to_owned(),
         (DataType::Map(_), Value::Object(m)) if m.is_empty() => "{}".to_owned(),
-        _ => crate::cpp::default_initializer(t, v)?,
+        _ => crate::cpp::default_initializer(t, v, u)?,
     })
 }
 
 /// app.conf の Container の値 (args) から引数を読む式
-fn container_argument(c: &ContainerSignature, a: &crate::ArgumentSignature) -> Result<(String, String), IdlError> {
+fn container_argument(
+    c: &ContainerSignature,
+    a: &crate::ArgumentSignature,
+    u: &[UnionDef],
+) -> Result<(String, String), IdlError> {
     let t = schema_type(&a.schema)?;
     let n = string_literal(&a.name);
-    let ty = crate::cpp::cpp_type(&t)?;
+    let ty = crate::cpp::cpp_type(&t, u)?;
     let get = match &t {
         DataType::Boolean => format!("args.get_bool({n})"),
         DataType::Int => format!("int32_t(args.get_int({n}))"),
@@ -426,12 +471,16 @@ fn container_argument(c: &ContainerSignature, a: &crate::ArgumentSignature) -> R
         }
     };
     let zero = crate::zero_value(&t);
-    let default = plain_literal(&t, a.default.as_ref().unwrap_or(&zero))?;
+    let default = plain_literal(&t, a.default.as_ref().unwrap_or(&zero), u)?;
     Ok((ty, format!("args.has({n}) ? {get} : {default}")))
 }
 
 /// 設計文書の Container: 状態のクラス (`<Name>`)、引数から状態を作る関数、ContainerProcess
-fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<String, IdlError> {
+fn design_container(
+    c: &ContainerSignature,
+    design: &DesignSkeleton,
+    u: &[UnionDef],
+) -> Result<String, IdlError> {
     let name = plain_ident(&c.type_name, "container")?;
     let class = design_state_name(&c.type_name);
     // 状態のクラス。コンストラクタは状態の初期値に使う引数を受け取る
@@ -441,7 +490,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
     for s in c.state.iter() {
         let sn = plain_ident(&s.name, "state")?;
         let t = schema_type(&s.schema)?;
-        let ty = crate::cpp::cpp_type(&t)?;
+        let ty = crate::cpp::cpp_type(&t, u)?;
         let expr = match &s.init {
             StateInit::Argument(arg) => {
                 let a = c.arguments.iter().find(|a| a.name == *arg).ok_or_else(|| {
@@ -451,11 +500,11 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
                     ))
                 })?;
                 if !ctor_params.iter().any(|(n, _)| n == arg) {
-                    ctor_params.push((arg.clone(), crate::cpp::cpp_type(&schema_type(&a.schema)?)?));
+                    ctor_params.push((arg.clone(), crate::cpp::cpp_type(&schema_type(&a.schema)?, u)?));
                 }
                 arg.clone()
             }
-            StateInit::Value(v) => plain_literal(&t, v)?,
+            StateInit::Value(v) => plain_literal(&t, v, u)?,
         };
         inits.push(format!("{sn}({expr})"));
         fields.push_str(&format!("    {ty} {sn};"));
@@ -502,7 +551,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
     }
     for a in c.arguments.iter() {
         let an = plain_ident(&a.name, "argument")?;
-        let (ty, expr) = container_argument(c, a)?;
+        let (ty, expr) = container_argument(c, a, u)?;
         out.push_str(&format!("    {ty} {an} = {expr};\n"));
     }
     for a in c.arguments.iter() {
@@ -517,7 +566,7 @@ fn design_container(c: &ContainerSignature, design: &DesignSkeleton) -> Result<S
     ));
     for p in c.container_processes.iter() {
         out.push('\n');
-        out.push_str(&design_process(p, Some((&class, &name)), design)?);
+        out.push_str(&design_process(p, Some((&class, &name)), design, u)?);
     }
     Ok(out)
 }
@@ -534,8 +583,10 @@ fn design_state_name(container: &str) -> String {
 pub fn cpp_design_items(
     s: &Signatures,
     component_name: &str,
+    options: &GenerateOptions,
     design: &DesignSkeleton,
 ) -> Result<String, IdlError> {
+    let u = options.unions.as_slice();
     let mut defined: BTreeMap<String, String> = BTreeMap::new();
     let mut define = |n: &str, what: String| -> Result<(), IdlError> {
         if let Some(other) = defined.insert(n.to_owned(), what.clone()) {
@@ -558,11 +609,11 @@ pub fn cpp_design_items(
     let mut body = String::new();
     for p in s.processes.iter() {
         body.push('\n');
-        body.push_str(&design_process(p, None, design)?);
+        body.push_str(&design_process(p, None, design, u)?);
     }
     for c in s.containers.iter() {
         body.push('\n');
-        body.push_str(&design_container(c, design)?);
+        body.push_str(&design_container(c, design, u)?);
     }
     body.push_str(&format!(
         "\n// The manifest of the whole Component (the types in this plugin)\nauto {component_name}_component_manifest() {{\n    return ComponentManifest({})",
