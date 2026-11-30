@@ -228,7 +228,52 @@ fn invalid_declarations_are_errors() {
         ),
         (
             "namespace a; record R { union { long, string } x; }",
-            "only a union of null",
+            "cannot be in a union of records",
+        ),
+        // レコードの union (datatype.md §3.5・§9.2)
+        (
+            "namespace a; record A { long x; } record R { union { A } x; }",
+            "two or more named records",
+        ),
+        (
+            "namespace a; record A { long x; } record R { union { null, A, A } x; }",
+            "in the union twice",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } record R { union { A?, B } x; }",
+            "cannot contain an optional type",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } record R { union { null, A, B }? x; }",
+            "already has null",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } record R { union { A, B } x = null; }",
+            "null is not a branch",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } record R { union { A, B } x = {\"a.B\": {\"y\": 1}}; }",
+            "first branch",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } record R { union { A, B } x = {\"x\": 1}; }",
+            "not the full name of a record",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } union A { A, B };",
+            "declared twice",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } union U { A, B }; union V { B, A }; union W { null, A, B };",
+            "same records",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } union U { A, long };",
+            "cannot be in a union of records",
+        ),
+        (
+            "namespace a; record A { long x; } record B { long y; } record C { long z; } process union { A, B } f(); process union { A, C } g(); record FResult { long q; }",
+            "also the name of a record",
         ),
         ("namespace a; record R { long?? x; }", "expected a name"),
         ("namespace a; enum E { A, B } = C;", "not a symbol"),
@@ -1145,6 +1190,7 @@ fn extern_namespaces() {
     let model = load_files(&[&input]).unwrap();
     let options = GenerateOptions {
         externs: vec![ExternNamespace::parse("juiz_std=::juiz_std_types::juiz_std").unwrap()],
+        ..Default::default()
     };
     let files = generate_with(
         &model,
@@ -1196,6 +1242,7 @@ fn extern_namespaces() {
     // Rust のパスがなければ Rust は書けない (ほかの言語は書ける)
     let options = GenerateOptions {
         externs: vec![ExternNamespace::parse("juiz_std").unwrap()],
+        ..Default::default()
     };
     let err = generate_with(&model, &[OutputKind::Rust], &options)
         .unwrap_err()
@@ -1316,4 +1363,189 @@ fn non_finite_float_defaults() {
     assert!(zig.contains("@import(\"std\").math.nan(f64)"), "{zig}");
     // ほかの書き方は既定値にできない
     assert!(load_str("namespace a; record R { double x = \"inf\"; }", "test.jidl").is_err());
+}
+
+// ---- レコードの union (datatype.md §3.5・§9.2・§11.1、条件付きデータフロー Step 5.1 #700) ----
+
+const NAV: &str = r#"namespace robot.nav;
+    record Relocalize { double hint = 0.0; }
+    @aliases(["Wait"]) record Hold { string reason; }
+    /** 次にすること */
+    union Action { null, Relocalize, Hold };
+    union Same { null, Hold };
+    record Plan {
+      union { Hold, Relocalize } next = {"robot.nav.Hold": {"reason": "start"}};
+      Action later = null;
+      Same same = null;
+      array<union { Relocalize, Hold }?> all = [];
+    }
+    process Action decide(double distance);
+    process union { Hold, Relocalize }? again(union { Relocalize, Hold } previous = {"robot.nav.Relocalize": {}});
+    container nav { container_process union { Hold, Relocalize, null } peek(); }"#;
+
+#[test]
+fn union_declarations_and_names() {
+    let model = load(NAV);
+    let plan = model.get_type("robot.nav.Plan").unwrap();
+    let DataType::Record(r) = plan else { panic!() };
+    assert_eq!(
+        r.fields[0].data_type.display_name(),
+        "union { robot.nav.Hold, robot.nav.Relocalize }"
+    );
+    assert_eq!(
+        r.fields[0].default_as_dict(),
+        Some(json!({"robot.nav.Hold": {"reason": "start"}}))
+    );
+    // union Same { null, Hold }; は T? と同じ
+    assert_eq!(
+        r.fields[2].data_type,
+        DataType::optional(model.get_type("robot.nav.Hold").unwrap().clone())
+    );
+    // Action? の ? は null を先頭に足す (配列の要素)
+    assert_eq!(
+        r.fields[3].data_type.display_name(),
+        "array<union { null, robot.nav.Relocalize, robot.nav.Hold }>"
+    );
+    // union は名前付き型ではない (avsc は書かない)
+    assert!(model.get_type("robot.nav.Action").is_none());
+    // 生成コードの名前: 宣言の名前が優先、名前のないものは最初に出てきた場所から。null の枝は見ない
+    let names: Vec<(String, bool)> = model
+        .unions
+        .iter()
+        .map(|u| (u.full_name(), u.declared))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("robot.nav.Action".to_owned(), true),
+            ("robot.nav.PlanNext".to_owned(), false),
+        ]
+    );
+    let action = &model.unions[0];
+    assert_eq!(action.doc.as_deref(), Some("次にすること"));
+    assert!(action.data_type.is_optional_union());
+    // シグネチャ: 引数の既定値は最初の枝の型
+    let sigs = &model.signatures[0];
+    assert_eq!(
+        sigs.processes[0].output_schema.name,
+        "union { null, robot.nav.Relocalize, robot.nav.Hold }"
+    );
+    assert_eq!(sigs.processes[1].arguments[0].type_name, "Object");
+    assert_eq!(
+        sigs.processes[1].arguments[0].default,
+        Some(json!({"robot.nav.Relocalize": {}}))
+    );
+    assert!(load_str(
+        &NAV.replace(r#"previous = {"robot.nav.Relocalize": {}}"#, r#"previous = {"robot.nav.Hold": {"reason": "x"}}"#),
+        "nav.jidl"
+    )
+    .unwrap_err()
+    .to_string()
+    .contains("first branch"));
+    // .avsc から読んだ union も場所から名前を付ける
+    let dir = temp_dir("union_avsc");
+    let avsc = dir.join("plan.avsc");
+    let plan_avro = plan.to_avro().unwrap();
+    std::fs::write(&avsc, serde_json::to_string(&plan_avro).unwrap()).unwrap();
+    let from_avsc = load_files(&[&avsc]).unwrap();
+    let names: Vec<String> = from_avsc.unions.iter().map(|u| u.full_name()).collect();
+    assert_eq!(names, ["robot.nav.PlanNext", "robot.nav.PlanLater"]);
+    assert_eq!(from_avsc.get_type("robot.nav.Plan").unwrap(), plan);
+}
+
+#[test]
+fn union_generated_code() {
+    let model = load(NAV);
+    let files = generate(
+        &model,
+        &[
+            OutputKind::Rust,
+            OutputKind::RustSkeleton,
+            OutputKind::JsonSchema,
+            OutputKind::TypeScript,
+        ],
+    )
+    .unwrap();
+    let file = |name: &str| {
+        files
+            .iter()
+            .find(|f| f.path.to_str() == Some(name))
+            .unwrap_or_else(|| panic!("{name} is not generated"))
+            .contents
+            .clone()
+    };
+    let rust = file("robot.nav.rs");
+    assert!(
+        rust.contains("pub enum Action {\n    Relocalize(Relocalize),\n    Hold(Hold),\n}"),
+        "{rust}"
+    );
+    assert!(rust.contains("pub enum PlanNext {"), "{rust}");
+    assert!(rust.contains("pub next: PlanNext,"), "{rust}");
+    assert!(rust.contains("pub later: ::std::option::Option<Action>,"), "{rust}");
+    assert!(
+        rust.contains("pub all: ::std::vec::Vec<::std::option::Option<Action>>,"),
+        "{rust}"
+    );
+    assert!(rust.contains("fn optional_data_type()"), "{rust}");
+    let skeleton = file("robot.nav.skeleton.rs");
+    assert!(
+        skeleton.contains("-> JuizResult<::std::option::Option<crate::robot::nav::Action>>"),
+        "{skeleton}"
+    );
+    assert!(
+        skeleton.contains("again(previous: crate::robot::nav::Action) -> JuizResult<::std::option::Option<crate::robot::nav::PlanNext>>"),
+        "{skeleton}"
+    );
+    // JSON Schema は枝ごとに完全名を鍵にしたオブジェクト
+    let schema: Value = serde_json::from_str(&file("robot.nav.Plan.schema.json")).unwrap();
+    assert_eq!(
+        schema["properties"]["later"]["oneOf"],
+        json!([
+            {"type": "null"},
+            {"type": "object", "properties": {"robot.nav.Relocalize": {"$ref": "#/$defs/robot.nav.Relocalize"}},
+             "required": ["robot.nav.Relocalize"], "additionalProperties": false},
+            {"type": "object", "properties": {"robot.nav.Hold": {"$ref": "#/$defs/robot.nav.Hold"}},
+             "required": ["robot.nav.Hold"], "additionalProperties": false},
+        ])
+    );
+    let ts = file("robot.nav.ts");
+    assert!(
+        ts.contains(r#"next: { "robot.nav.Hold": Hold } | { "robot.nav.Relocalize": Relocalize };"#),
+        "{ts}"
+    );
+    assert!(
+        ts.contains(r#"later: null | { "robot.nav.Relocalize": Relocalize } | { "robot.nav.Hold": Hold };"#),
+        "{ts}"
+    );
+    // ほかの言語は 5.3 (#702) まで書き出せない
+    for kind in [
+        OutputKind::Python,
+        OutputKind::Cpp,
+        OutputKind::Haskell,
+        OutputKind::Zig,
+    ] {
+        let e = generate(&model, &[kind]).unwrap_err().to_string();
+        assert!(e.contains("not supported in"), "{kind:?}: {e}");
+    }
+    // ROS 2 には書き出せない
+    let e = juiz_idl::ros2::export_ros2(
+        model.get_type("robot.nav.Plan").unwrap(),
+        &Default::default(),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("no ROS 2 type"), "{e}");
+}
+
+#[test]
+fn union_jidl_round_trip() {
+    let model = load(NAV);
+    let plan = model.get_type("robot.nav.Plan").unwrap();
+    let text = juiz_idl::to_jidl(plan);
+    assert!(
+        text.contains("  union { null, Relocalize, Hold } later = null;\n"),
+        "{text}"
+    );
+    let again = load(&text);
+    assert_eq!(again.get_type("robot.nav.Plan").unwrap(), plan, "{text}");
 }

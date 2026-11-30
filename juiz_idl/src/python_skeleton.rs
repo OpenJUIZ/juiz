@@ -137,6 +137,7 @@ fn unsupported(where_: &str, t: &DataType) -> IdlError {
 /// 型注釈。`where_` はエラーの文に使う
 fn annotation(t: &DataType, names: &TypeNames, where_: &str) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("Python")),
         DataType::Boolean => "bool".to_owned(),
         DataType::Int | DataType::Long => "int".to_owned(),
         DataType::Float | DataType::Double => "float".to_owned(),

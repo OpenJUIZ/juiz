@@ -163,6 +163,7 @@ impl Builder {
         }
         let options = GenerateOptions {
             externs: self.externs,
+            ..Default::default()
         };
         write_files(&generate_with(&model, &self.kinds, &options)?, &out_dir)
     }

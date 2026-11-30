@@ -59,6 +59,7 @@ fn schema_type(schema: &TypeSchema) -> Result<DataType, IdlError> {
 /// 引数の型 (zigjuiz が引数に受け取れる型)。受け取れない型はエラー
 fn arg_type(t: &DataType, what: &str) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("Zig")),
         DataType::Image => "juiz.Image".to_owned(),
         DataType::Boolean
         | DataType::Int

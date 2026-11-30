@@ -135,6 +135,19 @@ fn ts_type(t: &DataType, ns: &str) -> Result<String, IdlError> {
                 "image cannot be used inside a record (spec §3.3)".to_owned(),
             ))
         }
+        // レコードの union は枝ごとに完全名を鍵にしたオブジェクト (仕様 §4・§11)
+        DataType::Union(branches) => {
+            let mut parts = Vec::new();
+            for b in branches.iter() {
+                parts.push(match b {
+                    DataType::Record(r) => {
+                        format!("{{ {}: {} }}", json_literal(&r.full_name().into()), ts_type(b, ns)?)
+                    }
+                    other => ts_type(other, ns)?,
+                });
+            }
+            parts.join(" | ")
+        }
     })
 }
 
@@ -143,6 +156,7 @@ fn collect_refs<'a>(t: &'a DataType, out: &mut Vec<&'a DataType>) {
     match t {
         DataType::Array(i) | DataType::Map(i) => collect_refs(i, out),
         DataType::Optional { inner, .. } => collect_refs(inner, out),
+        DataType::Union(branches) => branches.iter().for_each(|b| collect_refs(b, out)),
         DataType::Record(_) | DataType::Enum(_) => out.push(t),
         _ => {}
     }

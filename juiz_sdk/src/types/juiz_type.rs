@@ -33,6 +33,12 @@ pub trait JuizType: Sized {
     /// この型のモデル
     fn data_type() -> DataType;
 
+    /// `Option<Self>` の型のモデル。既定は [`DataType::optional`] (`["null", T]`、レコードの union なら `null` を先頭に足す)。
+    /// juiz-idl が作るレコードの union は、JIDL に書いた `null` の位置を守るためにこれを上書きする (仕様 §3.5)
+    fn optional_data_type() -> DataType {
+        DataType::optional(Self::data_type())
+    }
+
     /// 辞書の表記 (仕様 §4) にする。`to_value` はすべてのフィールドを出す
     fn to_value(&self) -> JuizResult<Value>;
 
@@ -81,6 +87,27 @@ pub trait JuizType: Sized {
     /// ネイティブ値で渡す型は、ほかに参照が無ければ値を移す ([`super::native_extract`])
     fn extract(capsule: CapsulePtr) -> JuizResult<Self> {
         Self::from_capsule_ptr(&capsule)
+    }
+}
+
+/// レコードの union の値 (仕様 §4) を作る: `{"<完全名>": value}`。
+/// juiz-idl の生成コードと `#[derive(JuizType)]` の union が使う
+pub fn union_value(full_name: &str, value: Value) -> Value {
+    let mut m = serde_json::Map::new();
+    m.insert(full_name.to_owned(), value);
+    Value::Object(m)
+}
+
+/// レコードの union の値を union の型 `t` で読み、(枝の完全名, 中身) を返す (仕様 §4)。
+/// 鍵が別名でも枝の完全名にする。`null` や合わない値はエラー
+pub fn union_branch_of(t: &DataType, value: &Value, path: &str) -> JuizResult<(String, Value)> {
+    let read = super::read_value(t, value, path).map_err(type_error)?;
+    match read {
+        Value::Object(m) if m.len() == 1 => Ok(m.into_iter().next().unwrap()),
+        other => Err(conversion_error(
+            t,
+            format!("expected a record of the union, found {other}"),
+        )),
     }
 }
 
@@ -279,7 +306,7 @@ impl<T: JuizType> JuizType for HashMap<String, T> {
 /// `T?`
 impl<T: JuizType> JuizType for Option<T> {
     fn data_type() -> DataType {
-        DataType::optional(T::data_type())
+        T::optional_data_type()
     }
     fn to_value(&self) -> JuizResult<Value> {
         match self {

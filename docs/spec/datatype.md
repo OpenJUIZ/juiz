@@ -459,6 +459,14 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 - **null の枝**は §11 の表のとおり、各言語の省略可能(`Option` など)で表し、union の型には入れない。
 - Rust の `#[derive(JuizType)]` は、**変種がすべて「`JuizType` のレコードを 1 つ持つタプル変種」の enum** をレコードの union にする(並びは宣言順)。単位変種だけの enum は今のとおり列挙。混ぜたらエラー。
 - 各言語の細部(Python の変換の関数、C++ の `type_traits`、Haskell の `FromCapsule` など)は Step 5.1(#700)・5.3(#702)で決め、§15〜§26 の各節に書き足す。
+- **Step 5.1(#700)で決めたこと**(juiz_types・juiz-idl・Rust):
+  - `juiz_types::DataType::Union(Vec<DataType>)`(枝は `Record` と、任意で `Null` 1 つ)。組み立ては `DataType::record_union` で検査する。`DataType::optional` にレコードの union を渡すと、`T?` ではなく `null` を先頭に足した省略可能な union にする(JIDL の `Action?` と同じ)。
+  - **同じ枝の並びの union は 1 つの型にまとめる**: 生成コードの名前は、`null` の枝を除いた枝の並びで引く(`IdlModel::unions`、`GenerateOptions::unions`)。名前付きの宣言があればその名前、なければ最初に出てきた場所の名前を使う。枝の並びが同じ名前付きの宣言が 2 つあればエラー。並びが違えば別の型(指紋が違うため)。
+  - union は名前付き型ではないので、`.avsc`・`.schema.json` は union ごとには書き出さない(使うレコードの中に入る)。TypeScript は名前を付けず、使う所に `{ "<完全名>": … } | …` をそのまま書く。
+  - Rust の生成コードの `Option<Action>` は、宣言に書いた `null` の位置を守る(`JuizType::optional_data_type` を上書きする。並べ替えると指紋が変わるため)。辞書との変換は `juiz_sdk::types::union_value` と `union_branch_of`(別名の鍵も枝の完全名にして返す)を使う。union の enum はネイティブ値にしない(いつも辞書を通す)。
+  - `#[derive(JuizType)]` の union は名前空間を書かなくてよい(union は名前を持たないため)。
+  - core: `null` を含む union を返す Process の `null` は `T?` と同じく値なし。push・pull・apply の接続を作るときは writer の `null` の枝を数えない(§7.2 の規則 10)。OpenAPI は `type: object` に表示名の説明を付ける。
+  - Python・C++・Haskell・Zig の生成器は、5.3(#702)までレコードの union をエラーにする。
 - JSON Schema は `oneOf` に枝ごとの `{"type": "object", "properties": {"<完全名>": <レコード>}, "required": ["<完全名>"], "additionalProperties": false}`(と `null`)を並べる。OpenAPI(§23)は `type: object` のまま。
 - ROS 2 の書き出し(§25)は、レコードの union を含む型をエラーにする(ROS 2 に対応する型がないため)。取り込みは今のとおり union を作らない。
 

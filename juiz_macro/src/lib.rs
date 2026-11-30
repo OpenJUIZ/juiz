@@ -348,7 +348,7 @@ pub fn juiz_component_container_process(attr: TokenStream, item: TokenStream) ->
 
 /// juiz の型 (`juiz_sdk::types::JuizType`) を struct / enum に実装するマクロ (issue #190)
 ///
-/// 名前空間 `#[juiz(namespace = "...")]` は必須。フィールドの順番は宣言順で、指紋に入る。
+/// 名前空間 `#[juiz(namespace = "...")]` は struct と列挙に必須。フィールドの順番は宣言順で、指紋に入る。
 /// フィールドの既定値は `#[juiz(default = 値)]` (辞書の表し方)、列挙の既定値は変種に `#[juiz(default)]` で付ける。
 /// `///` のコメントはスキーマの `doc` になる。
 /// struct (record) は Process の戻り値になったときネイティブ値で渡すので、`Clone` も実装しておく必要がある。
@@ -367,6 +367,11 @@ pub fn juiz_component_container_process(attr: TokenStream, item: TokenStream) ->
 /// #[derive(JuizType)]
 /// #[juiz(namespace = "robot.geometry")]
 /// enum MotorMode { #[juiz(default)] Idle, Velocity, Position }
+///
+/// // 変種がすべて「JuizType のレコードを 1 つ持つタプル変種」の enum はレコードの union (datatype.md §3.5・§11.1)。
+/// // 並びは宣言順。null の枝は Option<Action> で表す。union は名前を持たないので名前空間は要らない
+/// #[derive(Clone, JuizType)]
+/// enum Action { Relocalize(Relocalize), Hold(Hold) }
 /// ```
 #[proc_macro_derive(JuizType, attributes(juiz))]
 pub fn derive_juiz_type(item: TokenStream) -> TokenStream {

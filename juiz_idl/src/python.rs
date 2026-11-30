@@ -92,6 +92,7 @@ fn named_ref(
 /// 型注釈 (`from __future__ import annotations` の下で書く)
 fn annotation(t: &DataType, ns: &str, imports: &mut BTreeSet<String>) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("Python")),
         DataType::Null => "None".to_owned(),
         DataType::Boolean => "bool".to_owned(),
         DataType::Int | DataType::Long => "int".to_owned(),
@@ -116,6 +117,7 @@ const PIL_IMPORT: &str = "PIL.Image";
 /// `juiz.datatype` の変換器の式
 fn converter(t: &DataType, ns: &str, imports: &mut BTreeSet<String>) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("Python")),
         DataType::Null => "_jt.Null".to_owned(),
         DataType::Boolean => "_jt.Boolean".to_owned(),
         DataType::Int => "_jt.Int".to_owned(),

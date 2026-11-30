@@ -158,6 +158,11 @@ pub(crate) fn collect_named_types(t: &DataType, out: &mut Vec<DataType>) {
             }
         }
         DataType::Enum(_) => out.push(t.clone()),
+        DataType::Union(branches) => {
+            for b in branches.iter() {
+                collect_named_types(b, out);
+            }
+        }
         _ => {}
     }
 }
@@ -235,22 +240,27 @@ pub fn check_call_arguments(manifest: &ProcessManifest, args: &CapsuleMap) -> Ju
     Ok(())
 }
 
-/// 型参照が省略可能 (`T?`、Avro の `["null", T]`) か (docs/spec/conditional-dataflow.md §2)。
+/// 型参照が省略可能 (`T?`、Avro の `["null", T]`、または `null` を含むレコードの union) か
+/// (docs/spec/conditional-dataflow.md §2、datatype.md §3.5)。
 /// 型なし (`None`)・`void` (`null`)・読めない型参照は省略可能でない
 pub fn is_optional_schema(schema: Option<&TypeSchema>) -> bool {
     schema
         .and_then(|s| s.data_type().ok())
-        .map(|t| matches!(t, DataType::Optional { .. }))
+        .map(|t| matches!(t, DataType::Optional { .. }) || t.is_optional_union())
         .unwrap_or(false)
 }
 
 /// 接続 (push・pull・apply) の型検査で使う writer の型参照 (docs/spec/conditional-dataflow.md §4.7)。
 ///
-/// 値なしは送られず短絡されるので、writer が `T?` なら `T` として比べる。Topic・Composite の検査には使わない
+/// 値なしは送られず短絡されるので、writer が `T?` なら `T` として、省略可能な union なら `null` の枝を除いて比べる
+/// (datatype.md §7.2 の規則 7・10)。Topic・Composite の検査には使わない
 pub fn connection_writer_schema(writer: Option<&TypeSchema>) -> Option<TypeSchema> {
     let w = writer?;
     match w.data_type() {
         Ok(DataType::Optional { inner, .. }) => TypeSchema::from_data_type(&inner)
+            .ok()
+            .or_else(|| Some(w.clone())),
+        Ok(t) if t.is_optional_union() => TypeSchema::from_data_type(&t.union_without_null())
             .ok()
             .or_else(|| Some(w.clone())),
         _ => Some(w.clone()),

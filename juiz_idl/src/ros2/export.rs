@@ -319,6 +319,12 @@ impl Exporter<'_> {
                     "{at}: an array of arrays (or of optional values) can not be a ROS 2 field"
                 )))
             }
+            DataType::Union(_) => {
+                return Err(generate_error(format!(
+                    "{at}: a union of records ('{}') has no ROS 2 type (datatype.md §11.1)",
+                    element.display_name()
+                )))
+            }
             other => {
                 return Err(generate_error(format!(
                     "{at}: '{}' has no ROS 2 type (map and any can be sent only as the generic type, image only as a topic)",

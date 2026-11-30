@@ -235,6 +235,7 @@ impl DesignPlan {
                     namespace: JUIZ_STD.to_owned(),
                     rust_path: None,
                 }],
+                ..Default::default()
             };
             let files = juiz_idl::generate_with(model, &[OutputKind::Python], &options)
                 .map_err(|e| PkgError::new(e.to_string()))?;
@@ -298,6 +299,9 @@ impl DesignPlan {
             } else {
                 Vec::new()
             },
+            // レコードの union の生成コードの名前 (datatype.md §11.1)
+            unions: self.resolved.model.unions.clone(),
+            ..Default::default()
         }
     }
 

@@ -77,6 +77,7 @@ fn argument(
     let desc = string_literal(a.description.as_deref().unwrap_or(""));
     let d = a.default.as_ref();
     Ok(match &t {
+        DataType::Union(_) => return Err(crate::union_not_supported("C++")),
         DataType::Boolean => (
             "bool".to_owned(),
             format!(".add_bool_arg({name}, {desc}, {})", d.and_then(Value::as_bool).unwrap_or(false)),
@@ -132,6 +133,7 @@ fn argument(
 fn returns(p: &ProcessSignature) -> Result<(String, Option<String>), IdlError> {
     let t = schema_type(&p.output_schema)?;
     Ok(match &t {
+        DataType::Union(_) => return Err(crate::union_not_supported("C++")),
         DataType::Boolean => ("bool".to_owned(), None),
         DataType::Int => ("int32_t".to_owned(), None),
         DataType::Long => ("int64_t".to_owned(), None),

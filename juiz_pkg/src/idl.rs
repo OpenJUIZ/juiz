@@ -30,6 +30,8 @@ pub struct IdlPlan {
     pub signatures: Signatures,
     /// juiz_std の型を使うか (Rust は juiz_std_types のものを extern にする)
     pub uses_juiz_std: bool,
+    /// レコードの union の生成コードの名前 (datatype.md §11.1、型を読んだモデルのもの)
+    pub unions: Vec<juiz_idl::UnionDef>,
 }
 
 /// `--idl` で渡した .jidl を読んだもの。設計文書を作る元 (design.md §6.2・§8.4、設計文書 Step 4)
@@ -280,6 +282,8 @@ impl IdlPlan {
             } else {
                 Vec::new()
             },
+            unions: self.unions.clone(),
+            ..Default::default()
         }
     }
 
@@ -338,6 +342,8 @@ pub fn example_value(t: &DataType) -> Value {
                 .or_else(|| e.symbols.first().cloned())
                 .unwrap_or_default(),
         ),
+        // レコードの union は最初の枝 (datatype.md §3.5)
+        DataType::Union(_) => juiz_idl::zero_value(t),
     }
 }
 

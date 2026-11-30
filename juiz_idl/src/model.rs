@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::builtin::{builtin_file, BUILTIN_PREFIX};
 use crate::parser::{
     parse_idl, Declaration, EnumDecl, FieldDecl, IdlFile, ImportKind, Pos, ProcessDecl, RecordDecl,
-    TypeExpr,
+    TypeExpr, UnionDecl,
 };
 use crate::IdlError;
 
@@ -22,6 +22,9 @@ use crate::IdlError;
 pub struct IdlModel {
     /// 名前付き型 (record と enum)。読んだ順 (import した先が先)
     pub types: Vec<DataType>,
+    /// レコードの union の生成コードの名前 (仕様 §3.5・§11.1)。読んだ順。union の型は名前を持たないので、
+    /// 生成器は `null` を除いた枝の並びで引く ([`IdlModel::union_def`])
+    pub unions: Vec<UnionDef>,
     /// `process` / `container` 宣言 (名前空間ごと、仕様 §9.3)
     pub signatures: Vec<Signatures>,
     /// 読み込んだファイル (import した先も含む)。build.rs の rerun-if-changed に使う
@@ -97,7 +100,91 @@ pub enum StateInit {
     Value(Value),
 }
 
+/// レコードの union の生成コードの名前 1 つ (仕様 §11.1)。
+///
+/// 名前付きの宣言 (`union Action { … };`) か、名前のない union を書いた場所から付けた名前
+/// (`<Process>Result`・`<Process><引数>`・`<レコード><フィールド>`)。`null` を除いた枝の並びが同じ union は
+/// 1 つの型にまとめ、宣言の名前があればそれ、なければ最初に出てきた場所の名前を使う。
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnionDef {
+    /// 生成コードの置き場所の名前空間 (宣言したファイル・レコード・Process の名前空間)
+    pub namespace: String,
+    pub name: String,
+    pub doc: Option<String>,
+    /// union の型。宣言か最初に出てきた場所の形 (`null` の枝の位置もそのまま)
+    pub data_type: DataType,
+    /// 名前付きの宣言から作ったか
+    pub declared: bool,
+}
+
+impl UnionDef {
+    pub fn full_name(&self) -> String {
+        join_full_name(&self.namespace, &self.name)
+    }
+
+    /// `null` を除いた union (生成コードの型そのもの)
+    pub fn records_type(&self) -> DataType {
+        self.data_type.union_without_null()
+    }
+}
+
+/// `t` (レコードの union) の生成コードの名前を `unions` から探す。`null` の枝は見ない
+pub fn find_union_def<'a>(unions: &'a [UnionDef], t: &DataType) -> Option<&'a UnionDef> {
+    let key = t.union_without_null();
+    unions.iter().find(|u| u.records_type() == key)
+}
+
+/// `motor_state` → `MotorState` (仕様 §11.1 の名前の付け方)
+pub(crate) fn pascal_case(name: &str) -> String {
+    name.split('_')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let mut c = p.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect()
+}
+
+/// `t` の中のレコードの union を探し、名前のない union に場所の名前 `name` を付けて `out` に足す。
+/// 配列・辞書の要素と `T?` の中身も同じ名前
+fn anonymous_unions(t: &DataType, namespace: &str, name: &str, out: &mut Vec<UnionDef>) {
+    match t {
+        DataType::Array(i) | DataType::Map(i) => anonymous_unions(i, namespace, name, out),
+        DataType::Optional { inner, .. } => anonymous_unions(inner, namespace, name, out),
+        DataType::Union(_) => out.push(UnionDef {
+            namespace: namespace.to_owned(),
+            name: name.to_owned(),
+            doc: None,
+            data_type: t.clone(),
+            declared: false,
+        }),
+        _ => {}
+    }
+}
+
+/// record のフィールドの名前のない union (`<レコード名><フィールド名>`)
+fn record_unions(t: &DataType, out: &mut Vec<UnionDef>) {
+    if let DataType::Record(r) = t {
+        for f in r.fields.iter() {
+            anonymous_unions(
+                &f.data_type,
+                &r.namespace,
+                &format!("{}{}", r.name, pascal_case(&f.name)),
+                out,
+            );
+        }
+    }
+}
+
 impl IdlModel {
+    /// レコードの union `t` の生成コードの名前 (仕様 §11.1)。`null` の枝は見ない
+    pub fn union_def(&self, t: &DataType) -> Option<&UnionDef> {
+        find_union_def(&self.unions, t)
+    }
+
     /// 完全名で名前付き型を探す
     pub fn get_type(&self, full_name: &str) -> Option<&DataType> {
         self.types
@@ -217,6 +304,8 @@ struct Loader {
     index: HashMap<String, usize>,
     loaded: HashSet<PathBuf>,
     import_dirs: Vec<PathBuf>,
+    /// 名前付きの union の宣言 (完全名 → 型)。`union Name { null, T };` も入る
+    named_unions: HashMap<String, DataType>,
 }
 
 /// 読むファイル
@@ -341,6 +430,13 @@ impl Loader {
     /// 名前付き型を登録する。同じ完全名で中身の違う型がすでにあればエラー
     fn register(&mut self, t: DataType, file: &str, pos: Pos) -> Result<(), IdlError> {
         let full_name = t.full_name().unwrap();
+        if self.named_unions.contains_key(&full_name) {
+            return Err(semantic(
+                file,
+                pos,
+                format!("type '{full_name}' has the same name as a union"),
+            ));
+        }
         match self.index.get(&full_name) {
             Some(&i) => {
                 if self.model.types[i] != t {
@@ -359,6 +455,55 @@ impl Loader {
         Ok(())
     }
 
+    /// レコードの union の名前を登録する (仕様 §11.1)。`null` を除いた枝が同じものは 1 つにまとめる
+    fn register_union(&mut self, def: UnionDef, file: &str, pos: Pos) -> Result<(), IdlError> {
+        let key = def.records_type();
+        if let Some(existing) = self.model.unions.iter_mut().find(|u| u.records_type() == key) {
+            if def.declared {
+                if existing.declared && existing.full_name() != def.full_name() {
+                    return Err(semantic(
+                        file,
+                        pos,
+                        format!(
+                            "union '{}' has the same records as union '{}'; use one name",
+                            def.full_name(),
+                            existing.full_name()
+                        ),
+                    ));
+                }
+                if !existing.declared {
+                    *existing = def;
+                }
+            }
+            return Ok(());
+        }
+        let full_name = def.full_name();
+        if self.index.contains_key(&full_name) {
+            return Err(semantic(
+                file,
+                pos,
+                format!("the name of union '{full_name}' is also the name of a record or an enum"),
+            ));
+        }
+        if let Some(other) = self.model.unions.iter().find(|u| u.full_name() == full_name) {
+            let how = if def.declared {
+                "declared"
+            } else {
+                "given to a union written here"
+            };
+            return Err(semantic(
+                file,
+                pos,
+                format!(
+                    "the name '{full_name}' {how} is already used for {}; name the union with a union declaration (union Name {{ … }};)",
+                    other.data_type.display_name()
+                ),
+            ));
+        }
+        self.model.unions.push(def);
+        Ok(())
+    }
+
     fn add_avsc(&mut self, source: &str, file_name: &str) -> Result<(), IdlError> {
         let pos = Pos { line: 1, column: 1 };
         let t = DataType::from_avro_str(source).map_err(|e| type_error(file_name, pos, e))?;
@@ -371,8 +516,15 @@ impl Loader {
                 "a .avsc file must define a record or an enum",
             ));
         }
+        let mut unions = Vec::new();
+        for n in named.iter() {
+            record_unions(n, &mut unions);
+        }
         for n in named {
             self.register(n, file_name, pos)?;
+        }
+        for u in unions {
+            self.register_union(u, file_name, pos)?;
         }
         Ok(())
     }
@@ -393,6 +545,7 @@ impl Loader {
             let (full_name, pos) = match d {
                 Declaration::Record(r) => (resolver.full_name_of(&r.name, &r.namespace), r.pos),
                 Declaration::Enum(e) => (resolver.full_name_of(&e.name, &e.namespace), e.pos),
+                Declaration::Union(u) => (resolver.full_name_of(&u.name, &None), u.pos),
                 _ => continue,
             };
             if resolver.local.insert(full_name.clone(), i).is_some() {
@@ -404,13 +557,39 @@ impl Loader {
             }
         }
         let mut types = Vec::new();
+        // 名前付きの union を先に、名前のない union (場所から名前を付ける) を後に登録する
+        let mut declared_unions = Vec::new();
+        let mut named_union_types = Vec::new();
+        let mut unions = Vec::new();
         for (i, d) in file.declarations.iter().enumerate() {
             let pos = match d {
                 Declaration::Record(r) => r.pos,
                 Declaration::Enum(e) => e.pos,
+                Declaration::Union(u) => {
+                    let t = resolver.resolve_decl(i)?;
+                    named_union_types.push((join_full_name(&file.namespace, &u.name), t.clone(), u.pos));
+                    // union Name { null, T }; は T? と同じで、生成コードの型は作らない
+                    if matches!(t, DataType::Union(_)) {
+                        declared_unions.push((
+                            UnionDef {
+                                namespace: file.namespace.clone(),
+                                name: u.name.clone(),
+                                doc: u.doc.clone(),
+                                data_type: t,
+                                declared: true,
+                            },
+                            u.pos,
+                        ));
+                    }
+                    continue;
+                }
                 _ => continue,
             };
-            types.push((resolver.resolve_decl(i)?, pos));
+            let t = resolver.resolve_decl(i)?;
+            let mut found = Vec::new();
+            record_unions(&t, &mut found);
+            unions.extend(found.into_iter().map(|u| (u, pos)));
+            types.push((t, pos));
         }
         let mut processes = Vec::new();
         let mut containers = Vec::new();
@@ -426,7 +605,7 @@ impl Loader {
                             format!("process '{}' is declared twice", p.name),
                         ));
                     }
-                    processes.push(resolver.process(p)?);
+                    processes.push(resolver.process(p, &mut unions)?);
                 }
                 Declaration::Container(c) => {
                     if !container_names.insert(c.name.clone()) {
@@ -449,7 +628,7 @@ impl Loader {
                                 ),
                             ));
                         }
-                        cps.push(resolver.process(p)?);
+                        cps.push(resolver.process(p, &mut unions)?);
                     }
                     containers.push(ContainerSignature {
                         type_name: c.name.clone(),
@@ -464,6 +643,30 @@ impl Loader {
         }
         for (t, pos) in types {
             self.register(t, file_name, pos)?;
+        }
+        for (full_name, t, pos) in named_union_types {
+            if self.index.contains_key(&full_name) {
+                return Err(semantic(
+                    file_name,
+                    pos,
+                    format!("union '{full_name}' has the same name as a record or an enum"),
+                ));
+            }
+            match self.named_unions.get(&full_name) {
+                Some(existing) if *existing != t => {
+                    return Err(semantic(
+                        file_name,
+                        pos,
+                        format!("union '{full_name}' is declared twice with different contents"),
+                    ))
+                }
+                _ => {
+                    self.named_unions.insert(full_name, t);
+                }
+            }
+        }
+        for (u, pos) in declared_unions.into_iter().chain(unions) {
+            self.register_union(u, file_name, pos)?;
         }
         if !processes.is_empty() || !containers.is_empty() {
             self.add_signatures(&file.namespace, processes, containers, file_name)?;
@@ -578,6 +781,11 @@ pub fn collect_named(t: &DataType, out: &mut Vec<DataType>) {
                 out.push(t.clone());
             }
         }
+        DataType::Union(branches) => {
+            for b in branches.iter() {
+                collect_named(b, out);
+            }
+        }
         _ => {}
     }
 }
@@ -605,6 +813,7 @@ impl<'a> Resolver<'a> {
         let pos = match decl {
             Declaration::Record(r) => r.pos,
             Declaration::Enum(e) => e.pos,
+            Declaration::Union(u) => u.pos,
             _ => unreachable!(),
         };
         if !self.in_progress.insert(i) {
@@ -617,6 +826,7 @@ impl<'a> Resolver<'a> {
         let t = match decl {
             Declaration::Record(r) => self.record(r)?,
             Declaration::Enum(e) => self.enum_type(e)?,
+            Declaration::Union(u) => self.union_decl(u)?,
             _ => unreachable!(),
         };
         // 仕様 §3 に合うかを juiz_types で確かめる (書き出して読み直す)
@@ -702,6 +912,23 @@ impl<'a> Resolver<'a> {
         Ok(field)
     }
 
+    /// 名前付きの union (仕様 §9.2)。中身はレコードの union か、`null` と 1 つの型の組
+    fn union_decl(&mut self, u: &UnionDecl) -> Result<DataType, IdlError> {
+        check_name(&u.name, self.file_name, u.pos)?;
+        if !matches!(u.type_expr, TypeExpr::Union(_) | TypeExpr::Optional { .. }) {
+            return Err(semantic(self.file_name, u.pos, "a union declaration needs union { … }"));
+        }
+        let t = self.type_of(&u.type_expr, u.pos)?;
+        if contains_image(&t) {
+            return Err(semantic(
+                self.file_name,
+                u.pos,
+                "image can be used only as the type of an argument or a return value itself",
+            ));
+        }
+        Ok(t)
+    }
+
     fn enum_type(&mut self, e: &EnumDecl) -> Result<DataType, IdlError> {
         check_name(&e.name, self.file_name, e.pos)?;
         let mut seen = HashSet::new();
@@ -760,10 +987,35 @@ impl<'a> Resolver<'a> {
                 if inner == DataType::Null {
                     return Err(semantic(self.file_name, pos, "null cannot be optional"));
                 }
-                DataType::Optional {
-                    inner: Box::new(inner),
-                    null_first: null_first.unwrap_or(true),
+                match inner {
+                    // レコードの union に ? を付けると null を先頭に足す (仕様 §9.2)
+                    DataType::Union(_) if inner.is_optional_union() => {
+                        return Err(semantic(
+                            self.file_name,
+                            pos,
+                            format!("{} already has null and cannot be optional again", inner.display_name()),
+                        ))
+                    }
+                    DataType::Union(_) => DataType::optional(inner),
+                    DataType::Optional { .. } => {
+                        return Err(semantic(
+                            self.file_name,
+                            pos,
+                            "an optional type cannot be optional again",
+                        ))
+                    }
+                    inner => DataType::Optional {
+                        inner: Box::new(inner),
+                        null_first: null_first.unwrap_or(true),
+                    },
                 }
+            }
+            TypeExpr::Union(branches) => {
+                let mut ts = Vec::new();
+                for b in branches.iter() {
+                    ts.push(self.type_of(b, pos)?);
+                }
+                DataType::record_union(ts).map_err(|e| type_error(self.file_name, pos, e))?
             }
             TypeExpr::Named(name) => self.named(name, pos)?,
         })
@@ -783,6 +1035,9 @@ impl<'a> Resolver<'a> {
             if let Some(&i) = self.loader.index.get(c) {
                 return Ok(self.loader.model.types[i].clone());
             }
+            if let Some(t) = self.loader.named_unions.get(c) {
+                return Ok(t.clone());
+            }
         }
         Err(semantic(
             self.file_name,
@@ -791,8 +1046,17 @@ impl<'a> Resolver<'a> {
         ))
     }
 
-    fn process(&mut self, p: &ProcessDecl) -> Result<ProcessSignature, IdlError> {
+    /// `unions` に、引数・戻り値に書いた名前のない union (`<Process>Result`・`<Process><引数>`) を足す
+    fn process(
+        &mut self,
+        p: &ProcessDecl,
+        unions: &mut Vec<(UnionDef, Pos)>,
+    ) -> Result<ProcessSignature, IdlError> {
         let output = self.type_of(&p.return_type, p.pos)?;
+        let process_name = pascal_case(&p.name);
+        let mut found = Vec::new();
+        anonymous_unions(&output, &self.file.namespace, &format!("{process_name}Result"), &mut found);
+        unions.extend(found.into_iter().map(|u| (u, p.pos)));
         let output_schema = TypeSchema::from_data_type(&output)
             .map_err(|e| type_error(self.file_name, p.pos, e))?;
         let mut arguments = Vec::new();
@@ -814,6 +1078,14 @@ impl<'a> Resolver<'a> {
                     "null alone cannot be the type of an argument",
                 ));
             }
+            let mut found = Vec::new();
+            anonymous_unions(
+                &t,
+                &self.file.namespace,
+                &format!("{process_name}{}", pascal_case(&a.name)),
+                &mut found,
+            );
+            unions.extend(found.into_iter().map(|u| (u, a.pos)));
             let schema =
                 TypeSchema::from_data_type(&t).map_err(|e| type_error(self.file_name, a.pos, e))?;
             // 型付きの引数の既定値は辞書の表し方で検査する。T? でない null は「既定値なし」、image は検査しない (仕様 §6)
@@ -821,6 +1093,12 @@ impl<'a> Resolver<'a> {
                 let no_default = d.is_null() && !t.is_nullable();
                 if t != DataType::Image && !no_default {
                     check_value(&t, d).map_err(|e| type_error(self.file_name, a.pos, e))?;
+                    // union の既定値は最初の枝の型 (仕様 §3.5)
+                    if matches!(t, DataType::Union(_)) {
+                        RecordField::new(&a.name, t.clone())
+                            .default_value(d.clone())
+                            .map_err(|e| type_error(self.file_name, a.pos, e))?;
+                    }
                 }
             }
             arguments.push(ArgumentSignature {
@@ -846,6 +1124,7 @@ fn contains_image(t: &DataType) -> bool {
         DataType::Image => true,
         DataType::Array(i) | DataType::Map(i) => contains_image(i),
         DataType::Optional { inner, .. } => contains_image(inner),
+        DataType::Union(branches) => branches.iter().any(contains_image),
         _ => false,
     }
 }

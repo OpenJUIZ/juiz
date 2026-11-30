@@ -441,6 +441,7 @@ pub fn run(args: &IdlArgs) -> Result<(), IdlError> {
             .iter()
             .map(|e| ExternNamespace::parse(e))
             .collect::<Result<_, _>>()?,
+        ..Default::default()
     };
     if args.check {
         for t in model.types.iter() {

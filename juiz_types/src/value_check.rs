@@ -188,10 +188,55 @@ pub fn read_value(t: &DataType, v: &Value, path: &str) -> Result<Value> {
             None => Err(expect("a symbol string")),
         },
         DataType::Any => Ok(v.clone()),
+        DataType::Union(branches) => read_union(t, branches, v, path),
         DataType::Image => Err(mismatch(
             t,
             path,
             "an image is not a dictionary value (pass it as Capsule::Image)",
+        )),
+    }
+}
+
+/// レコードの union の値を読む (仕様 §4)。`null`、または鍵 1 つのオブジェクト `{"<完全名>": {...}}`。
+/// 鍵は枝の完全名か別名で、読んだ値の鍵はいつも枝の完全名にする
+fn read_union(t: &DataType, branches: &[DataType], v: &Value, path: &str) -> Result<Value> {
+    if v.is_null() {
+        return if branches.contains(&DataType::Null) {
+            Ok(Value::Null)
+        } else {
+            Err(mismatch(t, path, "null is not a branch of this union"))
+        };
+    }
+    let m = match v.as_object() {
+        Some(m) if m.len() == 1 => m,
+        _ => {
+            return Err(mismatch(
+                t,
+                path,
+                format!(
+                    "expected an object with one key (the full name of a record in the union), found {v}"
+                ),
+            ))
+        }
+    };
+    let (key, inner) = m.iter().next().unwrap();
+    let branch = branches.iter().find_map(|b| match b {
+        DataType::Record(r) if r.full_name() == *key || r.alias_full_names().contains(key) => {
+            Some((b, r))
+        }
+        _ => None,
+    });
+    match branch {
+        Some((b, r)) => {
+            let read = read_value(b, inner, &format!("{path}.{key}"))?;
+            let mut out = Map::new();
+            out.insert(r.full_name(), read);
+            Ok(Value::Object(out))
+        }
+        None => Err(mismatch(
+            t,
+            path,
+            format!("'{key}' is not the full name of a record in the union"),
         )),
     }
 }

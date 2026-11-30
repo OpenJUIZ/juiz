@@ -78,10 +78,11 @@ pub use zig_skeleton::{generate_zig_skeleton, zig_design_items, zig_skeleton_fil
 pub use jidl::{jidl_file, to_jidl, type_expression};
 pub use json_schema::{json_schema_of, JSON_SCHEMA_DIALECT};
 pub use model::{
-    collect_named, load_files, load_files_with, load_str, ArgumentSignature, ContainerSignature, IdlModel,
-    LoadOptions, ProcessSignature, Signatures, StateInit, StateSignature, IMPORT_PATH_ENV,
+    collect_named, find_union_def, load_files, load_files_with, load_str, ArgumentSignature,
+    ContainerSignature, IdlModel, LoadOptions, ProcessSignature, Signatures, StateInit,
+    StateSignature, UnionDef, IMPORT_PATH_ENV,
 };
-pub use parser::{parse_idl, Declaration, FieldDecl, IdlFile, ProcessDecl, TypeExpr};
+pub use parser::{parse_idl, Declaration, FieldDecl, IdlFile, ProcessDecl, TypeExpr, UnionDecl};
 pub use python::generate_python;
 pub use python_skeleton::{generate_python_skeleton, python_design_items, python_skeleton_items};
 pub use rust::{generate_rust, MODULE_TREE_FILE};
@@ -120,6 +121,15 @@ pub enum IdlError {
     /// コードを書き出せない
     #[error("{message}")]
     Generate { message: String },
+}
+
+/// レコードの union を `lang` の生成器がまだ扱えないときのエラー (5.3 #702 で対応する)
+pub(crate) fn union_not_supported(lang: &str) -> IdlError {
+    IdlError::Generate {
+        message: format!(
+            "a union of records is not supported in {lang} yet (datatype.md §11.1, issue #702)"
+        ),
+    }
 }
 
 /// 書き出すものの種類
@@ -329,6 +339,10 @@ pub struct DesignSkeleton {
 #[derive(Clone, Debug, Default)]
 pub struct GenerateOptions {
     pub externs: Vec<ExternNamespace>,
+    /// レコードの union の生成コードの名前 (仕様 §11.1、[`IdlModel::unions`])。
+    /// [`generate_with`] はモデルの union を足して使う。雛形だけを作る関数 (`rust_skeleton_items` など) には、
+    /// 型を読んだモデルの `unions` を入れて渡す
+    pub unions: Vec<UnionDef>,
 }
 
 impl GenerateOptions {
@@ -373,6 +387,13 @@ pub fn generate_with(
         .filter(|s| options.extern_of(&s.namespace).is_none())
         .cloned()
         .collect();
+    let mut options = options.clone();
+    for u in model.unions.iter() {
+        if model::find_union_def(&options.unions, &u.data_type).is_none() {
+            options.unions.push(u.clone());
+        }
+    }
+    let options = &options;
     let mut files = Vec::new();
     for kind in kinds.iter() {
         match kind {
@@ -467,5 +488,14 @@ pub fn zero_value(t: &juiz_types::DataType) -> serde_json::Value {
                 .collect(),
         ),
         DataType::Enum(e) => Value::from(e.default.clone().or_else(|| e.symbols.first().cloned()).unwrap_or_default()),
+        // 最初の枝 (null なら null、レコードならその 0 値を完全名で包む、datatype.md §4)
+        DataType::Union(branches) => match branches.first() {
+            Some(first @ DataType::Record(r)) => {
+                let mut m = serde_json::Map::new();
+                m.insert(r.full_name(), zero_value(first));
+                Value::Object(m)
+            }
+            _ => Value::Null,
+        },
     }
 }

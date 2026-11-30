@@ -243,6 +243,7 @@ fn named_type_path(t: &DataType, scope: Scope) -> String {
 /// 型の Zig の表記
 pub(crate) fn zig_type(t: &DataType, scope: Scope) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("Zig")),
         DataType::Null => {
             return Err(generate_error(
                 "null cannot be a field type in Zig".to_owned(),

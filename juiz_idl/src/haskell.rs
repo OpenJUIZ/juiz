@@ -108,6 +108,7 @@ fn constructor(type_name: &str, symbol: &str) -> String {
 /// 型の Haskell の表記。`ns` は今書いているモジュールの名前空間 (ほかの名前空間の型は修飾する)
 pub(crate) fn hs_type(t: &DataType, ns: &str) -> Result<String, IdlError> {
     Ok(match t {
+        DataType::Union(_) => return Err(crate::union_not_supported("Haskell")),
         DataType::Null => {
             return Err(generate_error(
                 "null cannot be a field type in Haskell".to_owned(),
