@@ -3,6 +3,10 @@
 hsjuiz の版は juiz(crates.io の juiz_app、PyPI の pyjuiz / juiz-cli)と同じ番号にそろえています。
 使う libjuiz_sdk も同じ版にしてください。
 
+## 0.6.1
+
+- hsjuiz の API は 0.6.0 から変えていない(pyjuiz の基本型の戻り値の型参照 #674 の公開に版をそろえた)。
+
 ## 0.6.0
 
 - 関数の結果を `Maybe T`(T は型付きの型)にした Process の manifest に、`output_schema` として `T?` を載せるようにした。
