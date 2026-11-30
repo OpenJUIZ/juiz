@@ -1,9 +1,9 @@
 # 条件付きデータフロー仕様
 
-- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で、§8 の C++・Haskell・Zig と §9 のサンプルは Step 4(#648)で実装した
+- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で、§8 の C++・Haskell・Zig と §9 のサンプルは Step 4(#648)で実装した。§10 の接続の `case` は Step 5.0(#699、2026-11-30)で足した
 - 親 issue: #643。計画と経緯はプロジェクトの計画書 conditional-dataflow-plan.md(2026-11-27 確定)にある
 - 関連: [datatype.md](datatype.md) §3.1・§7.2・§8・§11(`T?` と型の互換性)、[manifest-profile.md](manifest-profile.md)(Process の manifest と profile)、[composition.md](composition.md)、[broker-plugin-abi.md](broker-plugin-abi.md)
-- この文書は Step 1〜4(#645〜#648)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 5(union と `case`、#649)・Step 6(Composite の `match`、#650)は Step 4 のリリースの後に計画を詰め、この文書に書き足す
+- この文書は Step 1〜4(#645〜#648)と Step 5(union と `case`、#649。5.0〜5.4 = #699〜#703、計画はプロジェクトの計画書 union-case-plan.md、2026-11-30 確定)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 6(Composite の `match`、#650)は計画を詰めてから書き足す
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
 
 ## 1. 目的と範囲
@@ -25,6 +25,7 @@ odometry_integrator(container: 積算距離, twist) -> Pose?   // 閾値を超�
 | apply 接続 | 上流の出力を下流の inlet のバッファに入れ、updated を立てるだけ。下流は実行しない(`p_apply` の接続版) | §3 | 1(#645) |
 | 値なし | 戻り値を `T?` と宣言した Process の `null` を「値なし」として扱い、push・apply は送らず、pull は下流を短絡する | §4 | 2(#646) |
 | `run_on: updated` | 新しい値が届いた周期だけ、EC からの execute で本体を動かす | §5 | 3(#647) |
+| 接続の `case` | 戻り値がレコードの union のとき、枝が合う接続にだけ中身を流す | §10 | 5(#649) |
 
 方針(計画書 §3 で合意したこと):
 
@@ -36,7 +37,7 @@ odometry_integrator(container: 積算距離, twist) -> Pose?   // 閾値を超�
 | 用語 | 意味 |
 |---|---|
 | push / pull / apply | 接続の型(`ConnectionType`)。push は上流の execute の後に下流を同期実行する(今のまま)。pull は下流の invoke のときに上流を invoke する(今のまま)。apply は §3 |
-| 省略可能な戻り値 | `output_schema` の `avro` が `["null", T]` か `[T, "null"]` の union である戻り値(datatype.md §3.1 の `T?`)。JIDL では `T?` |
+| 省略可能な戻り値 | `output_schema` の `avro` が `["null", T]` か `[T, "null"]` の union である戻り値(datatype.md §3.1 の `T?`)。JIDL では `T?`。`null` を含むレコードの union(datatype.md §3.5 の省略可能な union)も含む(Step 5) |
 | 省略可能な引数 | 引数の `schema` の `avro` が上と同じ union である引数。型なしの引数(`schema` を持たない)は省略可能**でない**とみなす |
 | null | `Capsule::Value(Value::Null)` か `Capsule::Empty`。どちらも同じに扱う |
 | 値なし | §4.1 の条件で作られる「今回は出力がない」という結果。中身は null に**値なしの印**(§4.6)を付けたもの |
@@ -309,7 +310,74 @@ ecs:
   - conf の `connections` の `source`・`destination` に `container_name` を書けるようにした(ecs の `bind` と同じ。前は無視され、ContainerProcess を名前でつなげなかった)。
   - Python の Component の manifest の型参照(`T | None`)にも、Process と同じく指紋を埋める。Component の `option.pythonpath` は、Process と同じくプラグインのファイルのあるディレクトリからの相対にした(前はファイルからの相対で効かなかった)。
 
-## 10. Step との対応とテスト
+## 10. 接続の `case`(Step 5)
+
+### 10.1 意味
+
+戻り値がレコードの union(datatype.md §3.5)の Process から、**枝ごとに流し先を分ける**。接続に `case: <レコードの完全名>` を付けると、上流の結果がその枝のときだけ、包みを外した中身(レコードの辞書)を流す。1 つの出口から `case` の違う接続を並べると、パターンマッチになる。
+
+```text
+record Relocalize { Pose hint; }
+record Hold { string reason; }
+union Decision { null, Relocalize, Hold };
+
+process Decision decide(...);
+
+decide --apply, case: robot.nav.Relocalize--> relocalize(hint: Relocalize)   // Relocalize のときだけ届く
+decide --push,  case: robot.nav.Hold      --> log_hold(msg: Hold)            // Hold のときだけ動く
+                                                                           // null のときはどちらにも値なし
+```
+
+Process は「どの種類の結果か」を値で返すだけで、どこを動かすかは接続が決める(§1 の方針 1)。
+
+### 10.2 枝が合うか
+
+上流の結果 v と接続の `case` c について:
+
+| v | 扱い |
+|---|---|
+| 鍵 1 つのオブジェクトで、鍵が c と同じ | **合う**。中身(鍵の値)を流す |
+| 鍵 1 つのオブジェクトで、鍵が c と違う | **合わない**。この接続にとって値なし |
+| 値なし(§4.1。null の枝、短絡) | 値なし(今のまま) |
+| それ以外(包んでいない値など。上流が型と違う値を返した) | 合わないとして扱い、警告をログに出す |
+
+- 合わないときは、**この接続にとっての値なし**として §4.2 の規則をそのまま使う。push は送らず下流を execute しない、apply は送らず updated も立てない、pull は下流を短絡する(§4.3)。受け手の引数が省略可能(`U?`)なら null を届ける(§4.2)。
+- 合わないことは接続ごとの判定で、上流の結果そのものは値なしにならない。上流の memo・`last_output_none`(§4.4)は、結果が値なしだったときだけ今のとおり変わる。
+- 鍵の比較は完全名の文字列の一致だけ(別名は使わない。書く側はいつも完全名で包む、datatype.md §4)。
+- pull の `case` は、下流の inlet が上流の invoke の結果に当てはめる。上流の memo はそのまま使える(結果の値は同じで、選ぶのは接続)。
+- `run_on: updated`(§5)の下流は、合わない周期には apply で updated が立たないので動かない。
+
+### 10.3 書き方
+
+- `ConnectionManifest` に `case`(完全名の文字列、省略可能)を足す。書いたときだけ manifest・profile の JSON に出す。
+- conf の `connections` の要素に `case: robot.nav.Relocalize`。
+- CLI: `juiz connection create ... --case robot.nav.Relocalize`。
+- 管理画面: 線のラベルに `case: <名前空間を除いた名前>`(完全名は線の説明に)。接続の作成メニューは、上流の戻り値がレコードの union なら枝を選べる(「選ばない」もある)。
+- 接続の識別子は今のまま(`case` を含めない)。同じ上流・下流・引数の組に `case` だけ違う接続を 2 本は作れない(今のとおり、同じ識別子の接続はエラー)。
+
+### 10.4 接続を作るときの検査
+
+`case` を付けた接続を作るとき(`ConnectionBuilder::connect`)、次のどれかならエラーにする(`JuizError::ConnectionCaseError { case, reason }`)。
+
+- 上流の戻り値が型なし、またはレコードの union(省略可能な union を含む)でない。
+- 上流の戻り値の union の枝に、`case` と同じ完全名のレコードがない。
+- 接続の型が Push・Pull・Apply のどれでもない。
+
+型の検査(datatype.md §8)は、`case` の枝のレコードを W、受け手の引数を R として行う。R がレコードの union なら、datatype.md §7.2 の規則 10 のとおり互換でない(中身は包まずに届くため)。R が `any`・型なしなら今のとおり検査しない。
+
+`case` のない接続は今のまま。レコードの union の値を包んだまま送り、受け手がレコードの union(規則 10 で互換)・`any`・型なしなら届く。受け手がレコードなら接続を作るときに互換でないエラーになる。
+
+### 10.5 ブローカー越しと古い juiz
+
+- 枝を選ぶのは送り手(push・apply)と、pull の受け手の inlet。どちらも自分の System の中で選ぶので、**新しいブローカー API は足さない**。接続を作るブローカー API の manifest に `case` が載る。
+- 古い juiz は `case` を知らず読み飛ばすので、枝を選ばずに全部送る。受け手がレコードなら、包んだ値が届いて型変換のエラーになる。`case` を使う System の最低版(Step 5.4 で出す版)を公式サイトのガイドに書き、それ以上の手当てはしない(§7.2 と同じ扱い)。
+
+### 10.6 Topic・Composite
+
+- **Topic** には `case` を付けない(Topic の publish・subscribe は接続ではないため)。レコードの union を Topic に流すことはできるが、選ぶのは受け手の Process の中になる。
+- **Composite** の外側の接続には、ふつうの接続と同じく `case` を付けられる(Composite の `output_schema` は根のノードの戻り値)。Composite の中の式で枝を分けるのは Step 6(#650)の `match`。
+
+## 11. Step との対応とテスト
 
 | Step | 実装すること | テスト |
 |---|---|---|
@@ -317,10 +385,16 @@ ecs:
 | 2 値なし(#646) | §4 全部、§6 の `last_output_none`、接続時の型検査の変更(§4.7) | push・apply・pull の 3 種類 × 受け手の引数が `U` / `U?` の 6 通り、void・型なしの Process の null が今のまま流れること、短絡の伝わり、memo と `get_output`、updated フラグが戻ること。Rust(`juiz_core/tests/integration/core/none_value.rs`)と Python(`datatype/python_none.rs`)で。ブローカー越しの pull はまだ無いので印の運び方は後(§4.6) |
 | 3 `run_on`(#647) | §5 全部、§6 の表示 | 新しい入力がない周期に何もしないこと(本体を呼ばない・push しない)、apply・`p_apply` で届いた周期だけ動くこと、push_by・invoke・call は `run_on` に関係ないこと、短絡との組み合わせ(§5.4) |
 | 4 サンプルとサイト(#648) | §9 の例(まず Rust と Python。C++・Haskell・Zig は §8 の確認)、公式サイトのガイド節、最低版(§7.2)。リリースはここ | サンプルの CI |
+| 5.0 仕様書(#699) | この文書の §10 と datatype.md の §3.5・§4・§7.2・§9.2・§11.1 | — |
+| 5.1 型と Rust(#700) | datatype.md §3.5〜§11.1 の型・JIDL・Rust・JSON Schema・TypeScript | 読み書き・検査・互換性・指紋、JIDL の構文、生成コードの往復、`#[derive(JuizType)]` と JIDL の指紋の一致 |
+| 5.2 接続の `case`(#701) | §10 全部 | push・apply・pull × 枝が合う / 合わない / null × 受け手 `U` / `U?`、接続を作るときのエラー、`case` のない接続、ブローカー越しの push・apply、conf・CLI・管理画面 |
+| 5.3 ほかの言語(#702) | datatype.md §11.1 の Python・C++・Haskell・Zig | 各言語の生成コードの往復と、レコードの union を返す Process |
+| 5.4 サンプルとサイト(#703) | §10.1 の例を Rust と Python のサンプルに、公式サイトのガイド節、最低版(§10.5)。リリースはここ | サンプルの CI |
 
-## 11. 対象外(後の Step か、未定)
+## 12. 対象外(後の Step か、未定)
 
-- 名前付きレコードの union と接続の `case`(Step 5、#649)。値なしは「null か 1 つの型か」の 2 択だけを表す。
+- レコード以外を入れた union と、それに対する `case`(datatype.md §14)。
+- Topic の `case`(§10.6)。
 - Composite の `match` ノード(Step 6、#650)。
 - apply のキュー(届いた値をすべて順に処理すること)。バッファは 1 つで、後の値が勝つ(§3.1)。
 - Topic を省略可能な型で publish・subscribe すること(§4.7・§4.8)。

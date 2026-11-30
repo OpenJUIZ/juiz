@@ -1,6 +1,6 @@
 # データ型(IDL・データモデル・指紋・互換性)仕様
 
-- 状態: 確定(Step 0、issue #189、2026-10-26)
+- 状態: 確定(Step 0、issue #189、2026-10-26)。名前付きレコードの union(§3.5)は条件付きデータフロー Step 5.0(#699、2026-11-30)で足した
 - 親 issue: #163。計画と経緯はプロジェクトの計画書 datatype-plan.md(2026-10-26 確定)にある
 - この文書は #163 の Step 1〜13(#190〜#201)と、遅延評価(#3)の型識別子(docs/spec/lazy-evaluation.md §9)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
@@ -34,7 +34,7 @@ Process の引数と戻り値に**名前のついたデータ型**(`robot.geomet
 
 ### 3.1 使える型
 
-Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型・機能(`fixed`、一般の union、`error`、logical type など)はスキーマに書いたらエラーにする(§3.4)。
+Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型・機能(`fixed`、下の 2 つ以外の union、`error`、logical type など)はスキーマに書いたらエラーにする(§3.4)。
 
 | 種類 | Avro の書き方 | JIDL の書き方 | 内容 |
 |---|---|---|---|
@@ -48,7 +48,8 @@ Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型�
 | バイト列 | `"bytes"` | `bytes` | |
 | 配列 | `{"type":"array","items":T}` | `array<T>` | |
 | 辞書 | `{"type":"map","values":T}` | `map<T>` | 鍵は文字列だけ(Avro の規則) |
-| 省略可能 | `["null",T]` または `[T,"null"]` | `T?` または `union { null, T }` | **union は null と 1 つの型の組だけ**を使える |
+| 省略可能 | `["null",T]` または `[T,"null"]` | `T?` または `union { null, T }` | null と 1 つの型の組 |
+| レコードの union | `[A,B,...]`(任意で `"null"` を含む) | `union { A, B }`、`union { null, A, B }` | 名前付きレコード 2 つ以上の組と、任意で null(§3.5) |
 | レコード | `{"type":"record","name":...,"fields":[...]}` | `record Name { ... }` | 名前付き型 |
 | 列挙 | `{"type":"enum","name":...,"symbols":[...]}` | `enum Name { A, B } = A;` | 名前付き型。値は記号の文字列 |
 | 任意の値 | `{"type":"record","name":"Any","namespace":"juiz","fields":[]}` | `any` | juiz の拡張。今の辞書と同じく、何でも入る(§3.2) |
@@ -73,12 +74,24 @@ Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型�
 
 ### 3.4 使えないもの
 
-- `fixed`、`error`、union(null と 1 つの型の組以外)、logical type(`decimal`、`uuid`、`date`、`timestamp-*` など)、名前空間 `juiz` の下の予約名以外の名前、再帰する型(自分自身を直接・間接にフィールドに持つレコード)はエラーにする。
-- logical type と一般の union は、辞書の上での表し方を決めてから後で足してよい(§14)。足すまでは、スキーマに `logicalType` が書いてあれば下の型(`long` など)として扱わず、エラーにする。
+- `fixed`、`error`、union(null と 1 つの型の組、§3.5 のレコードの union 以外)、logical type(`decimal`、`uuid`、`date`、`timestamp-*` など)、名前空間 `juiz` の下の予約名以外の名前、再帰する型(自分自身を直接・間接にフィールドに持つレコード)はエラーにする。
+- logical type と、レコード以外を入れた union は、辞書の上での表し方を決めてから後で足してよい(§14)。足すまでは、スキーマに `logicalType` が書いてあれば下の型(`long` など)として扱わず、エラーにする。
+
+### 3.5 レコードの union(条件付きデータフロー Step 5、#649)
+
+Process の戻り値で「どの種類の結果か」を 2 つ以上に分けて表すための型。接続の `case`([conditional-dataflow.md](conditional-dataflow.md) §10)で、種類ごとに流し先を分ける。
+
+- **入れられるもの**: 名前付きレコード 2 つ以上と、任意で `null` 1 つ。レコードの完全名はすべて違わなければならない。列挙・基本型・配列・辞書・`any`・`image`・`T?`・入れ子の union を入れたらエラー。同じ完全名のレコードを 2 回入れてもエラー。
+- **`T?` との関係**: 名前付きでない型も含め、`null` と 1 つの型だけの union は今のとおり `T?`(省略可能)で、辞書では包まない(§4)。レコードの union は、`null` を除いたレコードが **2 つ以上** の union だけを指す。`[A]`(1 つだけ)・`["null"]` はエラー。
+- **省略可能な union**: `null` を含むレコードの union を省略可能な union と呼ぶ。条件付きデータフローでは `T?` と同じく、戻り値の `null` は値なし、引数は省略可能として扱う([conditional-dataflow.md](conditional-dataflow.md) §2・§4)。
+- **並び**: 枝の並びはスキーマの一部で、指紋に入る(Avro の PCF のとおり)。互換性の判定(§7.2)では並びを問わない。
+- **既定値**: union の引数・フィールドの既定値は §4 の辞書の表し方で書く。Avro の決まり(union の既定値は最初の枝の値)に合わせるため、**既定値は最初の枝の型でなければならない**(`null` を既定値にするなら `null` を最初に書く)。合わなければエラー。並びを黙って入れ替えると指紋が変わるので、生成器は並べ替えない(`T?` だけは今のとおり §9.2 の規則で並べる)。
+- **名前**: Avro の union は名前を持たない。JIDL の名前付きの宣言(§9.2 の `union Name { ... };`)の名前は、生成コードの型名にだけ使い、スキーマにも指紋にも入らない(§11.1)。
+- manifest の `type_name`(§6)は `Object`。
 
 ## 4. 辞書での値の表し方
 
-通信と各言語の型なしの API では、型付きの値も今の辞書(`serde_json::Value` 相当)で表す。**Avro の JSON エンコーディングは使わない**(union を `{"string": "abc"}` のように型名で包むので、今の辞書と互換でない)。
+通信と各言語の型なしの API では、型付きの値も今の辞書(`serde_json::Value` 相当)で表す。**Avro の JSON エンコーディングは使わない**(`T?` を `{"string": "abc"}` のように型名で包むので、今の辞書と互換でない)。レコードの union(§3.5)だけは、どの枝かを辞書の上で区別するために、Avro の JSON エンコーディングと同じく完全名で包む。
 
 | 型 | 辞書での値 | Avro の JSON エンコーディングとの違い |
 |---|---|---|
@@ -91,6 +104,7 @@ Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型�
 | `array<T>` | JSON の配列 | 同じ |
 | `map<T>` | JSON のオブジェクト | 同じ |
 | `T?` | `null`、または T の値を**そのまま** | Avro は `{"T の名前": 値}` で包む |
+| レコードの union | `null`(null の枝)、または**鍵 1 つのオブジェクト** `{"<レコードの完全名>": <レコードの辞書>}` | 同じ |
 | record | JSON のオブジェクト(フィールド名 → 値)。キーの順番は問わない | 同じ |
 | enum | 記号の文字列 | 同じ |
 | `any` | JSON の値なら何でも | (Avro にない) |
@@ -101,6 +115,13 @@ Avro 1.11 の型のうち、次のものを使う。ここにない Avro の型�
 - reader のフィールドが辞書になければ、そのフィールドの既定値を使う。既定値もなければエラー。`T?` のフィールドで既定値がなく、キーもないときもエラー(`null` を明示する)。
 - 辞書に reader のフィールドにないキーがあれば無視する(エラーにしない)。writer の型が新しくてフィールドが増えている場合に読めるようにするため。
 - 生成コードの `to_value` は、すべてのフィールドを出す(既定値と同じ値でも省かない)。`T?` が空なら `null` を出す。
+
+レコードの union の読み方(§3.5):
+
+- `null` は、reader の union が `null` を含むときだけ読める。含まなければエラー。
+- オブジェクトは鍵がちょうど 1 つでなければならない(0 個・2 個以上はエラー)。鍵は reader の枝のレコードの完全名か、その枝の `aliases`(完全名に直したもの)でなければならない。合わなければエラー。中身はその枝のレコードとして、上のレコードの読み方で読む。
+- 書くときの鍵は、いつも枝のレコードの完全名(別名は使わない)。
+- 包んでいない(鍵がレコードの完全名でない)オブジェクトを、中身のフィールドから枝を推し量って読んではならない。
 
 MessagePack(QMP)は今のとおり Value を変換したものを流すので、上の表と同じになる(`bytes` も base64 の文字列、NaN・無限大も文字列)。
 
@@ -227,7 +248,14 @@ Avro 1.11 のスキーマ解決(Schema Resolution)の規則のうち、§4 の�
    - R の各フィールドについて、W に同じ名前(または R のフィールドの `aliases` の名前)のフィールドがあれば、その型どうしが互換。なければ R のフィールドに既定値がある。
    - W にあって R にないフィールドは無視する(互換のまま)。
 9. **列挙**: R の完全名が W の完全名と同じか `aliases` にあり、かつ W の記号がすべて R の記号にあるか、R に列挙の既定値(`default`)があるとき互換。
-10. 上のどれにも当たらなければ互換でない。完全名が違うレコード・列挙は、中身が同じでも互換でない(`aliases` で明示する)。
+10. **レコードの union**(§3.5。辞書では包むので、包まない型とは混ぜない):
+    - W も R もレコードの union → W の枝それぞれについて、R に「完全名が同じか、R の枝の `aliases` に W の枝の完全名がある」枝があり、規則 8 で互換なら互換。W の `null` の枝は、R が `null` を含むときだけ互換。R にあって W にない枝は無視する(互換のまま)。並びは問わない。
+      - ただし push・pull・apply の接続を作るときは、W の `null` の枝は数えない(値なしは送られず、短絡されるため。規則 7 の注記と同じ)。
+    - W が `null`、R が省略可能な union → 互換。
+    - W がレコード・`T?`、R がレコードの union → **互換でない**(Avro は互換とするが、辞書では包むかどうかが違い、読み違えるため。規則 5 と同じ理由)。
+    - W がレコードの union、R がレコード・`T?` → 互換でない。接続の `case`([conditional-dataflow.md](conditional-dataflow.md) §10)を使うと、`case` の枝のレコードを W として R と比べる。
+    - R が `any` なら規則 1 のとおり互換。
+11. 上のどれにも当たらなければ互換でない。完全名が違うレコード・列挙は、中身が同じでも互換でない(`aliases` で明示する)。
 
 - 制約の属性(§10 の `juiz.maxLength` など)は互換性の判定に使わない。
 - apache-avro クレートの `SchemaCompatibility` は規則 5 と予約名の扱いが違うので、そのままは使わない。下請けに使う場合は、juiz の規則を先に当てはめなければならない。
@@ -255,7 +283,7 @@ Avro 1.11 のスキーマ解決(Schema Resolution)の規則のうち、§4 の�
 | 時機 | 内容 | 既定 |
 |---|---|---|
 | manifest を作るとき | 型付きの引数の `default` を §4 で検査する。スキーマが §3 に従わなければエラー | 常に行う |
-| 接続時 | Connection を作るとき、source の `output_schema`(W)と destination の引数の `schema`(R)を §7 で比べる。互換でなければ接続しないでエラー。W が `T?` なら `T` として比べる(値なしは送られず短絡されるため、[conditional-dataflow.md](conditional-dataflow.md) §4.7、#646) | 常に行う |
+| 接続時 | Connection を作るとき、source の `output_schema`(W)と destination の引数の `schema`(R)を §7 で比べる。互換でなければ接続しないでエラー。W が `T?` なら `T` として比べる(値なしは送られず短絡されるため、[conditional-dataflow.md](conditional-dataflow.md) §4.7、#646)。W が省略可能な union なら `null` の枝を数えない(§7.2 の規則 10)。接続に `case` があれば、`case` の枝のレコードを W とする([conditional-dataflow.md](conditional-dataflow.md) §10) | 常に行う |
 | Topic | Process が publish / subscribe を始めるとき、その Topic の既存の相手それぞれと比べる(publish 側が W、subscribe 側が R)。互換でない組ができるならエラーにして、始めない | 常に行う |
 | Composite の定義時 | 子の戻り値(W)と親の引数(R)を比べる(C8 #172)。`const` と `expose` の `default` は §4 で検査する | 常に行う |
 | 呼び出し時 | ブローカー越しの `call` / `execute` の入口で、引数の辞書を §4 の規則で引数の型と照らし合わせ、合わなければ関数を呼ばずにエラー | **オフ**。conf の `option.type_check.on_call` で入れる(§19.3) |
@@ -307,10 +335,12 @@ file          = namespace_decl , { import_decl } , { declaration } ;
 namespace_decl= "namespace" , qualified_name , ";" ;
 import_decl   = "import" , ( "idl" | "schema" ) , string_literal , ";" ;
 declaration   = { annotation } , [ doc_comment ] ,
-                ( record_decl | enum_decl | process_decl | container_decl ) ;
+                ( record_decl | enum_decl | union_decl | process_decl | container_decl ) ;
 record_decl   = "record" , name , "{" , { field_decl } , "}" ;
 field_decl    = [ doc_comment ] , { annotation } , type , name , [ "=" , json_value ] , ";" ;
 enum_decl     = "enum" , name , "{" , name , { "," , name } , "}" , [ "=" , name ] , ";" ;
+union_decl    = "union" , name , union_body , ";" ;   (* 名前付きの union。§3.5 のレコードの union だけ *)
+union_body    = "{" , type , { "," , type } , "}" ;
 process_decl  = "process" , return_type , name , "(" , [ params ] , ")" , ";" ;
 container_decl= "container" , container_type_name , "{" , { [ doc_comment ] , container_process_decl } , "}" ;
 container_process_decl = "container_process" , return_type , name , "(" , [ params ] , ")" , ";" ;
@@ -321,7 +351,7 @@ type          = base_type , [ "?" ] ;
 base_type     = "boolean" | "int" | "long" | "float" | "double" | "string" | "bytes" | "null"
               | "any" | "image"
               | "array" , "<" , type , ">" | "map" , "<" , type , ">"
-              | "union" , "{" , "null" , "," , type , "}" | "union" , "{" , type , "," , "null" , "}"
+              | "union" , union_body   (* null と 1 つの型の組か、§3.5 のレコードの union *)
               | qualified_name ;
 annotation    = "@" , ( "aliases" | "namespace" | attribute_name ) , "(" , json_value , ")" ;
 attribute_name= name , "." , name , { "." , name } ;   (* `.` を含む名前。Avro の属性になる *)
@@ -336,6 +366,9 @@ attribute_name= name , "." , name , { "." , name } ;   (* `.` を含む名前。
 - `@aliases([...])` は record・enum・フィールドの `aliases`。`@namespace("…")` はその型だけ名前空間を変える。
 - 名前に `.` を含む注釈(`@juiz.maxLength(10)` など)は、record・enum・フィールドの Avro の属性になる(Avro IDL と同じ書き方)。属性は指紋にも互換性の判定にも使わない(§5、§7.2)。juiz が意味を決めている属性は §25.3 の `juiz.*`。引数(`process` の param)には書けない。それ以外の注釈はエラー。
 - 宣言の順番は自由で、後ろの型を前で参照してよい(再帰は §3.4 でエラー)。
+- `union` の中身は、`null` と 1 つの型の組(`T?` と同じ)か、§3.5 のレコードの union でなければならない。それ以外はエラー。`T?` の書き方を union の枝に使う(`union { A?, B }`)のもエラー。
+- **名前付きの union** `union Action { null, Relocalize, Hold };` は、名前空間の中に `Action` という名前を作り、record・enum と同じく型の名前として参照できる(`process Action decide(...)`、`import idl` で他のファイルからも)。参照した所には union がそのまま展開される(Avro の union は名前を持てないので、スキーマにも指紋にも名前は残らない)。名前は record・enum の名前とぶつかってはならない。`union Name { null, T };` のように `T?` と同じ中身にしてもよい(生成コードでは `T?` と同じになる)。
+- レコードの union に `?` を付ける(`union { A, B }?`、`Action?`)と、`null` を先頭に足した省略可能な union になる。すでに `null` を含むものに付けたらエラー。
 
 ### 9.3 `process` / `container` 宣言
 
@@ -408,6 +441,8 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 | `array<T>` | `Vec<T>` | `list[T]` | `std::vector<T>` | `[T]` | `[]const T` | `T[]` |
 | `map<T>` | `HashMap<String, T>` | `dict[str, T]` | `std::map<std::string, T>` | `Map Text T` | `juiz.Map(T)` | `Record<string, T>` |
 | `T?` | `Option<T>` | `T \| None` | `std::optional<T>` | `Maybe T` | `?T` | `T \| null` |
+| レコードの union(§3.5、名前 `Action`) | `enum Action { Relocalize(Relocalize), Hold(Hold) }` | `Action = Relocalize \| Hold` | `using Action = std::variant<Relocalize, Hold>;` | `data Action = ActionRelocalize Relocalize \| ActionHold Hold` | `union(enum) { relocalize: Relocalize, hold: Hold }` | `{ "robot.nav.Relocalize": Relocalize } \| { "robot.nav.Hold": Hold }` |
+| 省略可能な union | `Option<Action>` | `Action \| None` | `std::optional<Action>` | `Maybe Action` | `?Action` | `Action \| null` |
 | record | `struct` | `@dataclass` | `struct` | record | `struct` | `interface` |
 | enum | `enum` | `enum.Enum`(値は記号の文字列) | `enum class` | 直和型 | `enum`(フィールドは記号の snake_case) | 文字列リテラルの union |
 | `any` | `Value` | `Any` | `juiz::value` | `Value` | `juiz.Value` | `unknown` |
@@ -416,6 +451,16 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 - 生成コードは型ごとに、スキーマ(§6 の `TypeSchema`)を返す関数と、§4 の辞書との変換(`to_value` / `from_value` に当たるもの)を持つ。
 - Rust の `#[derive(JuizType)]` は、Rust の struct / enum から同じスキーマを作る。名前空間は `#[juiz(namespace = "robot.geometry")]` で書き、省略時はエラー。フィールドの順番は宣言順。JIDL で同じ形に書いた型と指紋が一致しなければならない。derive は Rust の中で閉じ、他の言語へは JIDL(または derive が書き出す .avsc)経由で渡す。
 - pyjuiz で生成コードを使わない今の dataclass は、今のとおり型なし(`Object`)のまま扱う。生成コードの型を使ったときだけ型付きになる(§20)。
+
+### 11.1 レコードの union の生成コード(条件付きデータフロー Step 5、#649)
+
+- **型の名前**: 名前付きの宣言(§9.2)があればその名前。名前のない union を書いた所では、生成器が場所から名前を付ける。Process の戻り値は `<Process 名の PascalCase>Result`、引数は `<Process 名の PascalCase><引数名の PascalCase>`、レコードのフィールドは `<レコード名><フィールド名の PascalCase>`。配列・辞書の要素なら、その配列・辞書の場所の名前を使う。付けた名前がほかの型とぶつかったらエラー(名前付きの宣言で名前を付ける)。.avsc から読んだ union も同じ規則で名前を付ける。
+- **枝の名前**(Rust の変種、Haskell の構成子、Zig のフィールド): 枝のレコードの名前(名前空間を除いたもの)。Haskell は `<型の名前><レコード名>`、Zig は snake_case。名前空間だけが違う同名のレコードが 2 つあれば、名前空間の各要素を PascalCase にして前に付けた名前にする(`RobotNavPose` など)。
+- **null の枝**は §11 の表のとおり、各言語の省略可能(`Option` など)で表し、union の型には入れない。
+- Rust の `#[derive(JuizType)]` は、**変種がすべて「`JuizType` のレコードを 1 つ持つタプル変種」の enum** をレコードの union にする(並びは宣言順)。単位変種だけの enum は今のとおり列挙。混ぜたらエラー。
+- 各言語の細部(Python の変換の関数、C++ の `type_traits`、Haskell の `FromCapsule` など)は Step 5.1(#700)・5.3(#702)で決め、§15〜§26 の各節に書き足す。
+- JSON Schema は `oneOf` に枝ごとの `{"type": "object", "properties": {"<完全名>": <レコード>}, "required": ["<完全名>"], "additionalProperties": false}`(と `null`)を並べる。OpenAPI(§23)は `type: object` のまま。
+- ROS 2 の書き出し(§25)は、レコードの union を含む型をエラーにする(ROS 2 に対応する型がないため)。取り込みは今のとおり union を作らない。
 
 ## 12. 遅延評価(#3)の型識別子
 
@@ -448,10 +493,12 @@ ROS 2 の `.msg` / `.srv` / `.idl` を JIDL / .avsc に変換する。juiz の�
 | 13 ROS 2 の取り込み | #201 | §10・§25 |
 | Composite C8 | #172 | §7、§8 |
 | 遅延評価 L1〜L3 | #175〜#177 | §12 |
+| 条件付きデータフロー 5.1 型と Rust | #700 | §3.5、§4、§7.2 の規則 10、§9.2、§11.1(Rust・JSON Schema・TypeScript) |
+| 条件付きデータフロー 5.3 ほかの言語 | #702 | §11.1(Python・C++・Haskell・Zig) |
 
 ## 14. 対象外(後の Step か、未定)
 
-- logical type(時刻、decimal、uuid など)と一般の union。辞書での表し方を決めてから(§3.4)。
+- logical type(時刻、decimal、uuid など)と、レコード以外を入れた union(列挙・基本型など)。辞書での表し方を決めてから(§3.4)。
 - `fixed`。ROS 2 の固定長配列は §10 のとおり属性で表す。
 - 符号なし 64 bit 整数。
 - 再帰する型。
