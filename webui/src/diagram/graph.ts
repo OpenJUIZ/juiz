@@ -60,6 +60,8 @@ export interface DiagramEdgeData extends Record<string, unknown> {
   kind: DiagramEdgeKind;
   /** 矢印の先に出す引数名 */
   label?: string;
+  /** 引数名にかざしたときの説明(接続の case の完全名など) */
+  title?: string;
 }
 
 export interface DiagramEdge {
@@ -238,11 +240,21 @@ function addSystem(sys: SystemModel, nodes: DiagramNode[], edges: DiagramEdge[])
       id: c.key,
       source: c.sourceKey,
       target: c.destinationKey,
-      data: { kind: connectionEdgeKind(c.profile.connection_type), label: c.profile.arg_name },
+      data: {
+        kind: connectionEdgeKind(c.profile.connection_type),
+        label: connectionLabel(c.profile.arg_name, c.profile.case),
+        title: c.profile.case ? `case: ${c.profile.case}` : undefined,
+      },
       selectKey: c.key,
     });
   }
 
+}
+
+/** 接続の線のラベル。case があれば名前空間を除いた枝の名前を添える(conditional-dataflow.md §10.3) */
+export function connectionLabel(argName: string, caseName?: string): string {
+  if (!caseName) return argName;
+  return `${argName} (case: ${caseName.slice(caseName.lastIndexOf(".") + 1)})`;
 }
 
 /** 接続の種類(profile の connection_type)を線の種類にする。知らないものは押込として描く */

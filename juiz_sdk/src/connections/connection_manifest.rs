@@ -19,6 +19,11 @@ pub struct ConnectionManifest {
     pub source_process_id: ProcessIdentifier,
     pub destination_process_id: ProcessIdentifier,
     pub arg_name: String,
+    /// 上流の戻り値がレコードの union のとき、この枝 (レコードの完全名) の結果だけを中身にして流す。
+    /// 合わない結果は、この接続にとって値なし (docs/spec/conditional-dataflow.md §10)。
+    /// 書いたときだけ JSON に出す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
 }
 
 impl Into<Value> for ConnectionManifest {
@@ -37,6 +42,9 @@ impl Into<Value> for ConnectionManifest {
             self.destination_process_id.to_string().into(),
         );
         map.insert("arg_name".to_owned(), self.arg_name.into());
+        if let Some(case) = self.case {
+            map.insert("case".to_owned(), case.into());
+        }
         //if self.identifier.is_some() {
         //    map.insert("identifier".to_owned(), self.identifier.unwrap().into());
         //}
@@ -60,6 +68,7 @@ impl TryFrom<CapsuleMap> for ConnectionManifest {
             source_process_id,
             destination_process_id,
             arg_name: value.get_str("arg_name")?,
+            case: value.get_str("case").ok(),
         })
     }
 }
@@ -68,6 +77,15 @@ fn err_handle(value: Option<&Value>) -> anyhow::Error {
     anyhow!(JuizError::InvalidArgumentError {
         message: format!("Conversion faild Value({value:?}) -> ConnectionManifest.")
     })
+}
+
+/// `case` は省略可能な文字列。null は書いていないのと同じ
+fn case_from_value(value: Option<&Value>) -> JuizResult<Option<String>> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(v) => Err(err_handle(Some(v))),
+    }
 }
 
 fn value_to_identifier(value: Option<&Value>) -> JuizResult<String> {
@@ -114,6 +132,7 @@ impl TryFrom<Value> for ConnectionManifest {
                         .as_str()
                         .ok_or_else(err_handle)?
                         .to_owned(),
+                    case: case_from_value(vobj.get("case"))?,
                 })
             }
             None => todo!(),
@@ -133,7 +152,14 @@ impl ConnectionManifest {
             source_process_id,
             destination_process_id,
             arg_name,
+            case: None,
         }
+    }
+
+    /// 接続の `case` (枝のレコードの完全名) を付ける (docs/spec/conditional-dataflow.md §10)
+    pub fn with_case(mut self, case: Option<String>) -> Self {
+        self.case = case;
+        self
     }
 }
 
@@ -155,6 +181,10 @@ impl Display for ConnectionManifest {
             self.source_process_id,
             self.arg_name,
             self.destination_process_id
-        ))
+        ))?;
+        if let Some(case) = self.case.as_ref() {
+            f.write_fmt(format_args!("(case: {case})"))?;
+        }
+        Ok(())
     }
 }

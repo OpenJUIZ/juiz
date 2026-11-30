@@ -298,6 +298,8 @@ export interface ConnectionProfile {
   connection_type: string;
   source_process_id: ProcessRef;
   destination_process_id: ProcessRef;
+  /** 接続の case(上流の union の枝のレコードの完全名)。書いたときだけ(conditional-dataflow.md §10) */
+  case?: string;
 }
 
 /** GET /api/naming/list の要素。この機械の名前の一覧の登録 1 つ(docs/spec/naming.md §3.2・§9.4) */

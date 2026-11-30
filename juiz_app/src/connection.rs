@@ -30,6 +30,12 @@ pub(crate) enum ConnectionSubCommands {
 
         #[arg(help = "ID of destination process")]
         destination: String,
+
+        #[arg(
+            long = "case",
+            help = "Pass only results of this branch (full name of a record in the source's union output)"
+        )]
+        case: Option<String>,
     },
 
     /// Delete a connection by an ID from `connection list`, or by <src> <arg> <dst> as in create
@@ -80,6 +86,7 @@ pub(crate) fn on_connection_inner(
             source,
             arg_name,
             destination,
+            case,
         } => {
             log::trace!("connection connect command is selected. args={args:?}");
             //let manifest2 = yaml_conf_load(filepath.clone())?;
@@ -89,7 +96,14 @@ pub(crate) fn on_connection_inner(
                 .setup()?
                 .add_systemproxy_by_id(Some(server.clone()))?
                 .run_and_do_once(|system| {
-                    on_connection_create(system, source, arg_name, destination, connection_type)
+                    on_connection_create(
+                        system,
+                        source,
+                        arg_name,
+                        destination,
+                        connection_type,
+                        case.clone(),
+                    )
                 })
         }
         ConnectionSubCommands::Delete { connection } => {
@@ -120,6 +134,7 @@ fn on_connection_create(
     arg_name: String,
     destination_id: String,
     connection_type: String,
+    case: Option<String>,
 ) -> JuizResult<()> {
     log::info!("Connecting {source_id} -({arg_name}:{connection_type:})-> {destination_id}");
     // push / pull / apply 以外は Unknown になって、そのまま繋がってしまっていた
@@ -137,7 +152,8 @@ fn on_connection_create(
         arg_name,
         destination_id.try_into()?,
         // None,
-    );
+    )
+    .with_case(case);
     system
         .core_broker()
         .lock_mut()?

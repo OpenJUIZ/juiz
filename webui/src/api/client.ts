@@ -160,6 +160,7 @@ export class JuizClient {
 
   /**
    * 接続を作る(POST /api/connection/create)。connectionType の apply は拘束(conditional-dataflow.md §3)。source の出力を destination の引数 argName へつなぐ。
+   * caseName を渡すと、上流の union の結果がその枝のときだけ中身を流す(conditional-dataflow.md §10)。
    * 型が合わないなどで作れなければ、応答の message を持つ JuizApiError
    */
   async connectionCreate(
@@ -167,6 +168,7 @@ export class JuizClient {
     destination: string,
     argName: string,
     connectionType: ConnectionKind,
+    caseName?: string,
   ): Promise<ConnectionProfile> {
     return (await this.send("POST", "/api/connection/create", undefined, {
       __manifest__: {
@@ -174,6 +176,7 @@ export class JuizClient {
         source_process_id: source,
         destination_process_id: destination,
         arg_name: argName,
+        ...(caseName ? { case: caseName } : {}),
       },
     })) as ConnectionProfile;
   }

@@ -52,6 +52,11 @@ impl SourceConnection for SourceConnectionImpl {
 
     fn pull(&self) -> JuizResult<CapsulePtr> {
         log::trace!("SourceConnectionImpl({}).pull() called", self.identifier());
-        self.source_process.lock()?.invoke()
+        let output = self.source_process.lock()?.invoke()?;
+        // case があれば、上流の結果に下流の側で当てはめる。上流の memo はそのまま (§10.2)
+        Ok(match self.profile.case.as_deref() {
+            Some(case) => super::case::select_case(case, output, &self.identifier().to_string()),
+            None => output,
+        })
     }
 }

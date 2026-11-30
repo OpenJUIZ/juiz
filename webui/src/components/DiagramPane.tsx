@@ -273,12 +273,12 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
   );
 
   const createConnection = useCallback(
-    (argName: string, connectionType: ConnectionKind) => {
+    (argName: string, connectionType: ConnectionKind, caseName?: string) => {
       if (!connectRequest) return;
       const { source, destination } = connectRequest;
       setBusy(true);
       new JuizClient(serverUrl)
-        .connectionCreate(source.identifier, destination.identifier, argName, connectionType)
+        .connectionCreate(source.identifier, destination.identifier, argName, connectionType, caseName)
         .then(() => {
           setNotice({ error: false, text: `${source.fullName} → ${destination.fullName}.${argName} をつなぎました` });
           setConnectRequest(null);

@@ -44,7 +44,12 @@ pub mod connection_builder {
             }));
         }
         // 出力型と引数型を比べ、互換でなければつながない (仕様 docs/spec/datatype.md §8、issue #193)
-        check_connection_types(&src, &dst, &connection_manifest.arg_name)?;
+        check_connection_types(
+            &src,
+            &dst,
+            &connection_manifest.arg_name,
+            connection_manifest.case.as_deref(),
+        )?;
         let mut manif_for_source = connection_manifest.clone();
         manif_for_source.source_process_id.broker_type_name = "core".to_owned();
         manif_for_source.source_process_id.broker_name = "core".to_owned();
@@ -83,10 +88,13 @@ pub mod connection_builder {
     /// source の戻り値の型 (writer) と destination の引数の型 (reader) を比べる (issue #193)。
     ///
     /// profile を取れないとき (リモートの Process が応答しないなど) は検査せず、今までどおり接続処理に任せる。
+    /// `case` があれば、上流の戻り値がその枝を持つレコードの union かを確かめ、枝のレコードを writer にする
+    /// (docs/spec/conditional-dataflow.md §10.4)。
     pub fn check_connection_types(
         src: &ProcessPtr,
         dst: &ProcessPtr,
         arg_name: &str,
+        case: Option<&str>,
     ) -> JuizResult<()> {
         let profiles = src
             .lock()
@@ -103,7 +111,13 @@ pub mod connection_builder {
         };
         // 戻り値が `T?` でも、値なしは送られず短絡されるので `T` として比べる
         // (docs/spec/conditional-dataflow.md §4.7)
-        let writer = crate::types::connection_writer_schema(src_profile.output_schema.as_ref());
+        let writer = match case {
+            Some(case) => Some(crate::types::case_writer_schema(
+                src_profile.output_schema.as_ref(),
+                case,
+            )?),
+            None => crate::types::connection_writer_schema(src_profile.output_schema.as_ref()),
+        };
         crate::types::check_connectable(
             writer.as_ref(),
             crate::types::argument_schema(&dst_profile, arg_name),
