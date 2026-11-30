@@ -22,7 +22,7 @@ __all__ = [
     'Null', 'Boolean', 'Int', 'Long', 'Float', 'Double', 'String', 'Bytes', 'Any', 'Image',
     'Array', 'Map', 'Optional', 'Record', 'Enum',
     'define_record', 'define_enum', 'is_juiz_type', 'type_schema', 'converter_of', 'coerce',
-    'optional_inner', 'optional_type_schema',
+    'optional_inner', 'optional_type_schema', 'primitive_type_schema',
     'to_value', 'record_to_value', 'record_from_value', 'enum_from_value', 'field_default', 'typed_call',
 ]
 
@@ -328,6 +328,17 @@ def optional_inner(t):
     if len(args) != 1 or len(typing.get_args(t)) != 2:
         return None
     return args[0]
+
+
+def primitive_type_schema(t):
+    """int・float・bool・str なら型参照 {avro} を、そうでなければ None を返す。
+
+    `T | None` と同じく int は long、float は double。指紋と表示名は Rust の側 (Python プラグインが manifest を
+    読むとき) で avro から埋める
+    """
+    if isinstance(t, type) and t in _OPTIONAL_PRIMITIVE_AVRO:
+        return {'avro': _OPTIONAL_PRIMITIVE_AVRO[t]}
+    return None
 
 
 def optional_type_schema(inner) -> dict:

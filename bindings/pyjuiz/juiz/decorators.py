@@ -270,6 +270,11 @@ def _set_returns(manifest, function_name, signature):
         manifest.set_output_schema(datatype.type_schema(returns), _typed_type_name(returns))
         return False, returns
     manifest.outputs, is_dataclass = _returns_manifest(returns)
+    primitive = datatype.primitive_type_schema(returns)
+    if primitive is not None:
+        # `-> str` などの基本型にも型参照を載せる (Rust の `JuizResult<String>` と同じ)。Topic に型が付き、
+        # ROS 2 ブローカーなどが型付きの Topic として扱える (OpenJUIZ/juiz#674)。値はそのまま返す
+        manifest.output_schema = primitive
     return is_dataclass, None
 
 

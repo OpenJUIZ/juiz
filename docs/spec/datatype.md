@@ -648,6 +648,7 @@ core の実装は `juiz_core::types` にある。
 - 引数: manifest の引数に `schema` を載せ、`type_name` は §6 の表(record は `Object`、enum は `String`)。既定値は Python の既定値を `to_value` した辞書の表し方。既定値がなければ `default` を出さない(「既定値なし」、§6)。
 - 呼び出し時、型付きの引数は `coerce` で生成した型の値にしてから関数に渡す。Python の Process が返した同じ型の値(遅延評価 L1 のネイティブ値)はそのまま渡り、辞書(ほかの言語・ブローカー・CLI から)は `from_value` で読む。読めなければ `ValueDoesNotMatchTypeError`(Process の呼び出しのエラーになる)。
 - 戻り値: manifest に `output_schema` と、古いクライアント向けの `outputs`(`type_name` だけ)を載せる。関数が返した値は `coerce` で生成した型の値にし(辞書を返してもよい)、**辞書にしないで**返す。Python の値は遅延評価 L1 のとおり `Native(python)` に包まれ、Python 同士では変換せずに渡る。Python 以外が読むとき(Rust の Process、ブローカーの応答、profile)は、埋め込み Python 側(`python_plugin.rs` の `pyany_to_value`)が `__juiz_type__` を持つクラスの値を `to_value()` で辞書にする。
+- 基本型の戻り値(`-> str`・`-> int`・`-> float`・`-> bool`)にも `output_schema` を載せる(`string`・`long`・`double`・`boolean`。`T | None` の中身と同じ対応で、avro だけを書き、表示名と指紋は Rust の側で埋める)。値は変換せずにそのまま返す。Rust の `JuizResult<String>` などと同じく Topic に型が付き、ROS 2 ブローカーがその Topic を出せるようにするため(0.6.1、#674)。引数の基本型は今のとおり型なし。`-> int`・`-> float` の Process を `int`(i32)・`float`(f32)の引数につなぐと、§7.2 の 4 で互換でないエラーになる
 - `T | None`・`typing.Optional[T]`(T は生成した型か `int`・`float`・`bool`・`str`)は `T?` の型付きにする(条件付きデータフロー Step 2 #646。型参照の出し方は [conditional-dataflow.md](conditional-dataflow.md) §8)。
 - 型注釈が文字列(`from __future__ import annotations`)でも、`inspect.signature(eval_str=True)` で型にして判定する。
 - 生成していない dataclass の戻り値は今のとおり `dataclasses.asdict` で辞書にする。
