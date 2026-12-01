@@ -13,6 +13,7 @@ use std::{
 
 use crate::brokers::crud_broker::CRUDBroker;
 use crate::brokers::localize_identifier;
+use crate::telemetry::{BrokerMethod, TraceContext};
 use crate::{
     brokers::http::http_router::{multipart_parts_to_capsule_map, read_multipart, system, FullQuery},
     prelude::*,
@@ -44,11 +45,19 @@ pub async fn object_post_handler(
 ) -> impl IntoResponse {
     let map = full_query_to_map(&query);
     log::trace!("[POST] HTTPBroker/object_post_handler({class_name}, {function_name}, {body}, {map:?}) called");
+    let remote = remote_trace_context(&headers);
     let v = tokio::task::spawn_blocking(move || {
         // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
         let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
-        // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
-        json_output_wrap_create((|| {
+        let span = dispatcher.server_span(
+            "http",
+            BrokerMethod::Create,
+            &class_name,
+            &function_name,
+            query.identifier.as_deref(),
+            remote,
+        );
+        let result = (|| {
             dispatcher.create_class(
                 class_name.as_str(),
                 function_name.as_str(),
@@ -64,10 +73,19 @@ pub async fn object_post_handler(
                     remote_addr,
                 ),
             )
-        })())
+        })();
+        span.record(&result);
+        // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
+        json_output_wrap_create(result)
     })
     .await;
     v.unwrap()
+}
+
+/// 要求のヘッダの `traceparent`・`tracestate` (docs/spec/telemetry.md §7.2)。
+/// async の handler では読むだけにして、Process を動かす spawn_blocking の中で SERVER span の親にする (§7.6)
+pub(super) fn remote_trace_context(headers: &HeaderMap) -> TraceContext {
+    TraceContext::extract(|k| headers.get(k).and_then(|v| v.to_str().ok()))
 }
 
 fn body_to_capsule_map(body: Value, _headers: &HeaderMap) -> Result<CapsuleMap, anyhow::Error> {
@@ -238,9 +256,18 @@ pub async fn object_patch_handler(
 ) -> impl IntoResponse {
     let map = full_query_to_map(&query);
     log::trace!("[PATCH] ({class_name}, {function_name}, {body}, {map:?})が呼ばれました");
+    let remote = remote_trace_context(&headers);
     let v = tokio::task::spawn_blocking(move || {
         // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
         let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
+        let span = dispatcher.server_span(
+            "http",
+            BrokerMethod::Update,
+            &class_name,
+            &function_name,
+            query.identifier.as_deref(),
+            remote,
+        );
         // container/set_model の値の誤り (ContainerModelInvalidError) は作成時と同じく 400
         // (docs/spec/container-model.md §11・§13.2、issue #389)
         let wrap = if class_name == "container" && function_name == "set_model" {
@@ -248,8 +275,7 @@ pub async fn object_patch_handler(
         } else {
             json_output_wrap
         };
-        // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
-        wrap((|| {
+        let result = (|| {
             dispatcher.update_class(
                 class_name.as_str(),
                 function_name.as_str(),
@@ -264,7 +290,10 @@ pub async fn object_patch_handler(
                     remote_addr,
                 ),
             )
-        })())
+        })();
+        span.record(&result);
+        // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
+        wrap(result)
     })
     .await;
     log::debug!("【patch】 Resultは{v:?}");
@@ -295,19 +324,26 @@ pub async fn object_put_handler(
 ) -> impl IntoResponse {
     let map = full_query_to_map(&query);
     log::trace!("[PUT] ({class_name}, {function_name}, {map:?}, {multipart:?}) called");
+    let remote = remote_trace_context(&headers);
     // 本文は読むだけにして、PNG の展開はワーカーの外で行う (issue #363)
     match read_multipart(multipart).await {
         Ok(parts) => {
             let v = tokio::task::spawn_blocking(move || {
+                // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
+                let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
+                let span = dispatcher.server_span(
+                    "http",
+                    BrokerMethod::Update,
+                    &class_name,
+                    &function_name,
+                    query.identifier.as_deref(),
+                    remote,
+                );
                 let capsule_map = match multipart_parts_to_capsule_map(parts) {
                     Ok(cm) => cm,
                     Err(e) => return e.into_response(),
                 };
-                // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
-                let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
-                // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
-                json_output_wrap(
-                    dispatcher.update_class(
+                let result = dispatcher.update_class(
                         class_name.as_str(),
                         function_name.as_str(),
                         construct_capsule_map(
@@ -320,8 +356,10 @@ pub async fn object_put_handler(
                             uri,
                             remote_addr,
                         ),
-                    ),
-                )
+                    );
+                span.record(&result);
+                // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
+                json_output_wrap(result)
             })
             .await;
             v.unwrap()
@@ -361,12 +399,19 @@ pub async fn object_get_handler(
     if class_name == "system" && function_name == "openapi.json" {
         return system::system_openapi_handler().into_response();
     } else {
+        let remote = remote_trace_context(&headers);
         let v = tokio::task::spawn_blocking(move || {
             // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
             let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
-            // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
-            json_output_wrap(
-            dispatcher.read_class(
+            let span = dispatcher.server_span(
+                "http",
+                BrokerMethod::Read,
+                &class_name,
+                &function_name,
+                query.identifier.as_deref(),
+                remote,
+            );
+            let result = dispatcher.read_class(
                 class_name.as_str(),
                 function_name.as_str(),
                 construct_capsule_map(
@@ -379,8 +424,10 @@ pub async fn object_get_handler(
                     uri,
                     remote_addr,
                 ),
-            )
-            )
+            );
+            span.record(&result);
+            // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
+            json_output_wrap(result)
         })
         .await;
         return v.unwrap();
@@ -408,12 +455,19 @@ pub async fn object_delete_handler(
 ) -> impl IntoResponse {
     let map = full_query_to_map(&query);
     log::trace!("HTTPBroker/object_delete_handler({class_name}, {map:?}) called");
+    let remote = remote_trace_context(&headers);
     let v = tokio::task::spawn_blocking(move || {
         // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
         let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
-        // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
-        json_output_wrap(
-        dispatcher.delete_class(
+        let span = dispatcher.server_span(
+            "http",
+            BrokerMethod::Delete,
+            &class_name,
+            &function_name,
+            query.identifier.as_deref(),
+            remote,
+        );
+        let result = dispatcher.delete_class(
             class_name.as_str(),
             function_name.as_str(),
             construct_capsule_map(
@@ -426,8 +480,10 @@ pub async fn object_delete_handler(
                 uri,
                 remote_addr,
             ),
-        )
-        )
+        );
+        span.record(&result);
+        // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
+        json_output_wrap(result)
     })
     .await;
     v.unwrap()

@@ -4,6 +4,7 @@ use super::crud_callback_container::{
     update_callback_container, ClassCallbackContainerType,
 };
 use crate::prelude::*;
+use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan, TraceContext};
 use juiz_sdk::anyhow::anyhow;
 use juiz_sdk::manifests::BrokerIdentifier;
 use std::net::SocketAddr;
@@ -232,6 +233,42 @@ impl CRUDDispatcher {
     /// `container/model_info` (§6.1)。304 の判定に使う
     pub fn container_model_info(&self, identifier: &str) -> JuizResult<Value> {
         self.core_broker.lock()?.container_model_info_impl(identifier)
+    }
+
+    /// ブローカーが要求を受けたときの SERVER span を始める (docs/spec/telemetry.md §6.6)。
+    /// 持っている間に振り分けた処理 (Process の呼び出しなど) は、この span の子になる。
+    /// `remote` は要求から読んだ文脈 (§7)
+    pub fn server_span(
+        &self,
+        broker_type: &str,
+        method: BrokerMethod,
+        class_name: &str,
+        function_name: &str,
+        identifier: Option<&str>,
+        remote: TraceContext,
+    ) -> BrokerSpan {
+        let req = BrokerRequest {
+            broker_type,
+            method,
+            class_name,
+            function_name,
+            identifier,
+        };
+        telemetry::broker_server_span(
+            &req,
+            || {
+                let callbacks = match method {
+                    BrokerMethod::Create => &self.callbacks.create,
+                    BrokerMethod::Read => &self.callbacks.read,
+                    BrokerMethod::Update => &self.callbacks.update,
+                    BrokerMethod::Delete => &self.callbacks.delete,
+                };
+                callbacks
+                    .get(class_name)
+                    .is_some_and(|c| c.contains_key(function_name))
+            },
+            remote,
+        )
     }
 
     fn new(core_broker: CoreBrokerPtr) -> Self {

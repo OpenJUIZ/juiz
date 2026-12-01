@@ -6,6 +6,8 @@ mod http_api;
 mod http_concurrency;
 mod http_image;
 mod http_router;
+#[cfg(feature = "otel")]
+mod http_telemetry;
 #[cfg(feature = "ipc-broker")]
 pub(crate) mod ipc_api;
 #[cfg(feature = "ipc-broker")]

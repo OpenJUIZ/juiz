@@ -213,6 +213,7 @@ fn noop_types_are_zero_sized() {
     assert_eq!(std::mem::size_of::<TopicReceive>(), 0);
     assert_eq!(std::mem::size_of::<TraceContext>(), 0);
     assert_eq!(std::mem::size_of::<TraceContextGuard>(), 0);
+    assert_eq!(std::mem::size_of::<BrokerSpan>(), 0);
     // enable: true でも警告を出して起動は止めない (§4.4)
     let s = init(&jvalue!({"option": {"telemetry": {"enable": true}}}), "u").unwrap();
     assert!(s.unwrap().enable);
@@ -246,6 +247,19 @@ mod otel_spans {
     /// provider を置いて f を動かし、`prefix` で始まる名前の Process の span を返す。
     /// ほかのテストが同時に動かす Process の span が混ざるので、名前で絞る
     fn collect(sampler: Sampler, prefix: &str, f: impl FnOnce()) -> Vec<SpanData> {
+        collect_all(sampler, f)
+            .into_iter()
+            .filter(|s| {
+                s.name
+                    .split(' ')
+                    .nth(1)
+                    .is_some_and(|n| n.starts_with(prefix))
+            })
+            .collect()
+    }
+
+    /// provider を置いて f を動かし、出た span をすべて返す
+    fn collect_all(sampler: Sampler, f: impl FnOnce()) -> Vec<SpanData> {
         let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
         let c = Collector::default();
         let provider = SdkTracerProvider::builder()
@@ -258,14 +272,6 @@ mod otel_spans {
         let _ = provider.shutdown();
         let spans = c.0.lock().unwrap().clone();
         spans
-            .into_iter()
-            .filter(|s| {
-                s.name
-                    .split(' ')
-                    .nth(1)
-                    .is_some_and(|n| n.starts_with(prefix))
-            })
-            .collect()
     }
 
     fn attr<'a>(s: &'a SpanData, key: &str) -> Option<&'a opentelemetry::Value> {
@@ -717,5 +723,217 @@ mod otel_spans {
             a.lock().unwrap().execute().unwrap();
         });
         assert!(spans.is_empty(), "{:?}", names_of(&spans));
+    }
+
+    // ---- Step 3 (#713): ブローカーの CLIENT・SERVER の span と文脈の読み書き (§6.6・§7)
+
+    fn request<'a>(class_name: &'a str, function_name: &'a str, id: &'a str) -> BrokerRequest<'a> {
+        BrokerRequest {
+            broker_type: "http",
+            method: BrokerMethod::Update,
+            class_name,
+            function_name,
+            identifier: Some(id),
+        }
+    }
+
+    /// CLIENT span の文脈をヘッダの表に書き出す
+    fn injected(span: &BrokerSpan) -> HashMap<String, String> {
+        let mut h = HashMap::new();
+        span.inject(|k, v| {
+            h.insert(k.to_owned(), v);
+        });
+        h
+    }
+
+    fn extract_from(h: &HashMap<String, String>) -> TraceContext {
+        TraceContext::extract(|k| h.get(k).map(String::as_str))
+    }
+
+    /// 別のスレッド (受ける側) で SERVER span を作り、その中で p を呼ぶ
+    fn serve(remote: TraceContext, req_function: &'static str, known: bool, p: ProcessPtr) {
+        std::thread::spawn(move || {
+            let s = broker_server_span(
+                &request("process", req_function, "o7target"),
+                || known,
+                remote,
+            );
+            let r = p.lock().unwrap().call(one());
+            s.record(&r);
+        })
+        .join()
+        .unwrap();
+    }
+
+    fn by_target(spans: &[SpanData], target: &str) -> Vec<SpanData> {
+        spans
+            .iter()
+            .filter(|s| attr(s, "juiz.target.id").is_some_and(|v| v.as_str() == target))
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn broker_spans_join_client_and_server() {
+        let p = new_inc("o7srv");
+        let mut headers = HashMap::new();
+        let spans = collect_all(Sampler::AlwaysOn, || {
+            let client = broker_client_span(
+                &request("process", "call", "o7target"),
+                Some(("localhost", 8000)),
+            );
+            headers = injected(&client);
+            serve(extract_from(&headers), "call", true, p.clone());
+        });
+        let tp = headers.get("traceparent").expect("traceparent is written");
+        let parts: Vec<&str> = tp.split('-').collect();
+        assert_eq!(parts.len(), 4, "{tp}");
+        assert_eq!(parts[0], "00");
+        assert_eq!(parts[3], "01");
+
+        let broker = by_target(&spans, "o7target");
+        let client = broker
+            .iter()
+            .find(|s| s.span_kind == SpanKind::Client)
+            .expect("client span");
+        let server = broker
+            .iter()
+            .find(|s| s.span_kind == SpanKind::Server)
+            .expect("server span");
+        assert_eq!(client.name, "process/call");
+        assert_eq!(server.name, "process/call");
+        assert_eq!(parts[1], client.span_context.trace_id().to_string());
+        assert_eq!(parts[2], client.span_context.span_id().to_string());
+        is_child(server, client);
+        assert!(server.parent_span_is_remote);
+        for s in [client, server] {
+            assert_eq!(attr(s, "rpc.system.name").unwrap().as_str(), "juiz");
+            assert_eq!(attr(s, "rpc.method").unwrap().as_str(), "process/call");
+            assert_eq!(attr(s, "juiz.broker.type").unwrap().as_str(), "http");
+            assert_eq!(attr(s, "juiz.broker.method").unwrap().as_str(), "update");
+            assert!(attr(s, "rpc.system").is_none());
+            assert!(attr(s, "rpc.service").is_none());
+        }
+        assert_eq!(
+            attr(client, "server.address").unwrap().as_str(),
+            "localhost"
+        );
+        assert_eq!(
+            attr(client, "server.port"),
+            Some(&opentelemetry::Value::I64(8000))
+        );
+        assert!(attr(server, "server.address").is_none());
+        // 受ける側で呼んだ Process は SERVER span の子
+        is_child(find(&spans, "process.call o7srv"), server);
+    }
+
+    #[test]
+    fn unknown_function_is_not_used_as_span_name() {
+        let p = new_inc("o8srv");
+        let spans = collect_all(Sampler::AlwaysOn, || {
+            serve(
+                TraceContext::default(),
+                "no_such_function",
+                false,
+                p.clone(),
+            );
+        });
+        let server = &by_target(&spans, "o7target")[0];
+        assert_eq!(server.name, "juiz");
+        assert_eq!(attr(server, "rpc.method").unwrap().as_str(), "_OTHER");
+        assert_eq!(
+            attr(server, "rpc.method_original").unwrap().as_str(),
+            "process/no_such_function"
+        );
+    }
+
+    #[test]
+    fn missing_or_broken_traceparent_makes_a_new_root() {
+        for h in [
+            HashMap::new(),
+            HashMap::from([("traceparent".to_owned(), "00-zzz-yyy-01".to_owned())]),
+            HashMap::from([(
+                "traceparent".to_owned(),
+                "00-00000000000000000000000000000000-0000000000000000-01".to_owned(),
+            )]),
+        ] {
+            let p = new_inc("o9srv");
+            let spans = collect_all(Sampler::AlwaysOn, || {
+                // 受ける側のスレッドに残っている文脈も親にしない
+                let _outer = broker_client_span(&request("system", "profile", "o9outer"), None);
+                let remote = extract_from(&h);
+                let s =
+                    broker_server_span(&request("process", "call", "o7target"), || true, remote);
+                p.lock().unwrap().call(one()).unwrap();
+                drop(s);
+            });
+            let server = &by_target(&spans, "o7target")[0];
+            assert_eq!(server.parent_span_id, SpanId::INVALID, "{h:?}");
+            is_child(find(&spans, "process.call o9srv"), server);
+        }
+    }
+
+    #[test]
+    fn not_sampled_remote_parent_is_followed() {
+        let p = new_inc("o10srv");
+        let h = HashMap::from([(
+            "traceparent".to_owned(),
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00".to_owned(),
+        )]);
+        let spans = collect_all(Sampler::ParentBased(Box::new(Sampler::AlwaysOn)), || {
+            serve(extract_from(&h), "call", true, p.clone())
+        });
+        assert!(by_target(&spans, "o7target").is_empty());
+        assert!(!names_of(&spans).contains(&"process.call o10srv".to_owned()));
+    }
+
+    #[test]
+    fn tracestate_is_carried() {
+        let h = HashMap::from([
+            (
+                "traceparent".to_owned(),
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
+            ),
+            ("tracestate".to_owned(), "vendor=abc".to_owned()),
+        ]);
+        let mut out = HashMap::new();
+        collect_all(Sampler::AlwaysOn, || {
+            let s = broker_server_span(
+                &request("process", "call", "o11"),
+                || true,
+                extract_from(&h),
+            );
+            // 受けた要求の中からさらに別の System を呼ぶ
+            let c = broker_client_span(&request("process", "call", "o11next"), None);
+            out = injected(&c);
+            drop(c);
+            drop(s);
+        });
+        assert_eq!(
+            out.get("tracestate").map(String::as_str),
+            Some("vendor=abc")
+        );
+        assert!(out["traceparent"].starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-"));
+    }
+
+    #[test]
+    fn no_broker_span_inside_ec_scope_or_without_provider() {
+        let h = HashMap::from([(
+            "traceparent".to_owned(),
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
+        )]);
+        {
+            // provider を置いていなければ、書かず、読んでも使わない (§7.1)
+            let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+            let none = broker_client_span(&request("process", "call", "o12"), None);
+            assert!(injected(&none).is_empty());
+            assert!(extract_from(&h).is_empty_for_test());
+        }
+        let spans = collect_all(Sampler::AlwaysOn, || {
+            let _ec = ec_scope();
+            let c = broker_client_span(&request("process", "call", "o12"), None);
+            assert!(injected(&c).is_empty());
+        });
+        assert!(by_target(&spans, "o12").is_empty());
     }
 }

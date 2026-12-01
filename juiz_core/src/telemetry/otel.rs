@@ -7,18 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use opentelemetry::propagation::{Extractor, Injector, TextMapPropagator};
 use opentelemetry::trace::{
     Link, Span as _, SpanContext, SpanKind, Status, TraceContextExt, Tracer as _,
     TracerProvider as _,
 };
 use opentelemetry::{Context, ContextGuard, InstrumentationScope, KeyValue};
 use opentelemetry_sdk::error::OTelSdkResult;
+use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{Sampler, SdkTracer, SdkTracerProvider, SpanData, SpanExporter};
 use opentelemetry_sdk::Resource;
 
 use super::{
-    ConnectionOperation, ProcessMark, ProcessOperation, Protocol, ResourceInfo, TelemetrySettings,
-    TopicEvent,
+    BrokerRequest, ConnectionOperation, ProcessMark, ProcessOperation, Protocol, ResourceInfo,
+    TelemetrySettings, TopicEvent,
 };
 use crate::prelude::*;
 use juiz_sdk::anyhow;
@@ -822,6 +824,34 @@ impl TraceContext {
         }
     }
 
+    /// ブローカーの要求 (HTTP のヘッダなど) から `traceparent`・`tracestate` を読む (§7.1)。
+    ///
+    /// 無い・壊れている・OTel を使っていないときは空 (受け手は新しい根にする)。壊れていたら debug のログを出す
+    pub fn extract<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Self {
+        if !TRACING.load(Ordering::Acquire) {
+            return TraceContext(None);
+        }
+        let Some(traceparent) = get(TRACEPARENT) else {
+            return TraceContext(None);
+        };
+        let ex = FnExtractor {
+            traceparent,
+            tracestate: get(TRACESTATE),
+        };
+        let cx = TraceContextPropagator::new().extract_with_context(&Context::new(), &ex);
+        if cx.span().span_context().is_valid() {
+            TraceContext(Some(cx))
+        } else {
+            log::debug!("ignored a broken traceparent ({traceparent:?})");
+            TraceContext(None)
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_empty_for_test(&self) -> bool {
+        self.0.is_none()
+    }
+
     /// このスレッドの文脈にする。戻り値を落とすと前の文脈に戻る
     pub fn attach(self) -> TraceContextGuard {
         TraceContextGuard(self.0.map(|cx| cx.attach()))
@@ -830,3 +860,165 @@ impl TraceContext {
 
 /// [`TraceContext::attach`] の戻り値
 pub struct TraceContextGuard(#[allow(dead_code)] Option<ContextGuard>);
+
+const TRACEPARENT: &str = "traceparent";
+const TRACESTATE: &str = "tracestate";
+
+/// 読んだヘッダを TraceContextPropagator に渡す
+struct FnExtractor<'a> {
+    traceparent: &'a str,
+    tracestate: Option<&'a str>,
+}
+
+impl Extractor for FnExtractor<'_> {
+    fn get(&self, key: &str) -> Option<&str> {
+        match key {
+            TRACEPARENT => Some(self.traceparent),
+            TRACESTATE => self.tracestate,
+            _ => None,
+        }
+    }
+
+    fn keys(&self) -> Vec<&str> {
+        match self.tracestate {
+            Some(_) => vec![TRACEPARENT, TRACESTATE],
+            None => vec![TRACEPARENT],
+        }
+    }
+}
+
+/// TraceContextPropagator の書き出しを呼んだ側の関数に渡す
+struct FnInjector<F: FnMut(&str, String)>(F);
+
+impl<F: FnMut(&str, String)> Injector for FnInjector<F> {
+    fn set(&mut self, key: &str, value: String) {
+        (self.0)(key, value)
+    }
+}
+
+/// ブローカーの CLIENT・SERVER の span (§6.6)。落とすと閉じる
+pub struct BrokerSpan {
+    active: Option<(Context, ContextGuard)>,
+}
+
+impl BrokerSpan {
+    fn none() -> Self {
+        BrokerSpan { active: None }
+    }
+
+    /// 失敗を span に書く (§6.1)。成功なら何もしない
+    pub fn record<T>(&self, result: &JuizResult<T>) {
+        let (Some((cx, _)), Err(e)) = (&self.active, result) else {
+            return;
+        };
+        let s = cx.span();
+        if s.is_recording() {
+            s.set_attribute(KeyValue::new("error.type", error_type(e)));
+            s.set_status(Status::error(e.to_string()));
+        }
+    }
+
+    /// この span の文脈を `traceparent`・`tracestate` にして `set(名前, 値)` に渡す (§7.1)。
+    /// サンプルしない文脈でも書く。span が無い (有効にしていない・EC の中) ときは何も渡さない
+    pub fn inject(&self, set: impl FnMut(&str, String)) {
+        if let Some((cx, _)) = &self.active {
+            TraceContextPropagator::new().inject_context(cx, &mut FnInjector(set));
+        }
+    }
+}
+
+impl Drop for BrokerSpan {
+    fn drop(&mut self) {
+        if let Some((cx, _)) = &self.active {
+            cx.span().end();
+        }
+        // ContextGuard を落とすと、前の Context に戻る
+    }
+}
+
+/// §6.6 の属性のうち、呼ぶ側・受ける側で同じもの
+fn broker_attributes(req: &BrokerRequest, rpc_method: String) -> Vec<KeyValue> {
+    let mut v = vec![
+        KeyValue::new("rpc.system.name", "juiz"),
+        KeyValue::new("rpc.method", rpc_method),
+        KeyValue::new("juiz.broker.type", req.broker_type.to_owned()),
+        KeyValue::new("juiz.broker.method", req.method.as_str()),
+    ];
+    if let Some(id) = req.identifier {
+        v.push(KeyValue::new("juiz.target.id", id.to_owned()));
+    }
+    v
+}
+
+fn start_broker_span(
+    tracer: &SdkTracer,
+    name: String,
+    kind: SpanKind,
+    parent: Context,
+    attributes: impl FnOnce() -> Vec<KeyValue>,
+) -> BrokerSpan {
+    let mut span = tracer.build_with_context(tracer.span_builder(name).with_kind(kind), &parent);
+    // 属性はサンプルした span にだけ付ける (§10.1)
+    if span.is_recording() {
+        span.set_attributes(attributes());
+    }
+    let cx = parent.with_span(span);
+    let guard = cx.clone().attach();
+    BrokerSpan {
+        active: Some((cx, guard)),
+    }
+}
+
+pub(super) fn broker_client_span(req: &BrokerRequest, server: Option<(&str, u16)>) -> BrokerSpan {
+    if !tracing_here() {
+        return BrokerSpan::none();
+    }
+    let Some(tracer) = current_tracer() else {
+        return BrokerSpan::none();
+    };
+    // 呼ぶ側が送る要求の名前は juiz が決めたものなので、そのまま使う
+    let method = format!("{}/{}", req.class_name, req.function_name);
+    start_broker_span(
+        &tracer,
+        method.clone(),
+        SpanKind::Client,
+        Context::current(),
+        || {
+            let mut v = broker_attributes(req, method);
+            if let Some((host, port)) = server {
+                v.push(KeyValue::new("server.address", host.to_owned()));
+                v.push(KeyValue::new("server.port", port as i64));
+            }
+            v
+        },
+    )
+}
+
+pub(super) fn broker_server_span(
+    req: &BrokerRequest,
+    known: impl FnOnce() -> bool,
+    remote: TraceContext,
+) -> BrokerSpan {
+    if !tracing_here() {
+        return BrokerSpan::none();
+    }
+    let Some(tracer) = current_tracer() else {
+        return BrokerSpan::none();
+    };
+    let method = format!("{}/{}", req.class_name, req.function_name);
+    // 振り分けの表に無い名前は、数が限られないので span の名前・rpc.method に使わない (semconv 1.42.0 の _OTHER)
+    let (name, rpc_method, original) = if known() {
+        (method.clone(), method, None)
+    } else {
+        ("juiz".to_owned(), "_OTHER".to_owned(), Some(method))
+    };
+    // 届いた文脈が無ければ新しい根。受けたスレッドに残っている文脈は使わない
+    let parent = remote.0.unwrap_or_default();
+    start_broker_span(&tracer, name, SpanKind::Server, parent, || {
+        let mut v = broker_attributes(req, rpc_method);
+        if let Some(o) = original {
+            v.push(KeyValue::new("rpc.method_original", o));
+        }
+        v
+    })
+}

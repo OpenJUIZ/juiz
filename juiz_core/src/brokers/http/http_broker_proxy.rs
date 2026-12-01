@@ -12,7 +12,8 @@ use crate::{core::CoreWorker, prelude::*};
 
 //use reqwest::Response;
 use crate::brokers::{CRUDBrokerProxy, CRUDBrokerProxyHolder};
-use reqwest::blocking::Response;
+use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan};
+use reqwest::blocking::{RequestBuilder, Response};
 use thiserror::Error;
 
 // #[cfg(feature="opencv4")]
@@ -49,6 +50,9 @@ fn name_to_host_and_port<'a>(name: &'a String) -> JuizResult<(&'a str, i64)> {
 
 struct HTTPBrokerProxy {
     base_url: String,
+    /// つなぎ先 (CLIENT span の server.address・server.port、docs/spec/telemetry.md §6.6)
+    host: String,
+    port: u16,
     /// 接続（keep-alive）を使い回すため、呼び出しごとに作らずこの 1 つを使う
     client: reqwest::blocking::Client,
 }
@@ -60,6 +64,8 @@ impl HTTPBrokerProxy {
         let (addr, port) = name_to_host_and_port(&name)?;
         Ok(HTTPBrokerProxy {
             client: new_client(addr)?,
+            host: addr.to_owned(),
+            port: u16::try_from(port).unwrap_or_default(),
             base_url: "http://".to_string() + addr + ":" + i64::to_string(&port).as_str() + "/api",
         })
     }
@@ -152,7 +158,45 @@ fn construct_url(
     return url + "?" + m.collect::<Vec<String>>().join("&").as_str();
 }
 
+/// 要求のヘッダに `traceparent`・`tracestate` を書く (docs/spec/telemetry.md §7.2)
+fn traced(request: RequestBuilder, span: &BrokerSpan) -> RequestBuilder {
+    let mut headers = reqwest::header::HeaderMap::new();
+    span.inject(|k, v| {
+        if let (Ok(k), Ok(v)) = (
+            reqwest::header::HeaderName::from_bytes(k.as_bytes()),
+            reqwest::header::HeaderValue::from_str(&v),
+        ) {
+            headers.insert(k, v);
+        }
+    });
+    if headers.is_empty() {
+        request
+    } else {
+        request.headers(headers)
+    }
+}
+
 impl HTTPBrokerProxy {
+    /// 要求の CLIENT span を始める (docs/spec/telemetry.md §6.6)
+    fn span(
+        &self,
+        method: BrokerMethod,
+        class_name: &str,
+        function_name: &str,
+        param: &HashMap<String, String>,
+    ) -> BrokerSpan {
+        telemetry::broker_client_span(
+            &BrokerRequest {
+                broker_type: "http",
+                method,
+                class_name,
+                function_name,
+                identifier: param.get("identifier").map(String::as_str),
+            },
+            Some((&self.host, self.port)),
+        )
+    }
+
     fn status_error(response: Response) -> anyhow::Error {
         anyhow::Error::from(HTTPBrokerError::HTTPStatusError {
             status_code: response.status(),
@@ -163,11 +207,15 @@ impl HTTPBrokerProxy {
     /// `container/model` (docs/spec/container-model.md §6.2・§6.3)。HTTP では中身が生のバイト列で届くので、
     /// `container/model_info` と合わせて JSON の経路の形 `{info, data: <base64>}` にする。
     /// 2 つの間にファイルが書き換わった (ETag と info.sha256 が違う) ら、一度だけやり直す
-    fn read_container_model(&self, param: &HashMap<String, String>) -> JuizResult<CapsulePtr> {
+    fn read_container_model(
+        &self,
+        param: &HashMap<String, String>,
+        span: &BrokerSpan,
+    ) -> JuizResult<CapsulePtr> {
         let url = construct_url(&self.base_url, "container", "model", param);
         let info_url = construct_url(&self.base_url, "container", "model_info", param);
         for _ in 0..2 {
-            let response = self.client.get(url.clone()).send()?;
+            let response = traced(self.client.get(url.clone()), span).send()?;
             if response.status() != 200 {
                 return Err(Self::status_error(response));
             }
@@ -178,7 +226,7 @@ impl HTTPBrokerProxy {
                 .map(|v| v.trim_matches('"').to_owned())
                 .unwrap_or_default();
             let data = response.bytes()?.to_vec();
-            let response = self.client.get(info_url.clone()).send()?;
+            let response = traced(self.client.get(info_url.clone()), span).send()?;
             if response.status() != 200 {
                 return Err(Self::status_error(response));
             }
@@ -195,6 +243,28 @@ impl HTTPBrokerProxy {
     }
 }
 
+impl HTTPBrokerProxy {
+    fn read_value(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        param: &HashMap<String, String>,
+        span: &BrokerSpan,
+    ) -> JuizResult<CapsulePtr> {
+        let url = construct_url(&self.base_url, class_name, function_name, param);
+        log::trace!("【read】(url={url:})に対してリクエストをします。");
+        let response = traced(self.client.get(url.clone()), span).send()?;
+        if response.status() != 200 {
+            log::error!("HTTPBrokerProxy.read(url={url:})が失敗しました。Responseは{response:?}");
+            // create などと同じく、サーバーのエラーメッセージ (本文) を載せる (issue #171)
+            return Err(Self::status_error(response));
+        }
+        let value = response.json::<Value>()?;
+        log::debug!("【read】Responseは{value:}");
+        Ok(value.into())
+    }
+}
+
 impl CRUDBrokerProxy for HTTPBrokerProxy {
     fn create(
         &self,
@@ -204,7 +274,8 @@ impl CRUDBrokerProxy for HTTPBrokerProxy {
         param: std::collections::HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】HTTPBrokerProxy({}).create({class_name:}, {function_name}, {payload}, {param:?})", self.base_url);
-        match self
+        let span = self.span(BrokerMethod::Create, class_name, function_name, &param);
+        let request = self
             .client
             .post(construct_url(
                 &self.base_url,
@@ -212,25 +283,27 @@ impl CRUDBrokerProxy for HTTPBrokerProxy {
                 function_name,
                 &param,
             ))
-            .json(&payload)
-            .send()
-        {
+            .json(&payload);
+        let result = match traced(request, &span).send() {
             Err(e) => Err(anyhow::Error::from(e)),
             Ok(response) => {
                 let status_code = response.status();
                 if status_code != 200 {
                     log::error!("HTTPBrokerProxy.create() failed. Response is {response:?}");
-                    return Err(anyhow::Error::from(HTTPBrokerError::HTTPStatusError {
+                    Err(anyhow::Error::from(HTTPBrokerError::HTTPStatusError {
                         status_code,
                         message: response.text().unwrap_or_default(),
-                    }));
+                    }))
+                } else {
+                    response
+                        .json::<Value>()
+                        .map(CapsulePtr::from)
+                        .map_err(anyhow::Error::from)
                 }
-                Ok(response
-                    .json::<Value>()
-                    .map_err(|e| anyhow::Error::from(e))?
-                    .into())
             }
-        }
+        };
+        span.record(&result);
+        result
     }
 
     fn delete(
@@ -243,32 +316,33 @@ impl CRUDBrokerProxy for HTTPBrokerProxy {
             "【呼出】HTTPBrokerProxy({}).delete({class_name:}, {function_name}, {param:?})",
             self.base_url
         );
-        match self
-            .client
-            .delete(construct_url(
-                &self.base_url,
-                class_name,
-                function_name,
-                &param,
-            ))
-            .send()
-        {
+        let span = self.span(BrokerMethod::Delete, class_name, function_name, &param);
+        let request = self.client.delete(construct_url(
+            &self.base_url,
+            class_name,
+            function_name,
+            &param,
+        ));
+        let result = match traced(request, &span).send() {
             Err(e) => Err(anyhow::Error::from(e)),
             Ok(response) => {
                 let status_code = response.status();
                 if status_code != 200 {
                     log::error!("HTTPBrokerProxy.delete() failed. Response is {response:?}");
-                    return Err(anyhow::Error::from(HTTPBrokerError::HTTPStatusError {
+                    Err(anyhow::Error::from(HTTPBrokerError::HTTPStatusError {
                         status_code,
                         message: response.text().unwrap_or_default(),
-                    }));
+                    }))
+                } else {
+                    response
+                        .json::<Value>()
+                        .map(CapsulePtr::from)
+                        .map_err(anyhow::Error::from)
                 }
-                Ok(response
-                    .json::<Value>()
-                    .map_err(|e| anyhow::Error::from(e))?
-                    .into())
             }
-        }
+        };
+        span.record(&result);
+        result
     }
 
     fn read(
@@ -282,33 +356,14 @@ impl CRUDBrokerProxy for HTTPBrokerProxy {
             self.base_url
         );
 
-        if class_name == "container" && function_name == "model" {
-            return self.read_container_model(&param);
-        }
-        let url = construct_url(&self.base_url, class_name, function_name, &param);
-        log::trace!("【read】(url={url:})に対してリクエストをします。");
-        match self.client.get(url.clone()).send() {
-            Err(e) => Err(anyhow::Error::from(e)),
-            Ok(response) => {
-                if response.status() != 200 {
-                    log::error!(
-                        "HTTPBrokerProxy.read(url={url:})が失敗しました。Responseは{response:?}"
-                    );
-                    // create などと同じく、サーバーのエラーメッセージ (本文) を載せる (issue #171)
-                    return Err(anyhow::Error::from(HTTPBrokerError::HTTPStatusError {
-                        status_code: response.status(),
-                        message: response.text().unwrap_or_default(),
-                    }));
-                }
-                let value = response
-                    .json::<Value>()
-                    .map_err(|e| anyhow::Error::from(e))?;
-                log::debug!("【read】Responseは{value:}");
-                let return_value = Ok(value.into());
-                //log::trace!("HTTPBrokerProxy.read({}) returns {return_value:?}", self.base_url);
-                return_value
-            }
-        }
+        let span = self.span(BrokerMethod::Read, class_name, function_name, &param);
+        let result = if class_name == "container" && function_name == "model" {
+            self.read_container_model(&param, &span)
+        } else {
+            self.read_value(class_name, function_name, &param, &span)
+        };
+        span.record(&result);
+        result
     }
 
     fn update(
@@ -319,7 +374,23 @@ impl CRUDBrokerProxy for HTTPBrokerProxy {
         param: std::collections::HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】HTTPBrokerProxy({}).update({class_name:}, {function_name}, {payload}, {param:?})", self.base_url);
-        let url = construct_url(&self.base_url, class_name, function_name, &param);
+        let span = self.span(BrokerMethod::Update, class_name, function_name, &param);
+        let result = self.update_impl(class_name, function_name, payload, &param, &span);
+        span.record(&result);
+        result
+    }
+}
+
+impl HTTPBrokerProxy {
+    fn update_impl(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        payload: CapsuleMap,
+        param: &HashMap<String, String>,
+        span: &BrokerSpan,
+    ) -> JuizResult<CapsulePtr> {
+        let url = construct_url(&self.base_url, class_name, function_name, param);
         // 画像の引数があれば、サーバーが受け付ける multipart (画像は image/png) の PUT で送る (issue #233)
         let request = if payload.is_all_value()? {
             let v = Value::try_from(payload)?;
@@ -335,7 +406,7 @@ impl CRUDBrokerProxy for HTTPBrokerProxy {
                 )
                 .body(body)
         };
-        match request.send() {
+        match traced(request, span).send() {
             Err(e) => {
                 // 呼び出し元がエラーを受け取って扱うので、ここでは debug に留める (issue #301)
                 log::debug!("HttpBrokerProxy::update() failed. Error is {:?}", e);
