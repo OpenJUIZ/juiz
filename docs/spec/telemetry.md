@@ -1,0 +1,438 @@
+# OpenTelemetry(トレース・メトリクス・ログ)仕様
+
+- 状態: 確定(OpenTelemetry Step 0、issue #710、2026-12-01)
+- 親 issue: #709。計画と経緯はプロジェクトの計画書 opentelemetry-plan.md(2026-11-30 確定、Q1〜Q6 は案どおり、Q3 は gRPC 既定)にある
+- 関連: [large-data.md](large-data.md) §3.2(JZF1 フレームのヘッダ)、[broker-plugin-abi.md](broker-plugin-abi.md)(C ABI ブローカー。この仕様では変えない)、[ros2-broker.md](ros2-broker.md)(ROS 2 の先へは運ばない)、[naming.md](naming.md) §10(`option` の下の表の扱い)
+- この文書は Step 1〜8(#711〜#718)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
+- 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
+
+## 1. 目的と範囲
+
+juiz の System が「どの呼び出しが、どの System・どのブローカーを通って、どこで時間を使ったか」を、OpenTelemetry(OTel)に対応した道具(Jaeger・Grafana Tempo・Prometheus など)で見られるようにする。
+
+| 信号 | 中身 | Step |
+| --- | --- | --- |
+| トレース | Process の call / invoke / execute、Connection の push・pull、Topic の publish → 受け手、ブローカー越しの呼び出しを span にし、System をまたいで 1 本のトレースにつなぐ(§6・§7) | 1〜4 |
+| メトリクス | Process の呼び出しの時間と回数、EC の周期・遅れ・超過、ブローカーの要求とフレームの大きさ、Topic の push の失敗(§8) | 5 |
+| ログ | 今の `log` のログを OTel のログにも流し、その時の trace_id・span_id を付ける(§9) | 6 |
+
+- 送り先は OTLP の collector(または OTLP を直接受ける Jaeger など)。juiz は collector を同梱しない(§14)。
+- 使わない人の負担は増やさない。feature を入れないビルドは依存もコードも増えない(§3)。feature を入れても、conf で有効にするまで何もしない(§4)。
+- OTel のどの信号も、送れなくても System の動きを変えてはならない。exporter の失敗で Process の呼び出しや EC が止まったり、エラーを返したりしてはならない(§10.3)。
+
+## 2. 用語
+
+| 用語 | 意味 |
+| --- | --- |
+| span | 1 つの処理の始まりと終わり、属性、親を持つ記録。OTel の Span |
+| トレース | 根の span から親子でつながった span の木。trace_id で見分ける |
+| 文脈(Context) | 今の span の trace_id・span_id・サンプルするかの印。W3C Trace Context の `traceparent` / `tracestate` で運ぶ(§7) |
+| span link | 親子ではないが関係のある span へのつながり。Topic の publish と受け手の処理(§6.4)に使う |
+| exporter | span・メトリクス・ログを collector に送る部品。OTLP の gRPC か HTTP/protobuf(§3) |
+| 薄い口 | `juiz_core::telemetry` の関数。差し込む側はここだけを呼び、feature の有無を知らない(§3.2) |
+
+## 3. ビルドの feature と依存
+
+### 3.1 feature
+
+juiz_core に 2 つの feature を足す。どちらも既定はオフ。
+
+| feature | 入るもの | exporter |
+| --- | --- | --- |
+| `otel` | `opentelemetry`・`opentelemetry_sdk`・`opentelemetry-otlp`(`grpc-tonic`)・`opentelemetry-appender-log` | OTLP/gRPC(tonic) |
+| `otel-http` | `otel` のすべて + `opentelemetry-otlp` の `http-proto` と `hyper-client` | OTLP/gRPC と OTLP/HTTP(protobuf) |
+
+- `otel-http` は `otel` を含む。`otel-http` だけを書いても gRPC は使える。
+- 既定の送り方は gRPC(2026-11-30 ユーザー決定)。juiz の依存にすでに hyper 1・h2・tower・tokio があり、prost は HTTP でも入るので、gRPC で新たに増えるのは実質 tonic だけ。
+- OTLP/HTTP のクライアントは自分で書かない。opentelemetry-otlp の `hyper-client` で、juiz にある hyper 1 を使って送る。reqwest の 2 つ目の版が入らないことを Step 1 で確かめる。入るなら、`otel-http` のときだけ重複を受け入れ、Step 1 の PR に書く。
+- 版は 2026-11-30 時点の `opentelemetry*` 0.33 系(MSRV 1.75)。1.0 前で API が変わりうるので、版はワークスペースの `Cargo.toml` で 1 か所にそろえる。
+- juiz_app(`juiz` コマンド)・juiz の Python の wheel(juiz-cli)にも同じ名前の feature を通す。
+
+### 3.2 薄い口 `juiz_core::telemetry`
+
+- 差し込む側(Process・Connection・Topic・EC・ブローカー)は `#[cfg(feature = "otel")]` を書かない。`juiz_core::telemetry` の関数と型だけを使う。
+- feature `otel` が無いビルドでは、`telemetry` の関数は何もせず、型は中身の無い型(大きさ 0)にする。呼び出しの道筋に割り当てや時刻の読み取りを足してはならない。
+- feature があっても有効にしていない(§4 の `enable: false`)ときは、OTel の既定の何もしない provider のまま。span を作る呼び出しは OTel API の非記録の span を返すだけにする。
+- 文脈の運び出し・運び入れ(§7)も薄い口で行う(`telemetry::inject_frame(&mut FrameHeader)`・`telemetry::extract_http(&HeaderMap)` のような形)。名前は Step 1 で決める。
+
+### 3.3 配布
+
+- リリースのバイナリ(juiz_app)と pip の juiz-cli は feature `otel` を入れてビルドする(Q2)。conf で `enable: true` にするまで何もしない。
+- `otel-http` は配布物に入れない(必要な人はソースからビルドする)。Step 1 で測った大きさの増え方を見て、Step 7 で見直してよい。
+- feature を入れたことによるバイナリの大きさ・ビルド時間・`process call` 1 回あたりの増え方(有効・無効、サンプルする・しない)は Step 1 で測り、その PR に書く。
+
+## 4. 有効にする方法
+
+### 4.1 conf
+
+```yaml
+option:
+  telemetry:
+    enable: true                      # 既定 false
+    protocol: grpc                    # grpc(既定)か http/protobuf
+    endpoint: http://localhost:4317   # 既定は下の §4.3
+    service_name: robot0              # 既定は System の名前、無ければ "juiz"
+    traces: true                      # 既定 true
+    metrics: true                     # 既定 true
+    logs: false                       # 既定 false
+    sample_ratio: 1.0                 # 既定 1.0。根の span をサンプルする割合
+    ec_spans: overrun                 # off / overrun(既定) / all
+```
+
+| キー | 型 | 既定 | 中身 |
+| --- | --- | --- | --- |
+| `enable` | bool | `false` | OTel を有効にする。`false` のとき他のキーは読むだけで何もしない |
+| `protocol` | string | `grpc` | `grpc` か `http/protobuf`(OTel の `OTEL_EXPORTER_OTLP_PROTOCOL` と同じ綴り)。`http/protobuf` は feature `otel-http` が要る(§4.4) |
+| `endpoint` | string | §4.3 | OTLP の送り先。gRPC は `http://host:4317` の形、HTTP は基の URL(`http://host:4318`)で、信号ごとの道(`/v1/traces` など)は juiz が足す |
+| `service_name` | string | System の名前 | Resource の `service.name`(§5) |
+| `traces` / `metrics` / `logs` | bool | `true` / `true` / `false` | 信号ごとの有効・無効。ログは量が多いので既定オフ |
+| `sample_ratio` | number | `1.0` | 0.0〜1.0。範囲の外はエラー(§4.5)。親のある span は親に従う(ParentBased + TraceIdRatioBased) |
+| `ec_spans` | string | `overrun` | EC の周期の span(§6.5)。`off` / `overrun` / `all` |
+
+- `option.telemetry` の知らないキーは、警告をログに出して無視する(naming.md §10 の `option.naming`、#401 の Process の知らないキーと同じ扱い)。
+- `option.telemetry` が無いのは `enable: false` と同じ。
+- 決めた値は `system/profile` の `option.telemetry` に出す(endpoint を含む。秘密は載せない決まりなので、ヘッダの認証情報は conf に書かせない。§4.3)。
+
+### 4.2 コマンドの引数
+
+| 引数 | 効き目 | 対象 |
+| --- | --- | --- |
+| `--otel` | `enable: true` | `juiz -f`、`juiz run` |
+| `--otel-endpoint <URL>` | `endpoint` | `juiz -f`、`juiz run` |
+
+- 引数は conf より優先する(naming.md §10 の `--advertise` と同じ)。
+- `--otel` だけを書いたときは、他のキーは conf・環境変数・既定値で決まる。
+
+### 4.3 環境変数との優先順位
+
+OTel の標準の環境変数も効く。優先の順は次のとおり(上が強い)。
+
+1. コマンドの引数(§4.2)
+2. conf の `option.telemetry`
+3. OTel の標準の環境変数
+4. この仕様の既定値
+
+| conf のキー | 対応する環境変数 |
+| --- | --- |
+| `endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT`(信号ごとの `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` などがあればそちらが先) |
+| `protocol` | `OTEL_EXPORTER_OTLP_PROTOCOL` |
+| `service_name` | `OTEL_SERVICE_NAME` |
+| `sample_ratio` | `OTEL_TRACES_SAMPLER` が `parentbased_traceidratio` のときの `OTEL_TRACES_SAMPLER_ARG` |
+| `traces` / `metrics` / `logs` | `OTEL_TRACES_EXPORTER` / `OTEL_METRICS_EXPORTER` / `OTEL_LOGS_EXPORTER` が `none` なら無効 |
+
+- `endpoint` がどこにも無ければ、gRPC は `http://localhost:4317`、HTTP は `http://localhost:4318`。
+- `enable` に対応する環境変数は作らない(OTel に標準が無い。`OTEL_SDK_DISABLED=true` は `enable: true` を打ち消す、の向きだけ効く)。
+- 送るときのヘッダ(認証)・タイムアウト・圧縮・TLS は conf のキーにしない。`OTEL_EXPORTER_OTLP_HEADERS`・`OTEL_EXPORTER_OTLP_TIMEOUT`・`OTEL_EXPORTER_OTLP_COMPRESSION`・`OTEL_EXPORTER_OTLP_CERTIFICATE` など、opentelemetry-otlp が読む環境変数に任せる。
+- `OTEL_RESOURCE_ATTRIBUTES` は Resource に足す(§5)。juiz が決める属性と重なれば juiz の値が勝つ。
+- メトリクスを送る間隔は `OTEL_METRIC_EXPORT_INTERVAL`(既定 60000 ms、OTel の既定)。conf のキーにはしない。
+
+### 4.4 feature が足りないとき
+
+| 書いたこと | feature | 振る舞い |
+| --- | --- | --- |
+| `enable: true`(または `--otel`) | `otel` 無し | 起動時に警告を 1 回出して無視する(`option.telemetry.enable is set but this juiz was built without the feature otel`)。起動は止めない |
+| `protocol: http/protobuf` | `otel` だけ(`otel-http` 無し) | 警告を 1 回出し、gRPC で送る。`endpoint` を書いていなければ gRPC の既定(4317)を使う |
+| `enable: false` | どれでも | 何もしない。他のキーの値の検査(§4.5)だけはする |
+
+起動を止めないのは、同じ conf を feature の違うバイナリで使い回せるようにするため。
+
+### 4.5 値の誤り
+
+- `protocol` が `grpc`・`http/protobuf` 以外、`sample_ratio` が 0.0〜1.0 の外か数でない、`ec_spans` が `off`・`overrun`・`all` 以外、bool のキーが bool でないときは、起動をエラーで止める(conf の書き間違いは早く知らせる)。
+- `endpoint` が URL として読めないときもエラーにする。つながるかどうかは起動時に確かめない(collector が後から立ち上がってもよい)。
+
+### 4.6 初期化と終了
+
+- System の起動の初め(ブローカーを立てる前)に provider を作り、OTel の大域の provider に置く。ログの橋(§9)も同じときに付ける。
+- span・ログは BatchSpanProcessor・BatchLogProcessor、メトリクスは PeriodicReader で、別のスレッドからまとめて送る。呼び出しの道筋で送らない。
+- System を止めるとき(Ctrl-C など)は、ブローカーを止めた後に provider を flush して閉じる。flush は合わせて 5 秒で打ち切る。打ち切ったら警告を 1 回出して終わる。
+- 1 つのプロセスに System は 1 つ。同じプロセスで provider を 2 度作らない(テストでは in-memory の provider を直接渡す口を薄い口に用意する)。
+
+## 5. Resource の属性
+
+| 属性 | 値 |
+| --- | --- |
+| `service.name` | §4.1 の `service_name`。既定は System の名前(ネームスペース付きの登録名、naming.md §4)。名前が無ければ `juiz` |
+| `service.namespace` | System の既定ネームスペース。ルートなら付けない |
+| `service.instance.id` | System の UUID(`system/profile` の `system_store.uuid`) |
+| `service.version` | juiz の版(`CARGO_PKG_VERSION`、例 `0.7.0`) |
+| `juiz.system.name` | System の名前(`service_name` を書き換えても元の名前が残るように) |
+| `juiz.package.name` / `juiz.package.version` | `juiz run` で .juizapp から起動したときのパッケージの名前と版。無ければ付けない |
+| `host.name` | 機械のホスト名 |
+| `process.pid` | プロセス ID |
+
+`OTEL_RESOURCE_ATTRIBUTES` の値は足すが、表の属性と重なれば表の値が勝つ(§4.3)。
+
+## 6. トレース
+
+### 6.1 共通の決まり
+
+- 属性の名前は、OTel の semantic conventions にあるものはそれを使い、juiz に固有のものは `juiz.` で始める。semantic conventions の RPC・messaging はまだ安定版でないので、Step 1 で使う版(`opentelemetry-semantic-conventions` の版)を決め、この節に書き足す。
+- span の名前は数が限られるもの(種類と名前)にし、引数の値・時刻・連番を入れない。Process・Topic・EC の名前は System の中で数が限られるので入れてよい。
+- 引数・戻り値の中身は span にも属性にも入れない(大きさと秘密のため)。
+- 失敗したら span の status を Error にし、文にエラーの表示(`JuizError` の Display)を入れ、`error.type` に `JuizError` の変種の名前(例 `ProcessNotFoundError`)を入れる。他の種類のエラーは `anyhow` の型名の代わりに `_OTHER`。
+- 時間は OTel の SDK が付ける。juiz が自分で時刻を属性に入れない。
+
+### 6.2 Process
+
+`juiz_core/src/processes/implementations/process_impl.rs` の `ProcessImpl` で span を作る。Rust・Python・C++・Haskell・Zig のどの言語の Process も、コンテナの Process も Composite も `ProcessImpl` を通るので、言語の SDK は触らない。
+
+| 入口 | span の名前 | 種類 |
+| --- | --- | --- |
+| `call` | `process.call <名前>` | INTERNAL |
+| `call_partial` | `process.call_partial <名前>` | INTERNAL |
+| `invoke` | `process.invoke <名前>` | INTERNAL |
+| `execute` | `process.execute <名前>` | INTERNAL |
+| `push_by` | `process.push_by <名前>` | INTERNAL |
+
+- `<名前>` は Process の名前(ID の `::` の前の最後の要素、例 `capture0`)。コンテナの Process は `process.call <コンテナの名前>.<名前>`。
+- 同じ Process の入口が、その Process の別の入口の中から呼ばれたとき(`call_partial` → `call`、`execute` → `invoke` → `call`)は、内側の span を作らない。外側の span に属性を足す。1 回の `execute` は span 1 つ。
+- `invoke` がメモを使って本体を呼ばなかったときも span は作り、`juiz.process.memo_hit = true` を付ける。`run_on: updated` で何もしなかった `execute` は `juiz.process.skipped = true` を付ける(conditional-dataflow.md §5.3)。
+- 値なし(none_marked)を返したら `juiz.process.output_none = true`。
+
+| 属性 | 値 |
+| --- | --- |
+| `juiz.process.id` | Process の ID(例 `core://core/process/capture0::capture`) |
+| `juiz.process.type_name` | 型の名前 |
+| `juiz.process.class` | `process` / `container_process`(profile の `class_name`) |
+| `juiz.process.composite` | Composite のとき `true` |
+| `juiz.process.language` | manifest の `language`(#550) |
+| `juiz.container.id` | コンテナの Process のとき、コンテナの ID |
+| `juiz.process.operation` | `call` / `call_partial` / `invoke` / `execute` / `push_by` |
+| `juiz.process.memo_hit` / `skipped` / `output_none` | 上のとおり。当てはまるときだけ付ける |
+| `juiz.composite.case` | Composite の match で選んだ枝(composition.md §3.5、§5.4 の trace と同じ表し方) |
+
+Composite の中の子の Process は、それぞれ子の span になる(Composite の span の下に並ぶ)。
+
+### 6.3 Connection
+
+| 操作 | span の名前 | 種類 | 親 |
+| --- | --- | --- | --- |
+| push(上流の結果を下流へ送る) | `connection.push <接続の名前>` | INTERNAL | 上流の Process の span |
+| pull(下流が上流の値を取りに行く) | `connection.pull <接続の名前>` | INTERNAL | 下流の Process の span |
+
+- push の下流の `push_by`・pull の上流の `invoke` は、この span の子になる。データフローの 1 回の流れが 1 本のトレースになる。
+- 属性: `juiz.connection.id`、`juiz.connection.type`(`push` / `pull`)、`juiz.connection.source.id`・`juiz.connection.destination.id`(Process の ID)、`juiz.connection.arg_name`、接続の `case` で流さなかったとき `juiz.connection.case_matched = false`(conditional-dataflow.md)。
+- 下流が別の System にあるときは、この span の子にブローカーの CLIENT span(§6.6)ができる。
+
+### 6.4 Topic
+
+Topic の publish と受け手の処理は、親子でなく span link でつなぐ(OTel の messaging の考え方)。受け手は複数あり、別のスレッドで動き、受け手の処理は受け手の System の側のトレースに入れたいため。
+
+| 操作 | span の名前 | 種類 |
+| --- | --- | --- |
+| publish(`push`) | `topic.publish <Topic の名前>` | PRODUCER |
+| 外から届いた値を配る(`push_from_external`) | `topic.receive <Topic の名前>` | CONSUMER |
+| 受け手の Process の実行 | `process.push_by <名前>`(§6.2) | INTERNAL |
+
+- publish の span は、publish した Process の span の子。
+- 受け手の Process の span は新しいトレースの根にし、publish の span(外から届いたときは `topic.receive` の span)への link を 1 つ持つ。
+- `topic.receive` の span の親は、ブローカーで運ばれてきた文脈(§7)。送り手の System の publish から、受け手の System の `topic.receive` までが 1 本のトレースになり、そこから受け手の Process へは link でたどる。
+- 属性: `messaging.system = "juiz"`、`messaging.destination.name = <Topic の名前>`、`messaging.operation.type`(`send` / `receive` / `process`)、`messaging.destination.subscription.count`(publish のときの受け手の数)。
+- push の失敗(#301)は、publish の span に event `juiz.topic.push_failed` として付ける(属性 `juiz.topic.subscriber.id`)。受け手を外したときは event `juiz.topic.subscriber_dropped`。
+
+### 6.5 EC
+
+`juiz_core/src/ecs/` の EC(timer_ec・main_loop_ec・one_shot_ec)の 1 周期を span にするかどうかは `ec_spans`(§4.1)で決める。周期の数字は、`ec_spans` によらず必ずメトリクス(§8.2)で取る。
+
+| `ec_spans` | 振る舞い |
+| --- | --- |
+| `off` | 周期の span を作らない。EC から動く Process の span も作らない(EC の下はメトリクスだけ) |
+| `overrun`(既定) | 周期ごとに span を作るが、送るのは処理が周期を超えた回だけ。超えなかった回の span は、その下の Process・Connection の span ごと捨てる |
+| `all` | 周期ごとに span を作り、`sample_ratio` に従って送る |
+
+- span の名前は `ec.cycle <EC の名前>`、種類は INTERNAL、トレースの根。EC が動かす Process の span はその子。
+- 属性: `juiz.ec.id`、`juiz.ec.type_name`(`TimerEC` など)、`juiz.ec.rate.target`(Hz、timer_ec のとき)、`juiz.ec.lateness`(秒、予定の開始時刻からの遅れ)、`juiz.ec.overrun`(bool)。
+- `overrun` の作り方: juiz が自分の SpanProcessor を Batch の手前に挟み、根が `ec.cycle` のトレースの span を、根が閉じるまで EC ごとの箱に溜める。根が `juiz.ec.overrun = true` で閉じたら箱の span を後ろへ流し、そうでなければ捨てる。
+  - 箱は EC ごとに 1 つで、使い回す(周期ごとに割り当てない)。1 周期に溜める span は 1024 個まで。超えた分は捨て、根に `juiz.ec.dropped_spans` を付ける。
+  - `overrun` の周期は `sample_ratio` を見ない(送るかどうかは超えたかどうかで決まる)。
+  - 周期の中でブローカー越しに呼んだ先へは、`traceparent` のサンプルの印を 0 にして送る(§7)。超えたかどうかは呼んだ先ではわからないため、`overrun` のトレースはその System の中だけになる。
+- 1 周期の中で、周期の時間を超えた(次の予定の開始を過ぎた)ことを「超過」と呼ぶ。main_loop_ec・one_shot_ec には周期が無いので、`overrun` では超過にならず、送らない(`all` なら送る)。
+
+### 6.6 ブローカー
+
+ブローカー越しの呼び出しは、呼ぶ側(BrokerProxy)に CLIENT span、受ける側(CRUDBroker の振り分けの入口)に SERVER span を作る。同じプロセスの中のブローカー(core・local)では作らない。
+
+| 側 | span の名前 | 種類 |
+| --- | --- | --- |
+| BrokerProxy の要求 | `<class_name>/<function_name>`(例 `process/call`) | CLIENT |
+| ブローカーが要求を受けたとき | `<class_name>/<function_name>` | SERVER |
+
+| 属性 | 値 |
+| --- | --- |
+| `rpc.system` | `juiz` |
+| `rpc.service` | `class_name`(`process`・`container_process`・`topic`・`system` など) |
+| `rpc.method` | `function_name`(`call`・`execute`・`push`・`profile` など) |
+| `juiz.broker.type` | `http` / `ipc` / `qmp` / `zenoh` / `ros2` / その他のブローカーの `type_name` |
+| `juiz.broker.method` | `create` / `read` / `update` / `delete`(`param` の `method_name`) |
+| `juiz.target.id` | 呼んだ先の ID(`param` の `identifier`)。無ければ付けない |
+| `server.address` / `server.port` | CLIENT のとき、つなぎ先(わかるとき) |
+| `juiz.frame.request.bytes` / `juiz.frame.response.bytes` | JZF1 フレームを使う通り道のとき、フレームの大きさ(共有メモリの本体は含めない) |
+
+- 受ける側の SERVER span の下に、そこから呼んだ Process の span(§6.2)が子として並ぶ。
+- `system/walk`・`profile` のような管理の要求も span になる。量が多い管理画面の定期の読み出しは、`sample_ratio` で減らす。
+- HTTP では、tower-http の `trace` の span は OTel に出さない(`log` の span と OTel の span を 2 つ作らない)。
+
+## 7. 文脈の運び方
+
+### 7.1 形式
+
+W3C Trace Context(`traceparent`・`tracestate`)を使う。OTel の `TraceContextPropagator` で読み書きする。baggage は運ばない(§14)。
+
+- 送る側は、そのときの文脈(CLIENT span)を `traceparent` に書く。サンプルしない文脈でも書く(受け手が親に従うため)。
+- 受ける側は、読めた文脈を SERVER span の親にする。無い・壊れているときは、文脈なし(新しい根)として扱い、エラーにしない。壊れていたときは debug のログを出す。
+- 有効にしていない juiz は、書かず、読んでも使わない。
+
+### 7.2 HTTP
+
+- reqwest の BrokerProxy(`http_broker_proxy.rs`)は、要求のヘッダに `traceparent`(と `tracestate`)を書く。
+- axum のブローカー(`http_broker.rs`)は、ヘッダから読む。
+- 管理画面(webui)のブラウザ側で付けることは、この仕様では決めない(後回し)。付いて来れば読む。
+
+### 7.3 JZF1 フレームの `trace` キー
+
+IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C ABI は、どれも JZF1 フレーム(large-data.md §3)を使う。そのヘッダに省略できるキー `trace` を足す。
+
+```json
+{
+  "id": 17,
+  "kind": "request",
+  "param": {"method_name": "update", "class_name": "process", "function_name": "call",
+            "identifier": "ipc://cam0/process/capture0::capture"},
+  "map": {"gain": {"value": 1.5}},
+  "trace": {"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            "tracestate": "vendor=abc"}
+}
+```
+
+| キー | 必須 | 中身 |
+| --- | --- | --- |
+| `trace.traceparent` | ○ | W3C の `traceparent` の文字列 |
+| `trace.tracestate` | | W3C の `tracestate` の文字列。空なら省く |
+
+- `trace` は `kind: request` のときだけ付ける。応答・エラー応答には付けない。受け手は応答に付いていても無視する。
+- `trace` を `param` に入れない。`param` は CRUDBroker の振り分けの入力で、値をすべて文字列で持ち、Process の引数の扱いとぶつかるおそれがあるため。
+- `trace` の値はオブジェクト。後で他の伝播のキー(baggage など)を足せるようにするため。知らない中のキーは無視する。
+- `tracestate` は W3C の上限(512 文字)を超えたら送る側で落とす。
+- ホストの `juiz_sdk::frame::FrameHeader` に `trace: Option<FrameTrace>` を足す。`skip_serializing_if = "Option::is_none"` で、無ければ出さない。
+
+### 7.4 古い juiz・プラグインとの混在
+
+- `FrameHeader` は `deny_unknown_fields` を付けていないので、古い juiz は `trace` を無視する。新旧の juiz を混ぜて動かせ、古い側でトレースが切れるだけ。
+- C ABI のブローカー(broker-plugin-abi.md)はフレームの中を見ずに運ぶので、qmp・zenoh・ros2 のプラグインは変えなくてよい。ABI の版は上げない。
+- Rust プラグインの C ABI(rust-plugin-abi.md §5)でホストがプラグインの Process を呼ぶときも、ホストは `trace` を付けてよい。今のグルーは読まず(`pose_port` と同じく知らないキーとして無視、rust-plugin-abi.md §8.4)、ABI の版も変えない。プラグインの中の span をつなぐのは対象外(§14)。
+
+### 7.5 ROS 2
+
+- ros2 ブローカーの juiz 同士の通り道(ros2-broker.md §4、DDS-RPC で JZF1 フレームを運ぶ)は、§7.3 のまま `trace` が届く。
+- ROS 2 の topic・service への橋(ros2-broker.md §5 以降)では、文脈を運ばない(Q4)。ROS 2 のメッセージに入れ物が無いため。juiz → ROS は publish の span(§6.4)で終わり、ROS → juiz は `topic.receive` の span が新しい根になる。ROS 2 の側で OTel を使っていても、juiz のトレースとはつながらない。
+
+### 7.6 System の中
+
+- 同じスレッドで進む呼び出しは、OTel の `Context::current()`(スレッドローカル)で親子がつながる。
+- スレッドをまたぐところ(tokio の `spawn_blocking`、EC のスレッド、Topic の受け手へ配るスレッド、C ABI ブローカーの `host->handle` を呼ぶスレッド)では、渡す側で `Context` を取り、受ける側で `attach` しなければならない。場所の洗い出しは Step 2 で行い、この節に書き足す。
+- `Context` を運ぶのは文脈だけ。span の終わりは作ったスレッドで閉じる。
+
+## 8. メトリクス
+
+### 8.1 共通の決まり
+
+- 時間は秒(`s`)の histogram、大きさはバイト(`By`)の histogram、回数は counter(単位 `{call}` などの注記)。OTel の単位の書き方に従う。
+- histogram の境界は OTel の SDK の既定を使わず、ロボットの周期に合わせた境界を決める(秒で 0.0001・0.0005・0.001・0.002・0.005・0.01・0.02・0.05・0.1・0.2・0.5・1・2・5・10)。大きさは 1 KiB から 4 倍ずつ 1 GiB まで。View で付ける。
+- 属性の数は限る。Process・EC・Topic の ID は System の中で数が限られるので付けてよい。引数の値・接続先のポート番号以外の動く値は付けない。
+- 足し込みは呼び出しの道筋で行うが、固定のバケツへの加算だけにし、割り当てをしない。送るのは PeriodicReader(§4.6)。
+
+### 8.2 名前の一覧
+
+| 名前 | 種類 | 単位 | 属性 | 中身 | Step |
+| --- | --- | --- | --- | --- | --- |
+| `juiz.process.duration` | histogram | s | `juiz.process.id`・`juiz.process.operation`・`error.type`(失敗のとき) | Process の 1 回の処理の時間。回数はこの histogram の count で見る | 5 |
+| `juiz.ec.period` | histogram | s | `juiz.ec.id` | 実際の周期(前の回の開始からこの回の開始まで)。平均・ばらつき・p99・最大が見える | 5 |
+| `juiz.ec.execution.duration` | histogram | s | `juiz.ec.id` | 1 回の処理にかかった時間 | 5 |
+| `juiz.ec.lateness` | histogram | s | `juiz.ec.id` | 予定の開始時刻からの遅れ | 5 |
+| `juiz.ec.overrun` | counter | `{cycle}` | `juiz.ec.id` | 処理が周期を超えた回数 | 5 |
+| `juiz.ec.rate.target` | gauge | Hz | `juiz.ec.id` | 設定した周期(比べる基準)。timer_ec のとき | 5 |
+| `juiz.broker.request.duration` | histogram | s | `rpc.service`・`rpc.method`・`juiz.broker.type`・`juiz.broker.side`(`client` / `server`)・`error.type` | ブローカー越しの要求の時間 | 5 |
+| `juiz.broker.frame.size` | histogram | By | `juiz.broker.type`・`juiz.broker.side`・`juiz.frame.kind`(`request` / `response`) | JZF1 フレームの大きさ(共有メモリの本体は含めない) | 5 |
+| `juiz.broker.shm.bytes` | counter | By | `juiz.broker.type` | 共有メモリで渡した本体のバイト数(large-data.md §6) | 5 |
+| `juiz.topic.publish` | counter | `{message}` | `messaging.destination.name` | publish した回数 | 5 |
+| `juiz.topic.push.failures` | counter | `{failure}` | `messaging.destination.name`・`juiz.topic.subscriber.id` | 受け手への push の失敗(#301 の数え上げ) | 5 |
+| `juiz.topic.subscriber.dropped` | counter | `{subscriber}` | `messaging.destination.name` | 失敗が続いて外した受け手の数(#301) | 5 |
+
+- EC の数字は周期ごとに送らない。プロセスの中で足し込み、exporter が間隔(§4.3)ごとにまとめて送る。1 kHz の EC でも送る量は変わらない。
+- `metrics: true` でも `traces: false` は許す(逆も)。EC の数字はトレースの有無と関係なく取る。
+
+## 9. ログ
+
+- `log` のログを、今の env_logger(標準エラー)に加えて OTel のログにも流す(`opentelemetry-appender-log`)。env_logger の出力は変えない。
+- OTel に流すログの段階は、`log` の最大の段階(`RUST_LOG`)と同じ。別の段階は決めない。
+- 流すときの `Context::current()` に span があれば、そのログに trace_id・span_id を付ける。
+- `logs: true` のときだけ流す。`logs: false`(既定)なら橋を付けない。
+- juiz_app の `try_init`(`juiz_app/src/lib.rs`)の前後で env_logger と橋を 1 つのロガーにまとめる。`log` は大域のロガーが 1 つなので、両方へ配るロガーを juiz が持つ。
+- OTel の SDK そのものが出すログ(exporter の失敗など)を OTel のログに流してはならない(送れないときに回り続けるため)。
+
+## 10. 失敗とコスト
+
+### 10.1 呼び出しの道筋のコスト
+
+- 有効にしていないとき(feature 無し、または `enable: false`)の `process call` の増え方は、測ってわからない程度でなければならない。Step 1 で測り、増え方が 1% を超えたら薄い口を直す。
+- 有効でサンプルしない span(`sample_ratio` で落ちた、`ec_spans: off` の EC の下)は、OTel API の非記録の span で、属性を組み立てない。属性の文字列を作るのは記録する span のときだけにする。
+
+### 10.2 サンプル
+
+- `sample_ratio` は根の span だけに効く。親のある span は親の印に従う(ParentBased)。ブローカーで届いた親(§7)も同じ。
+- 例外は `ec_spans: overrun` の周期(§6.5)。
+
+### 10.3 exporter の失敗
+
+- collector につながらない・送れないときは、警告をログに出す。同じ種類の警告は 1 分に 1 回まで。
+- 送れない span・ログは BatchProcessor の上限(OTel の既定、`OTEL_BSP_MAX_QUEUE_SIZE` など)で落とす。呼び出しの道筋を待たせてはならない。
+- 初期化(exporter の作成)に失敗したときは、警告を出して OTel を無効のまま起動を続ける(§4.5 の値の誤りはエラー)。
+
+## 11. テスト
+
+| Step | 確かめること | 場所 |
+| --- | --- | --- |
+| 1 | feature 有り無しでビルドが通る。in-memory の span exporter で Process の span が出る(§6.2 の名前・属性・内側を作らない規則)。conf の読み方(§4、優先順位・知らないキー・誤り) | juiz_core の単体テスト |
+| 2 | Connection の push・pull の親子、Topic の publish と受け手の link、スレッドをまたいでも親子が切れない | juiz_core の単体テスト |
+| 3 | 2 つの System を HTTP でつなぎ、呼んだ側と呼ばれた側が 1 本のトレースになる | juiz_core の統合テスト(`tests/integration`) |
+| 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`。broker_suite に伝播の確かめを足し、tcp_test_broker で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本 | juiz_sdk・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
+| 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方 | juiz_core の単体テスト |
+| 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない | juiz_core の単体テスト |
+
+collector を立てたテスト(docker)は CI に入れない。Step 7 で手で確かめ、画面の写しを残す。
+
+## 12. 互換性
+
+- 既定はどれもオフなので、今の conf・コマンド・ブローカーはそのまま動く。
+- JZF1 のヘッダに `trace` を足すだけで、フレームの版(`JZF1`)・ブローカーのプラグインの ABI の版・Rust プラグインの ABI の版は変えない(§7.4)。
+- `system/profile` に `option.telemetry` が出るのは足すだけ。
+- 依存の `opentelemetry*` が 1.0 前なので、版上げで API が変わったら薄い口の中で吸収し、差し込む側には出さない。
+
+## 13. Step との対応
+
+| Step | issue | 中身 | この文書 |
+| --- | --- | --- | --- |
+| 0 | #710 | この仕様書 | 全部 |
+| 1 | #711 | 土台: feature、薄い口、conf と `--otel`、exporter(gRPC・HTTP)、初期化と終了、測定、Process の span | §3・§4・§5・§6.1・§6.2・§10 |
+| 2 | #712 | System の中の伝播: Connection、Topic、スレッドをまたぐところ | §6.3・§6.4・§7.6 |
+| 3 | #713 | HTTP の伝播と 2 System の統合テスト | §6.6・§7.2 |
+| 4 | #714 | JZF1 フレームの `trace`、IPC・C ABI ブローカーのホスト側 | §7.3〜§7.5 |
+| 5 | #715 | メトリクス、EC の span(`ec_spans`) | §6.5・§8 |
+| 6 | #716 | ログ | §9 |
+| 7 | #717 | 配布(リリース・pip に `otel`)と公式サイトの手順(docker compose で collector + Jaeger) | §3.3 |
+| 8(任意) | #718 | 言語の SDK: Python の Process の中の span を juiz の span の子にする | §14 |
+
+Step 1〜4 でトレースが一通りそろい、4 の後で一度区切って版を出す(Q1)。5・6 は 1 の後ならどの順でもよい。
+
+EC の span(§6.5)は周期の数字と同じ場所を触るので Step 5 で入れる。Step 1〜4 の間は、EC から動く Process の span は `ec_spans: off` と同じく作らない。
+
+## 14. 対象外
+
+- collector・Jaeger などを juiz に同梱すること(docker compose の例だけ公式サイトに置く、Step 7)。
+- 管理画面(webui)にトレースを表示すること、webui のブラウザから `traceparent` を付けること。
+- `log` から `tracing` への乗り換え。
+- baggage の伝播。
+- ROS 2 の topic・service の先への伝播、ROS 2 の中のトレース(ros2_tracing)との結合(§7.5)。
+- 言語の SDK(Python・C++・Haskell・Zig)の中や、Rust プラグインの中で作った span を juiz の span につなぐこと。Python は Step 8(任意)で、ほかは要望が出てから。
+- 引数・戻り値の中身を span やログに記録すること。

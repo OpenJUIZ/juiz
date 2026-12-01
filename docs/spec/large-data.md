@@ -115,6 +115,7 @@ HTTP の時間の約 8 割が PNG の圧縮と展開なので、A で PNG をや
 | `option` | 応答のカプセルのオプション(`CapsulePtr::set_option` で付けたもの)。無ければ省いてよい。要求の経路(`class_name`・`function_name` など)は入れない。結果は HTTP で受け取ったものと同じにする(#277) |
 | `bodies` | 本体の説明の配列(§3.4)。本体が無ければ省いてよい |
 | `error` | エラーの内容。受け手の BrokerProxy は `JuizError::BrokerProxyRemoteError { class_name, function_name, message }` にする(#231 と同じ) |
+| `trace` | (#710 で追加)要求だけに付ける、省略できるトレースの文脈 `{"traceparent": "...", "tracestate": "..."}`。W3C Trace Context の文字列。読み方・書き方・古い juiz との混在は telemetry.md §7.3・§7.4。無ければ省く |
 
 `param` と `map` を今の形に合わせるのは、受け手の `CRUDBroker` の処理(`on_value_request` と同じ振り分け)をそのまま使うため。受け手は `Value` を経由せずに `CapsuleMap` を組み立て、画像のカプセルを直接入れなければならない。
 
