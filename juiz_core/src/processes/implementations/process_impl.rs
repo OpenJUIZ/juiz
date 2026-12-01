@@ -17,6 +17,7 @@ use juiz_sdk::utils::{check_manifest_before_call, fill_default_arguments};
 use super::inlet::Inlet;
 use super::outlet::Outlet;
 use crate::processes::{ProcessBodyFunctionTrait, ProcessBodyFunctionType};
+use crate::telemetry::{self, ProcessMark, ProcessOperation, ProcessSpanInfo};
 //use crate::manifests::ProcessManifest;
 
 pub struct ProcessImpl {
@@ -35,6 +36,8 @@ pub struct ProcessImpl {
     output_optional: bool,
     /// 直近の結果が値なしだったか (§4.4)。読み出しロックのまま書くので AtomicBool
     last_output_none: AtomicBool,
+    /// span の名前と属性 (docs/spec/telemetry.md §6.2)。feature otel が無ければ大きさ 0
+    span_info: ProcessSpanInfo,
 }
 
 impl std::fmt::Debug for ProcessImpl {
@@ -106,11 +109,13 @@ impl ProcessImpl {
         // 名前の無い manifest (インスタンスの manifest でないもの) はここでエラーにする
         let process_profile: ProcessProfile = manifest.clone().try_into()?;
         log::debug!("ProcessImplオブジェクト (prof={process_profile:}) を作成します。");
+        let identifier = manifest.identifier()?;
         Ok(Self {
             //core: ObjectCore::create(class_name, manifest.type_name.clone(), manifest.name.as_ref().unwrap()),
             function: func,
             passthrough_function: None,
-            identifier: manifest.identifier()?, //identifier_from_manifest("core", "core", "Process", &manifest)?,
+            span_info: ProcessSpanInfo::new(&manifest, &identifier),
+            identifier, //identifier_from_manifest("core", "core", "Process", &manifest)?,
             outlet: Outlet::new(manifest.name.as_ref().unwrap().as_str(), manifest.use_memo),
             inlets: Self::create_inlets(&manifest),
             output_optional: crate::types::is_optional_schema(manifest.output_schema.as_ref()),
@@ -272,6 +277,7 @@ impl ProcessImpl {
     /// memo は書き換えない (docs/spec/conditional-dataflow.md §4.1・§4.4)
     fn run(&self, inputs: Option<CapsuleMap>) -> JuizResult<CapsulePtr> {
         let Some(args) = inputs else {
+            self.span_info.mark(ProcessMark::OutputNone);
             self.last_output_none.store(true, Ordering::Release);
             return Ok(CapsulePtr::none_marked());
         };
@@ -281,6 +287,7 @@ impl ProcessImpl {
                 "ProcessImpl({}): 戻り値が null なので値なしにします",
                 &self.identifier
             );
+            self.span_info.mark(ProcessMark::OutputNone);
             self.last_output_none.store(true, Ordering::Release);
             return Ok(CapsulePtr::none_marked());
         }
@@ -289,18 +296,9 @@ impl ProcessImpl {
     }
 }
 
-impl Process for ProcessImpl {
-    fn profile(&self) -> JuizResult<ProcessProfile> {
-        // インスタンスの manifest に、引数ごとの今の値 (拘束値) を添える (issue #112)
-        let mut profile: ProcessProfile = self.manifest.clone().try_into()?;
-        for inlet in self.inlets.iter() {
-            profile.set_argument_value(inlet.name(), inlet.current_value());
-        }
-        profile.last_output_none = self.last_output_none.load(Ordering::Acquire);
-        Ok(profile)
-    }
-
-    fn call(&self, args: RequestMap) -> JuizResult<ResponsePtr> {
+/// Process の入口の中身。trait の入口は span を作ってからここを呼ぶ (docs/spec/telemetry.md §6.2)
+impl ProcessImpl {
+    fn call_body(&self, args: RequestMap) -> JuizResult<ResponsePtr> {
         log::trace!("【呼出】ProcessImpl({:})::call({args})", self.identifier());
         // 省かれた引数は manifest の既定値で補う (issue #265)
         let args = fill_default_arguments(&self.manifest, args);
@@ -323,11 +321,7 @@ impl Process for ProcessImpl {
             })
     }
 
-    /// 渡されなかった引数を inlet のバッファの値で補って call する (issue #83)。
-    ///
-    /// バッファにも無い引数は call の中で manifest の既定値で補われる (issue #265)。
-    /// バッファは書き換えず、Pull 型の接続も pull せず、結果は outlet に書かず下流へも push しない。
-    fn call_partial(&self, args: RequestMap) -> JuizResult<ResponsePtr> {
+    fn call_partial_body(&self, args: RequestMap) -> JuizResult<ResponsePtr> {
         log::trace!(
             "【呼出】ProcessImpl({:})::call_partial({args})",
             self.identifier()
@@ -344,7 +338,7 @@ impl Process for ProcessImpl {
         self.call(args)
     }
 
-    fn is_updated(&self) -> JuizResult<bool> {
+    fn is_updated_body(&self) -> JuizResult<bool> {
         log::trace!("【呼出】ProcessImpl({})::is_updated()", self.identifier());
         // 一度も値を出していない Process が値なしを返し続けても、毎回 updated にならないようにする。
         // use_memo: false なら memo はいつも空なので、今のとおり毎回 updated (conditional-dataflow.md §4.4)
@@ -367,10 +361,7 @@ impl Process for ProcessImpl {
         Ok(false)
     }
 
-    /// invokeする
-    ///
-    /// inletから入力を受け取ってcallをして、出力を得る。無事に出力が得られたらmemoに書き込む。
-    fn invoke<'b>(&'b self) -> JuizResult<ResponsePtr> {
+    fn invoke_body(&self) -> JuizResult<ResponsePtr> {
         log::trace!("【呼出】Processimpl({})::invoke()", self.identifier());
         if self.is_updated()? {
             log::debug!(
@@ -394,6 +385,7 @@ impl Process for ProcessImpl {
             Ok(CapsulePtr::none_marked())
         } else {
             log::debug!("【invoke】memoが有効です。memoを使います。");
+            self.span_info.mark(ProcessMark::MemoHit);
             log::trace!("【完了】Processimpl({})::invoke()", self.identifier());
             Ok(self.outlet.memo().clone())
         }
@@ -409,7 +401,7 @@ impl Process for ProcessImpl {
     //    return Ok(self.outlet.set_value(self.call(self.collect_values_exclude(arg_name, value))?));
     //}
 
-    fn execute(&self) -> JuizResult<ResponsePtr> {
+    fn execute_body(&self) -> JuizResult<ResponsePtr> {
         log::trace!("【呼出】Processimpl({})::execute()", self.identifier());
         // run_on: updated で新しい入力がなければ何もしない。本体を呼ばず、memo も
         // last_output_none も変えず、下流へ送り直さない (docs/spec/conditional-dataflow.md §5.3)
@@ -418,6 +410,7 @@ impl Process for ProcessImpl {
                 "【完了】Processimpl({})::execute()。新しい入力がないので何もしません。",
                 self.identifier()
             );
+            self.span_info.mark(ProcessMark::Skipped);
             return Ok(CapsulePtr::none_marked());
         }
         self.outlet.push(
@@ -436,11 +429,69 @@ impl Process for ProcessImpl {
         )
     }
 
-    fn push_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
+    fn push_by_body(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】ProcessImpl::push_by({}) called", self.identifier());
         self.inlet(arg_name)?.store(value.clone());
         let v = self.run(self.collect_inputs(Some((arg_name, &value))))?;
         self.outlet.push(v)
+    }
+}
+
+impl Process for ProcessImpl {
+    fn profile(&self) -> JuizResult<ProcessProfile> {
+        // インスタンスの manifest に、引数ごとの今の値 (拘束値) を添える (issue #112)
+        let mut profile: ProcessProfile = self.manifest.clone().try_into()?;
+        for inlet in self.inlets.iter() {
+            profile.set_argument_value(inlet.name(), inlet.current_value());
+        }
+        profile.last_output_none = self.last_output_none.load(Ordering::Acquire);
+        Ok(profile)
+    }
+
+    fn call(&self, args: RequestMap) -> JuizResult<ResponsePtr> {
+        let span = telemetry::process_span(&self.span_info, ProcessOperation::Call);
+        let r = self.call_body(args);
+        span.record(&r);
+        r
+    }
+
+    /// 渡されなかった引数を inlet のバッファの値で補って call する (issue #83)。
+    ///
+    /// バッファにも無い引数は call の中で manifest の既定値で補われる (issue #265)。
+    /// バッファは書き換えず、Pull 型の接続も pull せず、結果は outlet に書かず下流へも push しない。
+    fn call_partial(&self, args: RequestMap) -> JuizResult<ResponsePtr> {
+        let span = telemetry::process_span(&self.span_info, ProcessOperation::CallPartial);
+        let r = self.call_partial_body(args);
+        span.record(&r);
+        r
+    }
+
+    fn is_updated(&self) -> JuizResult<bool> {
+        self.is_updated_body()
+    }
+
+    /// invokeする
+    ///
+    /// inletから入力を受け取ってcallをして、出力を得る。無事に出力が得られたらmemoに書き込む。
+    fn invoke<'b>(&'b self) -> JuizResult<ResponsePtr> {
+        let span = telemetry::process_span(&self.span_info, ProcessOperation::Invoke);
+        let r = self.invoke_body();
+        span.record(&r);
+        r
+    }
+
+    fn execute(&self) -> JuizResult<ResponsePtr> {
+        let span = telemetry::process_span(&self.span_info, ProcessOperation::Execute);
+        let r = self.execute_body();
+        span.record(&r);
+        r
+    }
+
+    fn push_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
+        let span = telemetry::process_span(&self.span_info, ProcessOperation::PushBy);
+        let r = self.push_by_body(arg_name, value);
+        span.record(&r);
+        r
     }
 
     fn get_output(&self) -> ResponsePtr {

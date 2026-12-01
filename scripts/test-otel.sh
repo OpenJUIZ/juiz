@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# OpenTelemetry (juiz_core / juiz_app の feature otel・otel-http、docs/spec/telemetry.md) のテストを、
+# 手元と CI で同じ手順で実行する。
+#
+# feature は既定オフなので scripts/test.sh では扱わない (feature が無いときのテストは scripts/test.sh の juiz_core の単体テストに入る)。
+# CI では test-linux.yml の otel ジョブがこれを実行する (issue #711)。collector は立てない (telemetry.md §11)。
+#
+#   1. juiz_core (feature otel) の単体テストのうち telemetry:: (in-memory の exporter で Process の span を確かめる)
+#   2. feature otel-http を足しても juiz_core・juiz_app がビルドできること
+#
+# 使い方:
+#   scripts/test-otel.sh             # すべて
+#   scripts/test-otel.sh --verbose   # cargo に渡す引数
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+step() {
+    printf '\n==> %s\n' "$*"
+}
+
+step "juiz_core (feature otel) の telemetry:: のテスト"
+cargo test "$@" -p juiz_core --features otel --lib -- telemetry::
+
+step "feature otel-http で juiz_core・juiz_app をビルドする"
+cargo check "$@" -p juiz_core --features otel-http
+cargo check "$@" -p juiz_app --features otel-http

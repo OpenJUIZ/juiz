@@ -57,6 +57,10 @@ pub(crate) struct RunOptions {
     pub advertise: bool,
     /// `--peer <URL>`(知っている juiz、docs/spec/naming.md §10・§12)
     pub peers: Vec<String>,
+    /// `--otel`(docs/spec/telemetry.md §4.2)
+    pub otel: bool,
+    /// `--otel-endpoint <URL>`(docs/spec/telemetry.md §4.2)
+    pub otel_endpoint: Option<String>,
     /// `--launched`(§17.3)。関連付けからの起動と、基礎を別窓で起動するとき(§15.7)に付く。窓のタイトルと止め方を出し、エラーで終わったら待つ
     #[allow(dead_code)]
     pub launched: bool,
@@ -246,6 +250,7 @@ fn start(prepared: &Prepared, conf: &Path, opts: &RunOptions, data: &Path) -> Re
     if opts.advertise {
         juiz_core::naming::set_advertise_option(&mut manifest, true);
     }
+    crate::apply_otel_args(&mut manifest, opts.otel, opts.otel_endpoint.as_deref())?;
     // ポートと IPC 名の事前確認(§15.2)
     let ctx = precheck::Context {
         name: m.name.clone(),

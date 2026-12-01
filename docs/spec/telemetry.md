@@ -47,13 +47,28 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 - OTLP/HTTP のクライアントは自分で書かない。opentelemetry-otlp の `hyper-client` で、juiz にある hyper 1 を使って送る。reqwest の 2 つ目の版が入らないことを Step 1 で確かめる。入るなら、`otel-http` のときだけ重複を受け入れ、Step 1 の PR に書く。
 - 版は 2026-11-30 時点の `opentelemetry*` 0.33 系(MSRV 1.75)。1.0 前で API が変わりうるので、版はワークスペースの `Cargo.toml` で 1 か所にそろえる。
 - juiz_app(`juiz` コマンド)・juiz の Python の wheel(juiz-cli)にも同じ名前の feature を通す。
+- 依存は使う Step で足す。Step 1(#711)で入れたのは `opentelemetry`・`opentelemetry_sdk`・`opentelemetry-otlp` の `trace` だけ。`metrics`・`logs` の feature と `opentelemetry-appender-log` は、それを使う Step 5・6 で足す。
+- 増える依存(Step 1、`cargo tree -e normal`): `otel` で 23 クレート(opentelemetry 3 つと opentelemetry-proto、tonic 3 つ、prost 3 つ、rand 0.9 とその仲間、thiserror 2 など)。`otel-http` は、さらに `opentelemetry-http` の 1 つだけ。hyper・h2・tower・tokio は juiz にあるものを使い、reqwest の 2 つ目の版は入らない。
 
 ### 3.2 薄い口 `juiz_core::telemetry`
 
 - 差し込む側(Process・Connection・Topic・EC・ブローカー)は `#[cfg(feature = "otel")]` を書かない。`juiz_core::telemetry` の関数と型だけを使う。
 - feature `otel` が無いビルドでは、`telemetry` の関数は何もせず、型は中身の無い型(大きさ 0)にする。呼び出しの道筋に割り当てや時刻の読み取りを足してはならない。
 - feature があっても有効にしていない(§4 の `enable: false`)ときは、OTel の既定の何もしない provider のまま。span を作る呼び出しは OTel API の非記録の span を返すだけにする。
-- 文脈の運び出し・運び入れ(§7)も薄い口で行う(`telemetry::inject_frame(&mut FrameHeader)`・`telemetry::extract_http(&HeaderMap)` のような形)。名前は Step 1 で決める。
+- 文脈の運び出し・運び入れ(§7)も薄い口で行う(`telemetry::inject_frame(&mut FrameHeader)`・`telemetry::extract_http(&HeaderMap)` のような形)。名前はそれを入れる Step 3・4 で決める。
+- Step 1 で決めた口(`juiz_core::telemetry`):
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `init(&manifest, uuid)` / `shutdown()` | §4.6 の初期化と終了。`System::setup` の初めと `System` を止めるときに呼ぶ |
+  | `telemetry_conf` / `resolve` / `set_enable_option` / `set_endpoint_option` | §4 の conf・環境変数・引数の読み方 |
+  | `ProcessSpanInfo::new(&manifest, &id)` | Process ごとに 1 度だけ span の名前と属性を作っておく(呼び出しのたびに文字列を組み立てない) |
+  | `process_span(&info, ProcessOperation)` | §6.2 の span を始める。戻り値を落とすと閉じる。`record(&result)` で失敗を書く |
+  | `ProcessSpanInfo::mark(ProcessMark)` | `memo_hit`・`skipped`・`output_none` を今の span に足す |
+  | `ec_scope()` | 持っている間、そのスレッドで Process の span を作らない(§13: Step 5 までの EC の下) |
+  | `install_tracer_provider` / `uninstall_tracer_provider` | テスト・ベンチマークで provider を直接渡す口(§4.6、feature `otel` のときだけ) |
+
+- feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
 ### 3.3 配布
 
@@ -168,6 +183,8 @@ OTel の標準の環境変数も効く。優先の順は次のとおり(上が�
 ### 6.1 共通の決まり
 
 - 属性の名前は、OTel の semantic conventions にあるものはそれを使い、juiz に固有のものは `juiz.` で始める。semantic conventions の RPC・messaging はまだ安定版でないので、Step 1 で使う版(`opentelemetry-semantic-conventions` の版)を決め、この節に書き足す。
+  - 決めた版(Step 1、#711): semantic conventions **1.42.0**(`opentelemetry-semantic-conventions` 0.33.1 の `SCHEMA_URL`)。juiz の tracer の InstrumentationScope(名前 `juiz`、版は juiz の版)の schema_url に `https://opentelemetry.io/schemas/1.42.0` を付ける。`opentelemetry-semantic-conventions` のクレートは依存に入れず、名前は文字列で書く。
+  - 1.42.0 では §6.6 の `rpc.system` が `rpc.system.name` に改められている。§6.6 の属性は Step 3(#713)で 1.42.0 の名前に合わせて直す。
 - span の名前は数が限られるもの(種類と名前)にし、引数の値・時刻・連番を入れない。Process・Topic・EC の名前は System の中で数が限られるので入れてよい。
 - 引数・戻り値の中身は span にも属性にも入れない(大きさと秘密のため)。
 - 失敗したら span の status を Error にし、文にエラーの表示(`JuizError` の Display)を入れ、`error.type` に `JuizError` の変種の名前(例 `ProcessNotFoundError`)を入れる。他の種類のエラーは `anyhow` の型名の代わりに `_OTHER`。
@@ -200,7 +217,7 @@ OTel の標準の環境変数も効く。優先の順は次のとおり(上が�
 | `juiz.container.id` | コンテナの Process のとき、コンテナの ID |
 | `juiz.process.operation` | `call` / `call_partial` / `invoke` / `execute` / `push_by` |
 | `juiz.process.memo_hit` / `skipped` / `output_none` | 上のとおり。当てはまるときだけ付ける |
-| `juiz.composite.case` | Composite の match で選んだ枝(composition.md §3.5、§5.4 の trace と同じ表し方) |
+| `juiz.composite.case` | Composite の match で選んだ枝(composition.md §3.5、§5.4 の trace と同じ表し方)。match の評価(条件付きデータフロー Step 6.1、#720)が入った後に付ける。Step 1 では付けない |
 
 Composite の中の子の Process は、それぞれ子の span になる(Composite の span の下に並ぶ)。
 

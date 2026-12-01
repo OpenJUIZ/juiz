@@ -133,6 +133,19 @@ struct Args {
     peer: Vec<String>,
 
     #[arg(
+        long = "otel",
+        help = "Send traces to an OpenTelemetry collector by OTLP (option.telemetry.enable: true). Needs a juiz built with the feature otel. The endpoint is option.telemetry.endpoint, --otel-endpoint, OTEL_EXPORTER_OTLP_ENDPOINT or http://localhost:4317."
+    )]
+    otel: bool,
+
+    #[arg(
+        long = "otel-endpoint",
+        value_name = "URL",
+        help = "Where to send OpenTelemetry data by OTLP (ex., http://localhost:4317). Overrides option.telemetry.endpoint. Used with --otel or option.telemetry.enable: true."
+    )]
+    otel_endpoint: Option<String>,
+
+    #[arg(
         long = "namespace",
         help = "Default namespace of the system. Overrides 'namespace' in the system definition file (ex., robot1). Use '/' for the root."
     )]
@@ -411,6 +424,14 @@ enum SubCommands {
         /// A juiz to ask for the dependencies and names (ex., http://192.168.0.10:8000). Added to option.naming.peers. Can be written more than once.
         #[arg(long = "peer", value_name = "URL")]
         peer: Vec<String>,
+
+        /// Send traces to an OpenTelemetry collector by OTLP (option.telemetry.enable: true). Needs the feature otel.
+        #[arg(long = "otel")]
+        otel: bool,
+
+        /// Where to send OpenTelemetry data by OTLP (ex., http://localhost:4317). Overrides option.telemetry.endpoint.
+        #[arg(long = "otel-endpoint", value_name = "URL")]
+        otel_endpoint: Option<String>,
 
         /// Started from the file association or another window (not for users to type).
         #[arg(long = "launched", hide = true)]
@@ -957,6 +978,8 @@ fn package_command(args: &Args) -> Option<JuizResult<()>> {
             no_register,
             advertise,
             peer,
+            otel,
+            otel_endpoint,
             launched,
         } => Some(package::run::run_package(&package::run::RunOptions {
             package: package.clone(),
@@ -976,6 +999,8 @@ fn package_command(args: &Args) -> Option<JuizResult<()>> {
             no_register: *no_register || args.no_register,
             advertise: *advertise || args.advertise,
             peers: args.peer.iter().chain(peer.iter()).cloned().collect(),
+            otel: *otel || args.otel,
+            otel_endpoint: otel_endpoint.clone().or_else(|| args.otel_endpoint.clone()),
             launched: *launched,
         })),
         SubCommands::Install { package, launched } => Some((|| {
@@ -1084,6 +1109,7 @@ fn run(mut args: Args) -> JuizResult<()> {
         juiz_core::naming::set_advertise_option(&mut manifest, true);
     }
     juiz_core::naming::peers::add_peers_option(&mut manifest, &args.peer);
+    apply_otel_args(&mut manifest, args.otel, args.otel_endpoint.as_deref())?;
     // ポートが使用中のときの扱い (docs/spec/app-package.md §16.2)
     juiz_core::port_policy::override_port_policy(
         &mut manifest,
@@ -1217,4 +1243,21 @@ mod tests {
         assert!(add_ipc_broker(jvalue!([]), Some("cam0")).is_err());
         assert!(add_ipc_broker(jvalue!({ "brokers": "x" }), Some("cam0")).is_err());
     }
+}
+
+/// `--otel`・`--otel-endpoint` を conf の `option.telemetry` に書く (docs/spec/telemetry.md §4.2)。引数は conf より優先する
+pub(crate) fn apply_otel_args(
+    manifest: &mut juiz_core::prelude::Value,
+    otel: bool,
+    endpoint: Option<&str>,
+) -> juiz_core::prelude::JuizResult<()> {
+    if otel {
+        juiz_core::telemetry::set_enable_option(manifest, true);
+    }
+    if let Some(e) = endpoint {
+        juiz_core::telemetry::check_endpoint(e)
+            .map_err(|err| juiz_core::anyhow::anyhow!("--otel-endpoint {e}: {err}"))?;
+        juiz_core::telemetry::set_endpoint_option(manifest, e);
+    }
+    Ok(())
 }

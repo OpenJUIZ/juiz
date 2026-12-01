@@ -48,6 +48,10 @@ mdns-sd = { version = "0.21.7", default-features = false, features = ["logging"]
 litrs = "0.4.1"
 log = "0.4.20"
 mopa = "0.2.2"
+# OpenTelemetry (docs/spec/telemetry.md §3、juiz_core の feature otel / otel-http)。1.0 前なので版はここ 1 か所でそろえる
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "grpc-tonic"] }
 
 
 

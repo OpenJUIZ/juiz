@@ -447,6 +447,16 @@ impl JuizObject for CoreBroker {
         if let Some(package) = self.worker().store().manifest_ref().get("package") {
             get_hashmap_mut(&mut v)?.insert("package".to_owned(), package.clone());
         }
+        // OTel の決めた値 (docs/spec/telemetry.md §4.1)。option.telemetry を書いたときだけ
+        if let Some(t) = self
+            .worker()
+            .store()
+            .manifest_ref()
+            .get("option")
+            .and_then(|o| o.get("telemetry"))
+        {
+            get_hashmap_mut(&mut v)?.insert("option".to_owned(), jvalue!({ "telemetry": t }));
+        }
         Ok(v)
     }
 }
