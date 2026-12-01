@@ -208,6 +208,11 @@ fn noop_types_are_zero_sized() {
     assert_eq!(std::mem::size_of::<ProcessSpanInfo>(), 0);
     assert_eq!(std::mem::size_of::<ProcessSpan>(), 0);
     assert_eq!(std::mem::size_of::<EcScope>(), 0);
+    assert_eq!(std::mem::size_of::<ConnectionSpanInfo>(), 0);
+    assert_eq!(std::mem::size_of::<ConnectionSpan>(), 0);
+    assert_eq!(std::mem::size_of::<TopicReceive>(), 0);
+    assert_eq!(std::mem::size_of::<TraceContext>(), 0);
+    assert_eq!(std::mem::size_of::<TraceContextGuard>(), 0);
     // enable: true でも警告を出して起動は止めない (§4.4)
     let s = init(&jvalue!({"option": {"telemetry": {"enable": true}}}), "u").unwrap();
     assert!(s.unwrap().enable);
@@ -426,5 +431,291 @@ mod otel_spans {
             ProcessOperation::Call,
         );
         assert!(span.is_none_for_test());
+    }
+
+    // ---- Step 2 (#712): Connection・Topic・スレッドをまたぐ文脈 (§6.3・§6.4・§7.6) ----
+
+    use crate::connections::connect;
+    use crate::topics::TopicPtr;
+    use juiz_sdk::connections::{ConnectionManifest, ConnectionType};
+
+    fn link(src: &ProcessPtr, dst: &ProcessPtr, arg: &str, t: ConnectionType) {
+        let m = ConnectionManifest::new(t, src.identifier(), arg.to_owned(), dst.identifier());
+        connect(src.clone(), dst.clone(), &m).unwrap();
+    }
+
+    fn find<'a>(spans: &'a [SpanData], name: &str) -> &'a SpanData {
+        spans
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("{name} is not in {:?}", names_of(spans)))
+    }
+
+    fn names_of(spans: &[SpanData]) -> Vec<String> {
+        spans.iter().map(|s| s.name.to_string()).collect()
+    }
+
+    fn is_child(c: &SpanData, p: &SpanData) {
+        assert_eq!(
+            c.parent_span_id,
+            p.span_context.span_id(),
+            "{} under {}",
+            c.name,
+            p.name
+        );
+        assert_eq!(c.span_context.trace_id(), p.span_context.trace_id());
+    }
+
+    #[test]
+    fn push_connection_is_between_upstream_and_downstream() {
+        let a = new_inc("o2pusha");
+        let b = new_inc("o2pushb");
+        link(&a, &b, "v", ConnectionType::Push);
+        let spans = collect(Sampler::AlwaysOn, "o2push", || {
+            a.lock().unwrap().execute().unwrap();
+        });
+        let pa = find(&spans, "process.execute o2pusha");
+        let c = find(&spans, "connection.push o2pusha->o2pushb.v");
+        let pb = find(&spans, "process.push_by o2pushb");
+        assert_eq!(pa.parent_span_id, SpanId::INVALID);
+        is_child(c, pa);
+        is_child(pb, c);
+        assert_eq!(c.span_kind, SpanKind::Internal);
+        assert_eq!(attr(c, "juiz.connection.type").unwrap().as_str(), "push");
+        assert_eq!(attr(c, "juiz.connection.arg_name").unwrap().as_str(), "v");
+        let src: String = a.identifier().into();
+        let dst: String = b.identifier().into();
+        assert_eq!(
+            attr(c, "juiz.connection.source.id").unwrap().as_str(),
+            src.as_str()
+        );
+        assert_eq!(
+            attr(c, "juiz.connection.destination.id").unwrap().as_str(),
+            dst.as_str()
+        );
+        assert!(attr(c, "juiz.connection.id")
+            .unwrap()
+            .as_str()
+            .starts_with("connection://"));
+        assert!(attr(c, "juiz.connection.case_matched").is_none());
+        assert_eq!(c.status, Status::Unset);
+    }
+
+    #[test]
+    fn pull_connection_is_between_downstream_and_upstream() {
+        let a = new_inc("o2pulla");
+        let b = new_inc("o2pullb");
+        link(&a, &b, "v", ConnectionType::Pull);
+        let spans = collect(Sampler::AlwaysOn, "o2pull", || {
+            b.lock().unwrap().invoke().unwrap();
+        });
+        let pb = find(&spans, "process.invoke o2pullb");
+        let c = find(&spans, "connection.pull o2pulla->o2pullb.v");
+        let pa = find(&spans, "process.invoke o2pulla");
+        is_child(c, pb);
+        is_child(pa, c);
+        assert_eq!(attr(c, "juiz.connection.type").unwrap().as_str(), "pull");
+        // Pull の接続は送る側 (上流の execute) で span を作らない
+        let spans = collect(Sampler::AlwaysOn, "o2pull", || {
+            a.lock().unwrap().execute().unwrap();
+        });
+        assert_eq!(names_of(&spans), vec!["process.execute o2pulla"]);
+    }
+
+    #[test]
+    fn topic_publish_links_to_subscribers() {
+        let topic = TopicPtr::new("o2ns/topic", uuid::Uuid::new_v4());
+        let tp = topic.process_ptr();
+        let p = new_inc("o2pub");
+        let s1 = new_inc("o2sub1");
+        let s2 = new_inc("o2sub2");
+        link(&p, &tp, "input", ConnectionType::Push);
+        link(&tp, &s1, "v", ConnectionType::Push);
+        link(&tp, &s2, "v", ConnectionType::Push);
+        let spans = collect(Sampler::AlwaysOn, "o2", || {
+            p.lock().unwrap().execute().unwrap();
+        });
+        // Topic の前後に connection の span は作らない
+        assert!(
+            !spans.iter().any(|s| s.name.starts_with("connection.")),
+            "{:?}",
+            names_of(&spans)
+        );
+        let pp = find(&spans, "process.execute o2pub");
+        let publish = find(&spans, "topic.publish o2ns/topic");
+        is_child(publish, pp);
+        assert_eq!(publish.span_kind, SpanKind::Producer);
+        assert_eq!(attr(publish, "messaging.system").unwrap().as_str(), "juiz");
+        assert_eq!(
+            attr(publish, "messaging.destination.name")
+                .unwrap()
+                .as_str(),
+            "o2ns/topic"
+        );
+        assert_eq!(
+            attr(publish, "messaging.operation.type").unwrap().as_str(),
+            "send"
+        );
+        assert_eq!(
+            attr(publish, "messaging.destination.subscription.count").unwrap(),
+            &opentelemetry::Value::I64(2)
+        );
+        assert!(attr(publish, "juiz.process.id").is_none());
+        for name in ["process.push_by o2sub1", "process.push_by o2sub2"] {
+            let sub = find(&spans, name);
+            // 受け手は新しいトレースの根で、publish への link を 1 つ持つ
+            assert_eq!(sub.parent_span_id, SpanId::INVALID, "{name}");
+            assert_ne!(sub.span_context.trace_id(), publish.span_context.trace_id());
+            assert_eq!(sub.links.links.len(), 1, "{name}");
+            assert_eq!(sub.links.links[0].span_context, publish.span_context);
+            assert_eq!(
+                attr(sub, "messaging.operation.type").unwrap().as_str(),
+                "process"
+            );
+            assert_eq!(
+                attr(sub, "messaging.destination.name").unwrap().as_str(),
+                "o2ns/topic"
+            );
+            // 受け手の中は受け手のトレース
+            assert_eq!(
+                attr(sub, "juiz.process.operation").unwrap().as_str(),
+                "push_by"
+            );
+        }
+        // 受け手どうしは別のトレース
+        assert_ne!(
+            find(&spans, "process.push_by o2sub1")
+                .span_context
+                .trace_id(),
+            find(&spans, "process.push_by o2sub2")
+                .span_context
+                .trace_id()
+        );
+        // 受け手の後の publish した側の span は publish した側のトレースに戻る
+        assert_eq!(pp.parent_span_id, SpanId::INVALID);
+    }
+
+    #[test]
+    fn topic_from_other_system_is_received() {
+        let topic = TopicPtr::new("o3topic", uuid::Uuid::new_v4());
+        let tp = topic.process_ptr();
+        let s1 = new_inc("o3sub");
+        link(&tp, &s1, "v", ConnectionType::Push);
+        let spans = collect(Sampler::AlwaysOn, "o3", || {
+            topic
+                .push(jvalue!(1).into(), Some(uuid::Uuid::new_v4()))
+                .unwrap();
+            // ローカルの push (System の外の口からの publish) は publish
+            topic.push(jvalue!(2).into(), None).unwrap();
+            topic.push_from_external(jvalue!(3).into(), "ext").unwrap();
+        });
+        let names = names_of(&spans);
+        assert_eq!(
+            names
+                .iter()
+                .filter(|n| n.starts_with("topic."))
+                .collect::<Vec<_>>(),
+            vec![
+                "topic.receive o3topic",
+                "topic.publish o3topic",
+                "topic.receive o3topic"
+            ]
+        );
+        let tops: Vec<&SpanData> = spans
+            .iter()
+            .filter(|s| s.name.starts_with("topic."))
+            .collect();
+        assert_eq!(tops[0].span_kind, SpanKind::Consumer);
+        assert_eq!(
+            attr(tops[0], "messaging.operation.type").unwrap().as_str(),
+            "receive"
+        );
+        assert!(attr(tops[0], "messaging.destination.subscription.count").is_none());
+        let subs: Vec<&SpanData> = spans
+            .iter()
+            .filter(|s| s.name == "process.push_by o3sub")
+            .collect();
+        assert_eq!(subs.len(), 3);
+        for (sub, top) in subs.iter().zip(tops.iter()) {
+            assert_eq!(sub.links.links[0].span_context, top.span_context);
+        }
+    }
+
+    #[test]
+    fn nested_topics_count_their_own_subscribers() {
+        // o4pub → t1 → o4mid → t2 → (o4end1, o4end2)
+        let t1 = TopicPtr::new("o4t1", uuid::Uuid::new_v4());
+        let t2 = TopicPtr::new("o4t2", uuid::Uuid::new_v4());
+        let p = new_inc("o4pub");
+        let mid = new_inc("o4mid");
+        let e1 = new_inc("o4end1");
+        let e2 = new_inc("o4end2");
+        link(&p, &t1.process_ptr(), "input", ConnectionType::Push);
+        link(&t1.process_ptr(), &mid, "v", ConnectionType::Push);
+        link(&mid, &t2.process_ptr(), "input", ConnectionType::Push);
+        link(&t2.process_ptr(), &e1, "v", ConnectionType::Push);
+        link(&t2.process_ptr(), &e2, "v", ConnectionType::Push);
+        let spans = collect(Sampler::AlwaysOn, "o4", || {
+            p.lock().unwrap().execute().unwrap();
+        });
+        let count =
+            |n: &str| attr(find(&spans, n), "messaging.destination.subscription.count").cloned();
+        assert_eq!(
+            count("topic.publish o4t1"),
+            Some(opentelemetry::Value::I64(1))
+        );
+        assert_eq!(
+            count("topic.publish o4t2"),
+            Some(opentelemetry::Value::I64(2))
+        );
+        let mid_s = find(&spans, "process.push_by o4mid");
+        is_child(find(&spans, "topic.publish o4t2"), mid_s);
+    }
+
+    #[test]
+    fn trace_context_crosses_threads() {
+        static CHILD: std::sync::OnceLock<ProcessPtr> = std::sync::OnceLock::new();
+        CHILD.get_or_init(|| new_inc("o5child"));
+        fn parent_body(_: CapsuleMap) -> JuizResult<Capsule> {
+            let cx = TraceContext::current();
+            std::thread::spawn(move || {
+                let _g = cx.attach();
+                CHILD.get().unwrap().lock().unwrap().call(one()).unwrap();
+            })
+            .join()
+            .unwrap();
+            // 運ばなければ別のトレースの根になる
+            std::thread::spawn(|| {
+                CHILD.get().unwrap().lock().unwrap().call(one()).unwrap();
+            })
+            .join()
+            .unwrap();
+            Ok(jvalue!(0).into())
+        }
+        let parent_m = ProcessManifest::new("otel_parent").name("o5parent");
+        let parent = ProcessPtr::new(process_new(parent_m, parent_body).unwrap());
+        let spans = collect(Sampler::AlwaysOn, "o5", || {
+            parent.lock().unwrap().call(CapsuleMap::new()).unwrap();
+        });
+        let p = find(&spans, "process.call o5parent");
+        let children: Vec<&SpanData> = spans
+            .iter()
+            .filter(|s| s.name == "process.call o5child")
+            .collect();
+        assert_eq!(children.len(), 2);
+        is_child(children[0], p);
+        assert_eq!(children[1].parent_span_id, SpanId::INVALID);
+    }
+
+    #[test]
+    fn no_connection_span_inside_ec_scope() {
+        let a = new_inc("o6eca");
+        let b = new_inc("o6ecb");
+        link(&a, &b, "v", ConnectionType::Push);
+        let spans = collect(Sampler::AlwaysOn, "o6", || {
+            let _ec = ec_scope();
+            a.lock().unwrap().execute().unwrap();
+        });
+        assert!(spans.is_empty(), "{:?}", names_of(&spans));
     }
 }

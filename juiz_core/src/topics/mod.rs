@@ -5,7 +5,11 @@ use std::{
 };
 
 use crate::{
-    connections::ConnectionFactoryImpl, core::SubSystemProxy, prelude::*, processes::ProcessImpl,
+    connections::ConnectionFactoryImpl,
+    core::SubSystemProxy,
+    prelude::*,
+    processes::ProcessImpl,
+    telemetry::{self, TopicEvent},
 };
 use juiz_sdk::{anyhow::anyhow, identifier::split_namespace, types::TypeSchema};
 use uuid::Uuid;
@@ -206,6 +210,7 @@ impl TopicPtr {
                             continue;
                         }
                         log::trace!("- broker_proxy: subsystem={:?}", subsystem.uuid());
+                        telemetry::topic_forwarded();
                         let r = juiz_borrow(&subsystem.broker_proxy()).and_then(|bp| {
                             #[cfg(feature = "ipc-broker")]
                             if let Some(shm) = t.shared_memory.as_ref() {
@@ -228,6 +233,10 @@ impl TopicPtr {
                         };
                         // 止まったサブシステムへ毎周期 ERROR を出さない。最初の失敗で 1 回警告し、
                         // 失敗が続いたら転送先から外す (issue #301)
+                        if r.is_err() {
+                            // publish の span に失敗を残す (docs/spec/telemetry.md §6.4)
+                            telemetry::topic_event(TopicEvent::PushFailed, subsystem.uuid());
+                        }
                         match r {
                             Ok(_) => {
                                 log::trace!("SubsystemProxy.topic_push() success");
@@ -252,6 +261,10 @@ impl TopicPtr {
                                         "Topic({my_topic_name}): Subsystem(uuid={}) is removed from the destinations because pushing kept failing. {e}",
                                         subsystem.uuid()
                                     );
+                                    telemetry::topic_event(
+                                        TopicEvent::SubscriberDropped,
+                                        subsystem.uuid(),
+                                    );
                                     dropped.push(*subsystem.uuid());
                                 }
                             },
@@ -264,6 +277,7 @@ impl TopicPtr {
                             if delivered_by.as_deref() == Some(w.key()) {
                                 continue;
                             }
+                            telemetry::topic_forwarded();
                             w.write(&my_topic_name, &v);
                         }
                     }
@@ -299,7 +313,8 @@ impl TopicPtr {
                     topic_func,
                     Box::new(ConnectionFactoryImpl::new()),
                 )
-                .unwrap(),
+                .unwrap()
+                .with_topic_span(name),
             ),
         }
     }
@@ -345,6 +360,8 @@ impl TopicPtr {
     pub fn push(&self, capsule: CapsulePtr, pushed_system_uuid: Option<Uuid>) -> JuizResult<()> {
         log::trace!("push(uuid={pushed_system_uuid:?}) called");
         PUSHED_FROM.with(|c| c.set(pushed_system_uuid));
+        // ほかの System から届いた値は topic.receive の span で配る (docs/spec/telemetry.md §6.4)
+        let _receive = pushed_system_uuid.map(|_| telemetry::topic_receive());
         let r = self
             .ptr
             .lock()
@@ -359,6 +376,8 @@ impl TopicPtr {
     /// key は取り込んだ口の鍵で、その口へは書き戻さない
     pub fn push_from_external(&self, capsule: CapsulePtr, key: &str) -> JuizResult<()> {
         DELIVERED_BY.with(|c| *c.borrow_mut() = Some(key.to_owned()));
+        // juiz の外から取り込んだ値も topic.receive の span で配る (docs/spec/telemetry.md §6.4)
+        let _receive = telemetry::topic_receive();
         let r = self.push(capsule, None);
         DELIVERED_BY.with(|c| *c.borrow_mut() = None);
         r
