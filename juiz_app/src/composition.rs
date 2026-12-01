@@ -72,7 +72,14 @@ fn push_match(
     let n = 1 + m.cases.len() + usize::from(m.default.is_some());
     push_node_item("on", &m.on, n == 1, containers, indent, lines);
     for (i, c) in m.cases.iter().enumerate() {
-        push_item(&case_head(c), &c.then, i + 2 == n, containers, indent, lines);
+        push_item(
+            &case_head(c),
+            &c.then,
+            i + 2 == n,
+            containers,
+            indent,
+            lines,
+        );
     }
     if let Some(d) = m.default.as_ref() {
         push_item("default", d, true, containers, indent, lines);
@@ -129,9 +136,7 @@ fn push_item(
             push_node_item(head, child, last, containers, indent, lines)
         }
         CompositeArgument::Const(v) => lines.push(format!("{indent}{branch}{head} = {v}")),
-        CompositeArgument::Expose(e) => {
-            lines.push(format!("{indent}{branch}{head} = ${}", e.name))
-        }
+        CompositeArgument::Expose(e) => lines.push(format!("{indent}{branch}{head} = ${}", e.name)),
         CompositeArgument::Ref(r) => lines.push(format!("{indent}{branch}{head} = &{r}")),
         CompositeArgument::Match(m) => {
             lines.push(format!("{indent}{branch}{head}: match"));
