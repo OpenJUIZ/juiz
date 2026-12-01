@@ -527,8 +527,8 @@ pub fn composite_profile(b: &RemoteBroker) -> JuizResult<()> {
             .manifest
             .composition
             .expect("composition");
-        assert_eq!(composition.body.process, "increment_process");
-        assert!(composition.body.args.contains_key("arg1"));
+        assert_eq!(composition.body.as_node().unwrap().process, "increment_process");
+        assert!(composition.body.as_node().unwrap().args.contains_key("arg1"));
         // 呼び出しもブローカー越しに通る
         assert_eq!(int_of(bp.process_call(&t0, args("arg1", 1))), 3);
 
@@ -543,7 +543,7 @@ pub fn composite_profile(b: &RemoteBroker) -> JuizResult<()> {
             composition.containers.get("c").map(String::as_str),
             Some("example_container")
         );
-        assert_eq!(composition.body.container.as_deref(), Some("c"));
+        assert_eq!(composition.body.as_node().unwrap().container.as_deref(), Some("c"));
 
         let cc0: ContainerIdentifier =
             format!("{ty}://{broker_name}/container/cc0::composite_container").try_into()?;

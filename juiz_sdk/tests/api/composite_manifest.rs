@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 
 use juiz_sdk::manifests::{
-    CompositeArgument, CompositeNode, Composition, ExposeSpec, OutputManifest,
-    COMPOSITE_CONTAINER_PROCESS_FACTORY_NAME, COMPOSITE_CONTAINER_TYPE_NAME,
-    COMPOSITE_PROCESS_FACTORY_NAME,
+    CompositeArgument, CompositeCase, CompositeMatch, CompositeNode, CompositeRoot, Composition,
+    ExposeSpec, OutputManifest, COMPOSITE_CONTAINER_PROCESS_FACTORY_NAME,
+    COMPOSITE_CONTAINER_TYPE_NAME, COMPOSITE_PROCESS_FACTORY_NAME,
 };
 use juiz_sdk::prelude::*;
 
@@ -422,4 +422,105 @@ fn composition_survives_manifest_and_profile_conversion() -> JuizResult<()> {
     let plain = serde_json::to_value(children.get("add").unwrap())?;
     assert!(plain.get("composition").is_none());
     Ok(())
+}
+
+/// match の定義の形 (仕様 §3.5.1、issue #720)。形の誤りは serde のエラー (conf では InvalidSettingError)
+#[test]
+fn match_shape_is_read_and_written() -> JuizResult<()> {
+    let v = jvalue!({
+        "type_name": "patrol",
+        "body": {
+            "match": {
+                "on": { "process": "decide", "args": {} },
+                "cases": [
+                    { "case": "t.nav.Relocalize", "as": "r", "then": { "process": "relocalize", "args": { "r": { "ref": "r" } } } },
+                    { "case": null, "then": { "const": null } },
+                    { "case": "t.nav.Hold", "then": { "match": { "on": { "process": "decide", "args": {} }, "cases": [ { "case": "t.nav.Hold", "then": { "const": 1 } } ] } } }
+                ],
+                "default": { "process": "zero", "args": {} }
+            }
+        }
+    });
+    let c: CompositeManifest = serde_json::from_value(v.clone())?;
+    let CompositeRoot::Match(m) = &c.body else {
+        panic!("body must be match");
+    };
+    assert_eq!(m.on.process, "decide");
+    assert_eq!(m.cases.len(), 3);
+    assert_eq!(m.cases[0].case.as_deref(), Some("t.nav.Relocalize"));
+    assert_eq!(m.cases[0].as_name.as_deref(), Some("r"));
+    assert_eq!(m.cases[1].case, None);
+    assert_eq!(m.cases[1].then, CompositeArgument::Const(Value::Null));
+    assert!(matches!(m.cases[2].then, CompositeArgument::Match(_)));
+    assert!(matches!(m.default, Some(CompositeArgument::Node(_))));
+    assert_eq!(
+        c.body.child_processes(),
+        vec!["decide", "relocalize", "decide", "zero"]
+    );
+    // 書いたとおりに書き戻す (case: null は null で出し、書かなかった as は出さない。ノードは args をいつも出す)
+    assert_eq!(serde_json::to_value(&c.body)?, v["body"]);
+
+    // 引数の値としても書ける
+    let n: CompositeNode = serde_json::from_value(jvalue!({
+        "process": "read", "args": { "v": { "match": { "on": { "process": "decide" }, "cases": [ { "case": "A", "then": { "ref": "x" } } ] } } }
+    }))?;
+    assert!(matches!(n.args.get("v"), Some(CompositeArgument::Match(_))));
+
+    // コードからも同じものを組める
+    let built = CompositeMatch::new(CompositeNode::new("decide"))
+        .case(
+            CompositeCase::new(
+                "t.nav.Relocalize",
+                CompositeArgument::Node(Box::new(
+                    CompositeNode::new("relocalize").arg_ref("r", "r"),
+                )),
+            )
+            .as_name("r"),
+        )
+        .case(CompositeCase::null(CompositeArgument::Const(Value::Null)));
+    assert_eq!(built.cases[0], m.cases[0]);
+    assert_eq!(built.cases[1], m.cases[1]);
+    Ok(())
+}
+
+#[test]
+fn match_shape_errors() {
+    let bad = [
+        // on は子の式だけ
+        jvalue!({ "match": { "on": { "const": 1 }, "cases": [] } }),
+        jvalue!({ "match": { "on": { "ref": "r" }, "cases": [] } }),
+        // case は必須 (null と書かないこととは違う)
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "then": { "const": 1 } } ] } }),
+        // then は必須、expose は書けない
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "case": "A" } ] } }),
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "case": "A", "then": { "expose": "x" } } ] } }),
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "case": "A", "then": { "const": 1 } } ], "default": { "expose": "x" } } }),
+        // 知らないキー・型の違う値
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "case": "A", "if": 1, "then": { "const": 1 } } ] } }),
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "case": 1, "then": { "const": 1 } } ] } }),
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [ { "case": "A", "as": 1, "then": { "const": 1 } } ] } }),
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [], "else": { "const": 1 } } }),
+        jvalue!({ "match": { "on": { "process": "d" }, "cases": [] }, "process": "x" }),
+    ];
+    for v in bad.into_iter() {
+        assert!(
+            serde_json::from_value::<CompositeRoot>(v.clone()).is_err(),
+            "{v} must be rejected"
+        );
+    }
+    // ref の値は名前 (文字列)
+    assert!(serde_json::from_value::<CompositeArgument>(jvalue!({ "ref": 1 })).is_err());
+    assert!(
+        serde_json::from_value::<CompositeArgument>(jvalue!({ "ref": "r", "const": 1 })).is_err()
+    );
+}
+
+/// 見えない ref と、then の expose はコードから組んでも定義時のエラー
+#[test]
+fn ref_outside_case_is_error() {
+    let children = children();
+    let c = CompositeManifest::new("bad_ref", CompositeNode::new("add").arg_ref("a", "r"));
+    let (path, message) = error_of(c.build_process_manifest(lookup(&children)));
+    assert_eq!(path, "body.a");
+    assert!(message.contains("not visible"), "{message}");
 }

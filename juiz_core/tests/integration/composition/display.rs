@@ -200,7 +200,7 @@ fn check_http_broker_proxy(system: &mut System) -> JuizResult<()> {
     let profile = bp.container_process_profile(&chain0)?;
     let composition = profile.manifest.composition.expect("composition");
     assert_eq!(composition.containers.len(), 2);
-    assert_eq!(composition.body.container.as_deref(), Some("b"));
+    assert_eq!(composition.body.as_node().unwrap().container.as_deref(), Some("b"));
 
     let cc0: ContainerIdentifier =
         format!("http://{host}/container/cc0::composite_container").try_into()?;

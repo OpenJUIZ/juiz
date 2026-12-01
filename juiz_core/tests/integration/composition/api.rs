@@ -104,7 +104,7 @@ fn check_create_and_use(system: &mut System, bp: &mut dyn BrokerProxy) -> JuizRe
     assert_eq!(bp.composite_list()?, vec!["inc_four", "inc_twice"]);
     let profile = bp.composite_profile("inc_four")?;
     assert_eq!(
-        profile.composition.expect("composition").body.process,
+        profile.composition.expect("composition").body.as_node().unwrap().process,
         "inc_twice"
     );
 

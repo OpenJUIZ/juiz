@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use juiz_core::prelude::*;
-use juiz_sdk::manifests::{CompositeArgument, CompositeNode, Composition};
+use juiz_sdk::manifests::{CompositeArgument, CompositeNode, CompositeRoot, Composition};
 use juiz_sdk::process_identifier::ProcessIdentifier;
 
 /// Composite の式の木を、1 行に 1 ノードの木の形にする。
@@ -22,9 +22,15 @@ use juiz_sdk::process_identifier::ProcessIdentifier;
 /// 引数の値は、子の式なら `<引数名>: <子の型>`、定数なら `<引数名> = <値>`、
 /// 公開した引数なら `<引数名> = $<公開名>` と書く。スロットを使うノードには `[スロット名: Container の型]` を付ける。
 pub(crate) fn format_composition(composition: &Composition) -> Vec<String> {
-    let mut lines = vec![node_label(&composition.body, &composition.containers)];
-    push_args(&composition.body, &composition.containers, "", &mut lines);
-    lines
+    match &composition.body {
+        CompositeRoot::Node(body) => {
+            let mut lines = vec![node_label(body, &composition.containers)];
+            push_args(body, &composition.containers, "", &mut lines);
+            lines
+        }
+        // match の中の木は Step 6.2 (#721) で出す
+        CompositeRoot::Match(_) => vec!["match".to_owned()],
+    }
 }
 
 fn node_label(node: &CompositeNode, containers: &BTreeMap<String, String>) -> String {
@@ -60,6 +66,8 @@ fn push_args(
             CompositeArgument::Expose(e) => {
                 lines.push(format!("{indent}{branch}{name} = ${}", e.name))
             }
+            CompositeArgument::Match(_) => lines.push(format!("{indent}{branch}{name}: match")),
+            CompositeArgument::Ref(r) => lines.push(format!("{indent}{branch}{name} = &{r}")),
         }
     }
 }

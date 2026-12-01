@@ -33,7 +33,9 @@ pub use broker_manifest::BrokerManifest;
 pub use broker_profile::BrokerProfile;
 pub use component_manifest::ComponentManifest;
 pub use composite_manifest::{
-    CompositeArgument, CompositeManifest, CompositeNode, Composition, ExposeSpec,
+    match_case_path, match_default_path, match_on_path, CompositeArgument, CompositeCase,
+    CompositeManifest, CompositeMatch, CompositeNode, CompositeRoot, CompositeScope,
+    CompositeTyping, Composition, ExposeSpec, ExprSchema,
     COMPOSITE_CONTAINER_PROCESS_FACTORY_NAME, COMPOSITE_CONTAINER_TYPE_NAME,
     COMPOSITE_PROCESS_FACTORY_NAME, COMPOSITE_ROOT_PATH, MIXED_LANGUAGE,
 };
