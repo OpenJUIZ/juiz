@@ -1,7 +1,8 @@
 //! feature `otel` が無いときの中身。どれも何もせず、型は大きさ 0 (docs/spec/telemetry.md §3.2)
 
 use super::{
-    ConnectionOperation, ProcessMark, ProcessOperation, ResourceInfo, TelemetrySettings, TopicEvent,
+    BrokerRequest, ConnectionOperation, ProcessMark, ProcessOperation, ResourceInfo,
+    TelemetrySettings, TopicEvent,
 };
 use crate::prelude::*;
 use juiz_sdk::connections::ConnectionProfile;
@@ -115,6 +116,11 @@ impl TraceContext {
     }
 
     #[inline(always)]
+    pub fn extract<'a>(_get: impl Fn(&str) -> Option<&'a str>) -> Self {
+        TraceContext
+    }
+
+    #[inline(always)]
     pub fn attach(self) -> TraceContextGuard {
         TraceContextGuard
     }
@@ -122,3 +128,28 @@ impl TraceContext {
 
 /// [`TraceContext::attach`] の戻り値 (feature が無いので空)
 pub struct TraceContextGuard;
+
+/// ブローカーの CLIENT・SERVER の span (feature が無いので空)
+pub struct BrokerSpan;
+
+impl BrokerSpan {
+    #[inline(always)]
+    pub fn record<T>(&self, _result: &JuizResult<T>) {}
+
+    #[inline(always)]
+    pub fn inject(&self, _set: impl FnMut(&str, String)) {}
+}
+
+#[inline(always)]
+pub(super) fn broker_client_span(_req: &BrokerRequest, _server: Option<(&str, u16)>) -> BrokerSpan {
+    BrokerSpan
+}
+
+#[inline(always)]
+pub(super) fn broker_server_span(
+    _req: &BrokerRequest,
+    _known: impl FnOnce() -> bool,
+    _remote: TraceContext,
+) -> BrokerSpan {
+    BrokerSpan
+}

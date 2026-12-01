@@ -112,12 +112,24 @@ pub async fn model_handler(
     let host = super::any::accessed_host(&headers, &uri);
     let identifier = localize_identifier(&identifier, "http", host.as_deref());
     log::trace!("[GET] container/model({identifier})");
+    let remote = super::any::remote_trace_context(&headers);
     // ファイルの読み出しは重いのでワーカーの外で (issue #363)
     let v = tokio::task::spawn_blocking(move || {
         let dispatcher = juiz_lock(&crud_broker).unwrap().dispatcher();
+        // SERVER span (docs/spec/telemetry.md §6.6)。ほかの要求と同じく、受けた ID を juiz.target.id にする
+        let span = dispatcher.server_span(
+            "http",
+            crate::telemetry::BrokerMethod::Read,
+            "container",
+            "model",
+            query.identifier.as_deref(),
+            remote,
+        );
         // If-None-Match があれば、先にモデル情報 (SHA-256) だけ見て、同じなら中身を読まずに 304
         if headers.contains_key(header::IF_NONE_MATCH) {
-            match dispatcher.container_model_info(&identifier) {
+            let info = dispatcher.container_model_info(&identifier);
+            span.record(&info);
+            match info {
                 Ok(info) => {
                     if let Some(sha) = info.get("sha256").and_then(|s| s.as_str()) {
                         if if_none_match_hits(&headers, &format!("\"{sha}\"")) {
@@ -128,7 +140,9 @@ pub async fn model_handler(
                 Err(e) => return super::error_response(e, false),
             }
         }
-        match dispatcher.container_model_data(&identifier) {
+        let data = dispatcher.container_model_data(&identifier);
+        span.record(&data);
+        match data {
             Ok(d) => model_response(d, &headers),
             Err(e) => super::error_response(e, false),
         }

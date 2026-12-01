@@ -55,7 +55,7 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 - 差し込む側(Process・Connection・Topic・EC・ブローカー)は `#[cfg(feature = "otel")]` を書かない。`juiz_core::telemetry` の関数と型だけを使う。
 - feature `otel` が無いビルドでは、`telemetry` の関数は何もせず、型は中身の無い型(大きさ 0)にする。呼び出しの道筋に割り当てや時刻の読み取りを足してはならない。
 - feature があっても有効にしていない(§4 の `enable: false`)ときは、OTel の既定の何もしない provider のまま。span を作る呼び出しは OTel API の非記録の span を返すだけにする。
-- 文脈の運び出し・運び入れ(§7)も薄い口で行う(`telemetry::inject_frame(&mut FrameHeader)`・`telemetry::extract_http(&HeaderMap)` のような形)。名前はそれを入れる Step 3・4 で決める。
+- 文脈の運び出し・運び入れ(§7)も薄い口で行う。Step 3 で、ヘッダの型に縛られない形(読む関数・書く関数を渡す)に決めた(下の表)。JZF1 フレームへの載せ方は Step 4 で決める。
 - Step 1 で決めた口(`juiz_core::telemetry`):
 
   | 口 | 中身 |
@@ -78,6 +78,17 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
   | `topic_receive()` | 持っている間に始まる Topic の span を `topic.receive` にする(ほかの System・juiz の外から届いた値) |
   | `topic_forwarded()` / `topic_event(TopicEvent, 転送先)` | Topic の関数の中から、ほかの System・juiz の外へ送った数と、push の失敗・転送先を外したことを span に書く |
   | `TraceContext::current()` / `TraceContext::attach()` | スレッドをまたいで文脈を運ぶ(§7.6)。feature が無ければ大きさ 0 |
+
+- Step 3(#713)で足した口:
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `BrokerMethod` / `BrokerRequest` | ブローカー越しの要求の CRUD の別・ブローカーの種類・`class_name`・`function_name`・`identifier`(§6.6 の span の名前と属性の元) |
+  | `broker_client_span(&req, server)` | 呼ぶ側(BrokerProxy)の CLIENT span を始める(§6.6)。`server` はつなぎ先の住所とポート |
+  | `broker_server_span(&req, known, remote)` | 受ける側の SERVER span を始める(§6.6)。`remote` を親にし、空なら新しい根。`known` は振り分けの表にある名前か(無ければ `_OTHER`) |
+  | `BrokerSpan::inject(\|名前, 値\|)` / `BrokerSpan::record(&result)` | span の文脈を `traceparent`・`tracestate` にして渡す(§7.1)/ 失敗を書く |
+  | `TraceContext::extract(\|名前\| 値)` | 要求の `traceparent`・`tracestate` を読む(§7.1)。無い・壊れている・有効にしていないときは空 |
+  | `CRUDDispatcher::server_span(...)` | 振り分けの表で `known` を決めて `broker_server_span` を呼ぶ(ブローカーの受け口はこれを使う) |
 
 - feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
@@ -195,7 +206,7 @@ OTel の標準の環境変数も効く。優先の順は次のとおり(上が�
 
 - 属性の名前は、OTel の semantic conventions にあるものはそれを使い、juiz に固有のものは `juiz.` で始める。semantic conventions の RPC・messaging はまだ安定版でないので、Step 1 で使う版(`opentelemetry-semantic-conventions` の版)を決め、この節に書き足す。
   - 決めた版(Step 1、#711): semantic conventions **1.42.0**(`opentelemetry-semantic-conventions` 0.33.1 の `SCHEMA_URL`)。juiz の tracer の InstrumentationScope(名前 `juiz`、版は juiz の版)の schema_url に `https://opentelemetry.io/schemas/1.42.0` を付ける。`opentelemetry-semantic-conventions` のクレートは依存に入れず、名前は文字列で書く。
-  - 1.42.0 では §6.6 の `rpc.system` が `rpc.system.name` に改められている。§6.6 の属性は Step 3(#713)で 1.42.0 の名前に合わせて直す。
+  - 1.42.0 では §6.6 の `rpc.system` が `rpc.system.name` に改められ、`rpc.service` は廃止されて `rpc.method` に `<サービス>/<メソッド>` の形で入れることになった。§6.6 は Step 3(#713)で 1.42.0 の名前に合わせて直した(`rpc.system.name`、`rpc.method` = `<class_name>/<function_name>`、`rpc.service` は付けない)。
 - span の名前は数が限られるもの(種類と名前)にし、引数の値・時刻・連番を入れない。Process・Topic・EC の名前は System の中で数が限られるので入れてよい。
 - 引数・戻り値の中身は span にも属性にも入れない(大きさと秘密のため)。
 - 失敗したら span の status を Error にし、文にエラーの表示(`JuizError` の Display)を入れ、`error.type` に `JuizError` の変種の名前(例 `ProcessNotFoundError`)を入れる。他の種類のエラーは `anyhow` の型名の代わりに `_OTHER`。
@@ -306,13 +317,13 @@ Step 2(#712)で決めた細かいところ:
 | 側 | span の名前 | 種類 |
 | --- | --- | --- |
 | BrokerProxy の要求 | `<class_name>/<function_name>`(例 `process/call`) | CLIENT |
-| ブローカーが要求を受けたとき | `<class_name>/<function_name>` | SERVER |
+| ブローカーが要求を受けたとき | `<class_name>/<function_name>`。振り分けの表に無い名前なら `juiz` | SERVER |
 
 | 属性 | 値 |
 | --- | --- |
-| `rpc.system` | `juiz` |
-| `rpc.service` | `class_name`(`process`・`container_process`・`topic`・`system` など) |
-| `rpc.method` | `function_name`(`call`・`execute`・`push`・`profile` など) |
+| `rpc.system.name` | `juiz` |
+| `rpc.method` | `<class_name>/<function_name>`(`process/call`・`container_process/execute`・`topic/push`・`system/profile` など)。受ける側で振り分けの表に無い名前なら `_OTHER` |
+| `rpc.method_original` | 受ける側で `rpc.method` を `_OTHER` にしたとき、届いた `<class_name>/<function_name>` |
 | `juiz.broker.type` | `http` / `ipc` / `qmp` / `zenoh` / `ros2` / その他のブローカーの `type_name` |
 | `juiz.broker.method` | `create` / `read` / `update` / `delete`(`param` の `method_name`) |
 | `juiz.target.id` | 呼んだ先の ID(`param` の `identifier`)。無ければ付けない |
@@ -320,6 +331,9 @@ Step 2(#712)で決めた細かいところ:
 | `juiz.frame.request.bytes` / `juiz.frame.response.bytes` | JZF1 フレームを使う通り道のとき、フレームの大きさ(共有メモリの本体は含めない) |
 
 - 受ける側の SERVER span の下に、そこから呼んだ Process の span(§6.2)が子として並ぶ。
+- 受ける側の span の名前と `rpc.method` に届いた名前をそのまま使わないのは、URL の道から来るので数が限られないため(semantic conventions 1.42.0 の `_OTHER` の決まり。Step 3 で決めた)。呼ぶ側は juiz が決めた名前しか送らないので、そのまま使う。
+- HTTP の属性(`http.request.method`・`url.path` など)は付けない。ブローカーの種類によらず同じ属性にするため。
+- HTTP のブローカーでは、`container/model`(生のバイト列で返す道、container-model.md §6.2)も SERVER span にする。管理画面の配信(`/ui`)・OpenAPI の定義(`/api-docs/openapi.json`・`system/openapi.json`)・Swagger UI は span にしない。
 - `system/walk`・`profile` のような管理の要求も span になる。量が多い管理画面の定期の読み出しは、`sample_ratio` で減らす。
 - HTTP では、tower-http の `trace` の span は OTel に出さない(`log` の span と OTel の span を 2 つ作らない)。
 
@@ -335,8 +349,8 @@ W3C Trace Context(`traceparent`・`tracestate`)を使う。OTel の `TraceContex
 
 ### 7.2 HTTP
 
-- reqwest の BrokerProxy(`http_broker_proxy.rs`)は、要求のヘッダに `traceparent`(と `tracestate`)を書く。
-- axum のブローカー(`http_broker.rs`)は、ヘッダから読む。
+- reqwest の BrokerProxy(`http_broker_proxy.rs`)は、要求のヘッダに `traceparent`(と `tracestate`)を書く。`container/model` のように 1 回の要求で HTTP を 2 回送るときは、どちらにも同じ CLIENT span の文脈を書く。
+- axum のブローカー(`http_router/any.rs`・`container.rs` の handler)は、ヘッダから読む。読むのは async の handler の中で、SERVER span は Process を動かす `spawn_blocking` の中で作る(§7.6)。
 - 管理画面(webui)のブラウザ側で付けることは、この仕様では決めない(後回し)。付いて来れば読む。
 
 ### 7.3 JZF1 フレームの `trace` キー
@@ -390,7 +404,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | Process の呼び出し、Composite の子、Connection の push・pull | 同じスレッドで進む | `Context::current()` のまま親子がつながる。運ぶものは無い(Step 2) |
 | Topic の受け手への配り(`Outlet::push` → 受け手の `push_by`) | 同じスレッドで進む | 受け手を根にするため、配る間だけ空の `Context` を置き、link を付ける(§6.4、Step 2) |
 | Topic の転送(`topic_push`・共有メモリの通知) | 送る側はブローカーのプロキシを同じスレッドで呼ぶ。受ける側は IPC のスレッド・`ipc-shm-*` の配達のスレッドで `topic/push` を受ける | System の外へ出るので、文脈はフレーム・ヘッダで運ぶ(§7.2・§7.3、Step 3・4)。受ける側は届いた文脈を親にして `topic.receive` を作る |
-| HTTP ブローカーの `spawn_blocking`(`http_router/any.rs`・`container.rs`) | axum の handler(async)から、ブロッキングのスレッドで Process を動かす | handler で `traceparent` から作った文脈を `TraceContext` に包んで `spawn_blocking` に渡し、中で `attach` する(Step 3)。async の handler では `Context::current()` に頼らない(タスクがワーカーのスレッドを移るため) |
+| HTTP ブローカーの `spawn_blocking`(`http_router/any.rs`・`container.rs`) | axum の handler(async)から、ブロッキングのスレッドで Process を動かす | handler で `traceparent` から作った文脈を `TraceContext::extract` で `TraceContext` にして `spawn_blocking` に渡し、中で SERVER span の親にする(Step 3 で入れた)。async の handler では `Context::current()` に頼らない(タスクがワーカーのスレッドを移るため) |
 | IPC ブローカーの受け手(`ipc-*` のスレッド)、C ABI ブローカーの `host->handle` | プラグイン・接続ごとのスレッドでフレームを受けて CRUD に回す | フレームの `trace` を読んで、そのスレッドで `attach` する(§7.3、Step 4)。スレッドをまたいで `Context` を運ぶ必要は無い |
 | messenger ブローカー(同じプロセスの中のブローカー) | 呼ぶ側のスレッドから、チャンネルで `messenger_broker` のスレッドへ要求を渡す | ブローカー越しの呼び出しとして扱い、Step 4 で要求に文脈を載せる(JZF1 のフレームでなく CapsuleMap で渡すので、載せ方は Step 4 で決める) |
 | EC のスレッド(holder の周期スレッド・`spawn_blocking`、`System::spin`) | EC ごとのスレッドで Process を動かす | `ec.cycle` の span がトレースの根(§6.5)なので、外から運ぶ文脈は無い。Step 5 まで EC の下は span を作らない |
@@ -415,7 +429,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | `juiz.ec.lateness` | histogram | s | `juiz.ec.id` | 予定の開始時刻からの遅れ | 5 |
 | `juiz.ec.overrun` | counter | `{cycle}` | `juiz.ec.id` | 処理が周期を超えた回数 | 5 |
 | `juiz.ec.rate.target` | gauge | Hz | `juiz.ec.id` | 設定した周期(比べる基準)。timer_ec のとき | 5 |
-| `juiz.broker.request.duration` | histogram | s | `rpc.service`・`rpc.method`・`juiz.broker.type`・`juiz.broker.side`(`client` / `server`)・`error.type` | ブローカー越しの要求の時間 | 5 |
+| `juiz.broker.request.duration` | histogram | s | `rpc.method`・`juiz.broker.type`・`juiz.broker.side`(`client` / `server`)・`error.type` | ブローカー越しの要求の時間 | 5 |
 | `juiz.broker.frame.size` | histogram | By | `juiz.broker.type`・`juiz.broker.side`・`juiz.frame.kind`(`request` / `response`) | JZF1 フレームの大きさ(共有メモリの本体は含めない) | 5 |
 | `juiz.broker.shm.bytes` | counter | By | `juiz.broker.type` | 共有メモリで渡した本体のバイト数(large-data.md §6) | 5 |
 | `juiz.topic.publish` | counter | `{message}` | `messaging.destination.name` | publish した回数 | 5 |

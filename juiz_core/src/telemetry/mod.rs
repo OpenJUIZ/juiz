@@ -7,6 +7,7 @@
 //! Step 1 (#711) は土台 (conf・初期化・終了) と Process の span (§6.2)。
 //! Step 2 (#712) は System の中の伝播: Connection の span (§6.3)、Topic の publish・receive と
 //! 受け手への link (§6.4)、スレッドをまたいで文脈を運ぶ口 (§7.6)。
+//! Step 3 (#713) はブローカーの CLIENT・SERVER の span (§6.6) と、HTTP のヘッダでの文脈の読み書き (§7.2)。
 
 #[cfg(not(feature = "otel"))]
 mod noop;
@@ -33,8 +34,8 @@ pub use otel::{install_tracer_provider, uninstall_tracer_provider, SCHEMA_URL};
 pub use {opentelemetry, opentelemetry_sdk};
 
 pub use imp::{
-    ConnectionSpan, ConnectionSpanInfo, EcScope, ProcessSpan, ProcessSpanInfo, TopicReceive,
-    TraceContext, TraceContextGuard,
+    BrokerSpan, ConnectionSpan, ConnectionSpanInfo, EcScope, ProcessSpan, ProcessSpanInfo,
+    TopicReceive, TraceContext, TraceContextGuard,
 };
 
 use crate::prelude::*;
@@ -98,6 +99,38 @@ impl ConnectionOperation {
     fn index(&self) -> usize {
         *self as usize
     }
+}
+
+/// ブローカー越しの要求の CRUD の別 (§6.6 の `juiz.broker.method`)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrokerMethod {
+    Create,
+    Read,
+    Update,
+    Delete,
+}
+
+impl BrokerMethod {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BrokerMethod::Create => "create",
+            BrokerMethod::Read => "read",
+            BrokerMethod::Update => "update",
+            BrokerMethod::Delete => "delete",
+        }
+    }
+}
+
+/// ブローカー越しの要求 (§6.6)。span の名前と属性の元
+#[derive(Debug, Clone, Copy)]
+pub struct BrokerRequest<'a> {
+    /// ブローカーの `type_name` (`http` など)
+    pub broker_type: &'a str,
+    pub method: BrokerMethod,
+    pub class_name: &'a str,
+    pub function_name: &'a str,
+    /// `param` の `identifier`。無ければ None
+    pub identifier: Option<&'a str>,
 }
 
 /// Topic の publish の span に足す event (§6.4)
@@ -200,6 +233,29 @@ pub fn topic_forwarded() {
 #[inline]
 pub fn topic_event(event: TopicEvent, subscriber: &dyn std::fmt::Display) {
     imp::topic_event(event, subscriber)
+}
+
+/// ブローカーの呼ぶ側 (BrokerProxy) の CLIENT span を始める (§6.6)。戻り値を落とすと閉じる。
+///
+/// `server` はつなぎ先 (`server.address`・`server.port`)。要求には [`BrokerSpan::inject`] で文脈を書く (§7)
+#[inline]
+pub fn broker_client_span(req: &BrokerRequest, server: Option<(&str, u16)>) -> BrokerSpan {
+    imp::broker_client_span(req, server)
+}
+
+/// ブローカーが要求を受けたときの SERVER span を始める (§6.6)。戻り値を持っている間、そのスレッドの文脈になる。
+///
+/// `remote` は要求から読んだ文脈 ([`TraceContext::extract`])。空なら新しいトレースの根にする。
+/// `known` は要求の class_name・function_name を振り分けの表が知っているか。
+/// 知らなければ span の名前に要求の名前を使わない (数が限られないため。§6.6 の `_OTHER`)。
+/// 有効にしていなければ `known` は呼ばない
+#[inline]
+pub fn broker_server_span(
+    req: &BrokerRequest,
+    known: impl FnOnce() -> bool,
+    remote: TraceContext,
+) -> BrokerSpan {
+    imp::broker_server_span(req, known, remote)
 }
 
 /// Resource の属性 (§5) の元
