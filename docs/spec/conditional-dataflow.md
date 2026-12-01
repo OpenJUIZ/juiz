@@ -1,9 +1,9 @@
 # 条件付きデータフロー仕様
 
-- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で、§8 の C++・Haskell・Zig と §9 のサンプルは Step 4(#648)で実装した。§10 の接続の `case` は Step 5.0(#699、2026-11-30)で足した
+- 状態: 確定(条件付きデータフロー Step 0、issue #644、2026-11-29)。§4・§6 の `last_output_none`・§8 の Rust と Python は Step 2(#646)で、§5 と §6 の `run_on` の表示は Step 3(#647)で、§8 の C++・Haskell・Zig と §9 のサンプルは Step 4(#648)で実装した。§10 の接続の `case` は Step 5.0(#699、2026-11-30)で足した。Composite の `match`(§10.6・composition.md §3.5)は Step 6.0(#719、2026-12-01)で足した
 - 親 issue: #643。計画と経緯はプロジェクトの計画書 conditional-dataflow-plan.md(2026-11-27 確定)にある
 - 関連: [datatype.md](datatype.md) §3.1・§7.2・§8・§11(`T?` と型の互換性)、[manifest-profile.md](manifest-profile.md)(Process の manifest と profile)、[composition.md](composition.md)、[broker-plugin-abi.md](broker-plugin-abi.md)
-- この文書は Step 1〜4(#645〜#648)と Step 5(union と `case`、#649。5.0〜5.4 = #699〜#703、計画はプロジェクトの計画書 union-case-plan.md、2026-11-30 確定)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 6(Composite の `match`、#650)は計画を詰めてから書き足す
+- この文書は Step 1〜4(#645〜#648)と Step 5(union と `case`、#649。5.0〜5.4 = #699〜#703、計画はプロジェクトの計画書 union-case-plan.md、2026-11-30 確定)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す。Step 6(Composite の `match`、#650。6.0〜6.3 = #719〜#722、計画はプロジェクトの計画書 composite-match-plan.md、2026-12-01 確定)の規則は composition.md §3.5 に書いた
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
 
 ## 1. 目的と範囲
@@ -26,6 +26,7 @@ odometry_integrator(container: 積算距離, twist) -> Pose?   // 閾値を超�
 | 値なし | 戻り値を `T?` と宣言した Process の `null` を「値なし」として扱い、push・apply は送らず、pull は下流を短絡する | §4 | 2(#646) |
 | `run_on: updated` | 新しい値が届いた周期だけ、EC からの execute で本体を動かす | §5 | 3(#647) |
 | 接続の `case` | 戻り値がレコードの union のとき、枝が合う接続にだけ中身を流す | §10 | 5(#649) |
+| Composite の `match` | Composite の式の中で、レコードの union の枝ごとに次に評価する式を選ぶ | composition.md §3.5 | 6(#650) |
 
 方針(計画書 §3 で合意したこと):
 
@@ -179,7 +180,8 @@ datatype.md §7.2 の規則 7 は「W が `T?`、R が `U`(省略不可)は互�
 ### 4.8 Composite・Topic・Container
 
 - **Container の Process** は `ProcessImpl` なので、ふつうの Process と同じ規則に従う。
-- **Composite** の外側の接続には、ふつうの Process と同じ規則を使う(Composite の `output_schema` は根のノードの戻り値)。Composite の中の式の評価では値なしの規則を使わない。子が null を返したら、今のとおり null が次のノードに渡る。中で分岐したいときは Step 6 の `match` を使う。
+- **Composite** の外側の接続には、ふつうの Process と同じ規則を使う(Composite の `output_schema` は根のノードの戻り値)。Composite の中の式の評価では値なしの規則を使わない。子が null を返したら、今のとおり null が次のノードに渡る。中で分岐したいときは `match`(composition.md §3.5)を使う。match の `on` の子が null を返したら null の枝として扱い、当てはまらない枝の match の結果も null として親に渡る(値なしにはしない)。
+- 根が match で、結果の型が省略可能(composition.md §3.5.4)な Composite は、`T?` を返す Process と同じく、null を返した周期が外側の接続から見て値なしになる。
 - **Topic** は今のまま。publish する Process の値なしの周期は、Topic への push が送られないので、publish されない(§4.2 の push の規則からそうなる)。
 
 ## 5. `run_on: updated`(Step 3)
@@ -375,7 +377,8 @@ Process は「どの種類の結果か」を値で返すだけで、どこを動
 ### 10.6 Topic・Composite
 
 - **Topic** には `case` を付けない(Topic の publish・subscribe は接続ではないため)。レコードの union を Topic に流すことはできるが、選ぶのは受け手の Process の中になる。
-- **Composite** の外側の接続には、ふつうの接続と同じく `case` を付けられる(Composite の `output_schema` は根のノードの戻り値)。Composite の中の式で枝を分けるのは Step 6(#650)の `match`。
+- **Composite** の外側の接続には、ふつうの接続と同じく `case` を付けられる(Composite の `output_schema` は根のノードの戻り値、根が match ならその結果の型)。Composite の中の式で枝を分けるのは `match`(Step 6、#650、composition.md §3.5)。
+- `match` と `case` の違い: `case` は接続ごとに流し先を選び、合わない枝はその接続にとっての値なしになる(警告つきで型と違う値も値なし)。`match` は 1 回の `call` の中で次に評価する式を選び、当てはまらない枝は null、型と違う値はエラー(composition.md §5.1)。どちらも鍵の比較は完全名の文字列の一致だけ。
 
 ## 11. Step との対応とテスト
 
@@ -390,11 +393,15 @@ Process は「どの種類の結果か」を値で返すだけで、どこを動
 | 5.2 接続の `case`(#701) | §10 全部 | push・apply・pull × 枝が合う / 合わない / null × 受け手 `U` / `U?`、接続を作るときのエラー、`case` のない接続、ブローカー越しの push・apply、conf・CLI・管理画面 |
 | 5.3 ほかの言語(#702) | datatype.md §11.1 の Python・C++・Haskell・Zig | 各言語の生成コードの往復と、レコードの union を返す Process |
 | 5.4 サンプルとサイト(#703) | §10.1 の例を Rust と Python のサンプルに、公式サイトのガイド節、最低版(§10.5)。リリースはここ | サンプルの CI |
+| 6.0 仕様書(#719) | composition.md の §3.5 と match の項、この文書の §4.8・§10.6 | — |
+| 6.1 SDK と core(#720) | composition.md §3.5・§4・§5・§6 の match | 枝 × 当てはまる / 当てはまらない / null / `default`、入れ子、`ref`、型のエラー、外側の接続で値なしになること |
+| 6.2 表示(#721) | composition.md §8.3 の match の表示(CLI・管理画面)、pyjuiz で読めること | CLI の木、管理画面 |
+| 6.3 サンプルとサイト(#722) | composition.md §3.5 の例を Rust と Python のサンプルに(Step 5.4 の navigation_action を Composite にしたもの)、公式サイトのガイド節、最低版(composition.md §11)。リリースはここ | サンプルの CI |
 
 ## 12. 対象外(後の Step か、未定)
 
 - レコード以外を入れた union と、それに対する `case`(datatype.md §14)。
 - Topic の `case`(§10.6)。
-- Composite の `match` ノード(Step 6、#650)。
+- Composite の `match` の対象外のもの(composition.md §13): `ref` のフィールドの取り出し、`then` の `expose`、レコードの union 以外での分岐、枝ごとに違う型を union にまとめること。
 - apply のキュー(届いた値をすべて順に処理すること)。バッファは 1 つで、後の値が勝つ(§3.1)。
 - Topic を省略可能な型で publish・subscribe すること(§4.7・§4.8)。
