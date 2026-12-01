@@ -15,6 +15,8 @@ mod topics;
 pub mod models;
 /// ネーミングサービス: 名前から System のブローカーの接続先を引く (docs/spec/naming.md)
 pub mod naming;
+// OpenTelemetry の薄い口 (docs/spec/telemetry.md §3.2、feature otel)
+pub mod telemetry;
 pub mod transformations;
 
 pub mod types;

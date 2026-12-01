@@ -1,0 +1,430 @@
+//! telemetry のテスト (docs/spec/telemetry.md §11 の Step 1)
+
+use super::*;
+use std::collections::HashMap;
+
+fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let m: HashMap<String, String> = pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    move |k| m.get(k).cloned()
+}
+
+fn no_env(_: &str) -> Option<String> {
+    None
+}
+
+#[test]
+fn conf_absent_is_disabled() {
+    let c = telemetry_conf(&jvalue!({"name": "sys"})).unwrap();
+    assert!(!c.present);
+    let s = resolve(&c, no_env);
+    assert_eq!(s, TelemetrySettings::default());
+    assert!(!s.enable);
+    assert_eq!(s.protocol, Protocol::Grpc);
+    assert!(s.traces && s.metrics && !s.logs);
+    assert_eq!(s.sample_ratio, 1.0);
+    assert_eq!(s.ec_spans, EcSpans::Overrun);
+    assert_eq!(s.default_endpoint(), "http://localhost:4317");
+}
+
+#[test]
+fn conf_all_keys() {
+    let m = jvalue!({"option": {"telemetry": {
+        "enable": true, "protocol": "http/protobuf", "endpoint": "http://collector:4318",
+        "service_name": "robot0", "traces": false, "metrics": false, "logs": true,
+        "sample_ratio": 0, "ec_spans": "all"
+    }}});
+    let s = resolve(&telemetry_conf(&m).unwrap(), no_env);
+    assert_eq!(
+        s,
+        TelemetrySettings {
+            enable: true,
+            protocol: Protocol::HttpProtobuf,
+            endpoint: Some("http://collector:4318".to_owned()),
+            service_name: Some("robot0".to_owned()),
+            traces: false,
+            metrics: false,
+            logs: true,
+            sample_ratio: 0.0,
+            ec_spans: EcSpans::All,
+        }
+    );
+    assert_eq!(s.default_endpoint(), "http://localhost:4318");
+    let p = s.to_profile();
+    assert_eq!(p["endpoint"], "http://collector:4318");
+    assert_eq!(p["protocol"], "http/protobuf");
+    assert_eq!(p["ec_spans"], "all");
+}
+
+#[test]
+fn conf_unknown_key_is_ignored() {
+    let m = jvalue!({"option": {"telemetry": {"enable": true, "zzz": 1}}});
+    let c = telemetry_conf(&m).unwrap();
+    assert_eq!(c.enable, Some(true));
+}
+
+#[test]
+fn conf_wrong_values_are_errors() {
+    for t in [
+        jvalue!("yes"),
+        jvalue!({"enable": "true"}),
+        jvalue!({"traces": 1}),
+        jvalue!({"logs": null}),
+        jvalue!({"protocol": "http/json"}),
+        jvalue!({"protocol": 1}),
+        jvalue!({"sample_ratio": 1.5}),
+        jvalue!({"sample_ratio": -0.1}),
+        jvalue!({"sample_ratio": "0.5"}),
+        jvalue!({"ec_spans": "some"}),
+        jvalue!({"endpoint": "localhost:4317:x"}),
+        jvalue!({"endpoint": "not a url"}),
+        jvalue!({"endpoint": 4317}),
+        jvalue!({"service_name": ""}),
+    ] {
+        let m = jvalue!({"option": {"telemetry": t.clone()}});
+        assert!(telemetry_conf(&m).is_err(), "{t} must be an error");
+        // enable: false でも値の検査はする (§4.4)
+        assert!(init(&m, "uuid").is_err(), "{t} must be an error in init");
+    }
+}
+
+#[test]
+fn env_is_used_when_conf_has_no_value() {
+    let env = env_of(&[
+        ("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf"),
+        ("OTEL_SERVICE_NAME", "from_env"),
+        ("OTEL_TRACES_SAMPLER", "parentbased_traceidratio"),
+        ("OTEL_TRACES_SAMPLER_ARG", "0.25"),
+        ("OTEL_TRACES_EXPORTER", "none"),
+        ("OTEL_METRICS_EXPORTER", "otlp"),
+    ]);
+    let c = telemetry_conf(&jvalue!({"option": {"telemetry": {"enable": true}}})).unwrap();
+    let s = resolve(&c, &env);
+    assert!(s.enable);
+    assert_eq!(s.protocol, Protocol::HttpProtobuf);
+    assert_eq!(s.service_name.as_deref(), Some("from_env"));
+    assert_eq!(s.sample_ratio, 0.25);
+    assert!(!s.traces);
+    assert!(s.metrics);
+    // endpoint は opentelemetry-otlp に任せる (OTEL_EXPORTER_OTLP_*_ENDPOINT を読む)
+    assert_eq!(s.endpoint, None);
+
+    // conf が環境変数より強い (§4.3)
+    let c = telemetry_conf(&jvalue!({"option": {"telemetry": {
+        "enable": true, "protocol": "grpc", "service_name": "conf", "sample_ratio": 0.5, "traces": true
+    }}}))
+    .unwrap();
+    let s = resolve(&c, &env);
+    assert_eq!(s.protocol, Protocol::Grpc);
+    assert_eq!(s.service_name.as_deref(), Some("conf"));
+    assert_eq!(s.sample_ratio, 0.5);
+    assert!(s.traces);
+}
+
+#[test]
+fn env_wrong_values_are_ignored() {
+    let env = env_of(&[
+        ("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json"),
+        ("OTEL_TRACES_SAMPLER", "parentbased_traceidratio"),
+        ("OTEL_TRACES_SAMPLER_ARG", "2"),
+    ]);
+    let s = resolve(&TelemetryConf::default(), &env);
+    assert_eq!(s.protocol, Protocol::Grpc);
+    assert_eq!(s.sample_ratio, 1.0);
+    let s = resolve(
+        &TelemetryConf::default(),
+        env_of(&[("OTEL_TRACES_SAMPLER", "always_off")]),
+    );
+    assert_eq!(s.sample_ratio, 1.0);
+}
+
+#[test]
+fn sdk_disabled_turns_off_enable() {
+    let c = telemetry_conf(&jvalue!({"option": {"telemetry": {"enable": true}}})).unwrap();
+    assert!(!resolve(&c, env_of(&[("OTEL_SDK_DISABLED", "true")])).enable);
+    assert!(resolve(&c, env_of(&[("OTEL_SDK_DISABLED", "false")])).enable);
+    // enable の向きには効かない (§4.3)
+    let c = TelemetryConf::default();
+    assert!(!resolve(&c, env_of(&[("OTEL_SDK_DISABLED", "false")])).enable);
+}
+
+#[test]
+fn args_override_conf() {
+    let mut m = jvalue!({"option": {"telemetry": {"enable": false, "endpoint": "http://a:4317"}}});
+    set_enable_option(&mut m, true);
+    set_endpoint_option(&mut m, "http://b:4317");
+    let c = telemetry_conf(&m).unwrap();
+    assert_eq!(c.enable, Some(true));
+    assert_eq!(c.endpoint.as_deref(), Some("http://b:4317"));
+    // option が無い conf にも足せる
+    let mut m = jvalue!({"name": "sys"});
+    set_enable_option(&mut m, true);
+    assert_eq!(m["option"]["telemetry"]["enable"], true);
+}
+
+#[test]
+fn init_returns_settings_only_when_written() {
+    assert_eq!(init(&jvalue!({"name": "sys"}), "u").unwrap(), None);
+    let s = init(
+        &jvalue!({"option": {"telemetry": {"enable": false, "sample_ratio": 0.1}}}),
+        "u",
+    )
+    .unwrap()
+    .unwrap();
+    assert!(!s.enable);
+    assert_eq!(s.sample_ratio, 0.1);
+}
+
+#[test]
+fn resource_info_defaults() {
+    let s = TelemetrySettings::default();
+    let r = resource_info(&jvalue!({"name": "cam", "namespace": "/robot1/"}), "u1", &s);
+    assert_eq!(r.service_name, "robot1/cam");
+    assert_eq!(r.namespace.as_deref(), Some("robot1"));
+    assert_eq!(r.system_name.as_deref(), Some("cam"));
+    assert_eq!(r.instance_id, "u1");
+    let r = resource_info(&jvalue!({}), "u1", &s);
+    assert_eq!(r.service_name, "juiz");
+    assert_eq!(r.namespace, None);
+    let r = resource_info(
+        &jvalue!({"name": "cam", "package": {"name": "cam_app", "version": "1.2.0"}}),
+        "u1",
+        &TelemetrySettings {
+            service_name: Some("given".to_owned()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(r.service_name, "given");
+    assert_eq!(r.package_name.as_deref(), Some("cam_app"));
+    assert_eq!(r.package_version.as_deref(), Some("1.2.0"));
+}
+
+#[cfg(not(feature = "otel"))]
+#[test]
+fn noop_types_are_zero_sized() {
+    // feature が無いビルドでは、Process に足す値も span も大きさ 0 (§3.2)
+    assert_eq!(std::mem::size_of::<ProcessSpanInfo>(), 0);
+    assert_eq!(std::mem::size_of::<ProcessSpan>(), 0);
+    assert_eq!(std::mem::size_of::<EcScope>(), 0);
+    // enable: true でも警告を出して起動は止めない (§4.4)
+    let s = init(&jvalue!({"option": {"telemetry": {"enable": true}}}), "u").unwrap();
+    assert!(s.unwrap().enable);
+}
+
+/// in-memory の exporter で Process の span を確かめる (feature otel のときだけ)
+#[cfg(feature = "otel")]
+mod otel_spans {
+    use super::super::otel::error_type;
+    use super::*;
+    use crate::processes::process_new;
+    use juiz_sdk::anyhow;
+    use opentelemetry::trace::{SpanId, SpanKind, Status};
+    use opentelemetry_sdk::error::OTelSdkResult;
+    use opentelemetry_sdk::trace::{Sampler, SdkTracerProvider, SpanData, SpanExporter};
+    use std::sync::{Arc, Mutex};
+
+    /// 大域の provider を使うので、このモジュールのテストは 1 つずつ動かす
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    #[derive(Debug, Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<SpanData>>>);
+
+    impl SpanExporter for Collector {
+        async fn export(&self, batch: Vec<SpanData>) -> OTelSdkResult {
+            self.0.lock().unwrap().extend(batch);
+            Ok(())
+        }
+    }
+
+    /// provider を置いて f を動かし、`prefix` で始まる名前の Process の span を返す。
+    /// ほかのテストが同時に動かす Process の span が混ざるので、名前で絞る
+    fn collect(sampler: Sampler, prefix: &str, f: impl FnOnce()) -> Vec<SpanData> {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let c = Collector::default();
+        let provider = SdkTracerProvider::builder()
+            .with_sampler(sampler)
+            .with_simple_exporter(c.clone())
+            .build();
+        install_tracer_provider(provider.clone());
+        f();
+        uninstall_tracer_provider();
+        let _ = provider.shutdown();
+        let spans = c.0.lock().unwrap().clone();
+        spans
+            .into_iter()
+            .filter(|s| {
+                s.name
+                    .split(' ')
+                    .nth(1)
+                    .is_some_and(|n| n.starts_with(prefix))
+            })
+            .collect()
+    }
+
+    fn attr<'a>(s: &'a SpanData, key: &str) -> Option<&'a opentelemetry::Value> {
+        s.attributes
+            .iter()
+            .find(|kv| kv.key.as_str() == key)
+            .map(|kv| &kv.value)
+    }
+
+    fn inc(args: CapsuleMap) -> JuizResult<Capsule> {
+        let v = args.get("v")?.lock_as_value(|v| v.as_i64().unwrap_or(0))?;
+        Ok(jvalue!(v + 1).into())
+    }
+
+    fn one() -> CapsuleMap {
+        let mut m = CapsuleMap::new();
+        m.insert("v".to_owned(), jvalue!(1).into());
+        m
+    }
+
+    fn new_inc(name: &str) -> ProcessPtr {
+        let m = ProcessManifest::new("otel_inc")
+            .name(name)
+            .use_memo(true)
+            .add_int_arg("v", "input", 0);
+        ProcessPtr::new(process_new(m, inc).unwrap())
+    }
+
+    #[test]
+    fn call_makes_a_span_with_attributes() {
+        let p = new_inc("otelcall0");
+        let spans = collect(Sampler::AlwaysOn, "otelcall0", || {
+            p.lock().unwrap().call(one()).unwrap();
+        });
+        assert_eq!(spans.len(), 1, "{spans:?}");
+        let s = &spans[0];
+        assert_eq!(s.name, "process.call otelcall0");
+        assert_eq!(s.span_kind, SpanKind::Internal);
+        assert_eq!(s.parent_span_id, SpanId::INVALID);
+        assert_eq!(s.status, Status::Unset);
+        assert_eq!(attr(s, "juiz.process.operation").unwrap().as_str(), "call");
+        assert_eq!(
+            attr(s, "juiz.process.type_name").unwrap().as_str(),
+            "otel_inc"
+        );
+        assert_eq!(attr(s, "juiz.process.class").unwrap().as_str(), "process");
+        let id: String = p.identifier().into();
+        assert_eq!(attr(s, "juiz.process.id").unwrap().as_str(), id.as_str());
+        assert!(attr(s, "juiz.process.language").is_some());
+        assert!(attr(s, "juiz.process.composite").is_none());
+        assert!(attr(s, "juiz.container.id").is_none());
+        assert_eq!(s.instrumentation_scope.name(), "juiz");
+    }
+
+    #[test]
+    fn nested_entries_of_the_same_process_make_one_span() {
+        let p = new_inc("otelexec0");
+        let spans = collect(Sampler::AlwaysOn, "otelexec0", || {
+            // execute → invoke → call で span 1 つ (§6.2)
+            p.lock().unwrap().execute().unwrap();
+            // 2 回目は memo を使う
+            p.lock().unwrap().invoke().unwrap();
+            // call_partial → call も 1 つ
+            p.lock().unwrap().call_partial(CapsuleMap::new()).unwrap();
+        });
+        let names: Vec<&str> = spans.iter().map(|s| s.name.as_ref()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "process.execute otelexec0",
+                "process.invoke otelexec0",
+                "process.call_partial otelexec0"
+            ]
+        );
+        assert!(attr(&spans[0], "juiz.process.memo_hit").is_none());
+        assert_eq!(
+            attr(&spans[1], "juiz.process.memo_hit").unwrap(),
+            &opentelemetry::Value::Bool(true)
+        );
+    }
+
+    #[test]
+    fn process_called_in_a_body_is_a_child() {
+        static CHILD: std::sync::OnceLock<ProcessPtr> = std::sync::OnceLock::new();
+        CHILD.get_or_init(|| new_inc("otelchild0"));
+        fn parent_body(_: CapsuleMap) -> JuizResult<Capsule> {
+            CHILD.get().unwrap().lock()?.call(one())?;
+            Ok(jvalue!(0).into())
+        }
+        let parent_m = ProcessManifest::new("otel_parent").name("otelparent0");
+        let parent = ProcessPtr::new(process_new(parent_m, parent_body).unwrap());
+        let spans = collect(Sampler::AlwaysOn, "otel", || {
+            parent.lock().unwrap().call(CapsuleMap::new()).unwrap();
+        });
+        let p = spans
+            .iter()
+            .find(|s| s.name == "process.call otelparent0")
+            .unwrap();
+        let c = spans
+            .iter()
+            .find(|s| s.name == "process.call otelchild0")
+            .unwrap();
+        assert_eq!(c.parent_span_id, p.span_context.span_id());
+        assert_eq!(c.span_context.trace_id(), p.span_context.trace_id());
+    }
+
+    #[test]
+    fn error_sets_status_and_error_type() {
+        fn fail(_: CapsuleMap) -> JuizResult<Capsule> {
+            Err(anyhow::Error::from(
+                JuizError::ProcessCanNotFoundByIdError { id: "x".to_owned() },
+            ))
+        }
+        let m = ProcessManifest::new("otel_fail").name("otelfail0");
+        let p = ProcessPtr::new(process_new(m, fail).unwrap());
+        let spans = collect(Sampler::AlwaysOn, "otelfail0", || {
+            assert!(p.lock().unwrap().call(CapsuleMap::new()).is_err());
+        });
+        assert_eq!(spans.len(), 1);
+        assert!(matches!(spans[0].status, Status::Error { .. }));
+        assert_eq!(
+            attr(&spans[0], "error.type").unwrap().as_str(),
+            "ProcessCanNotFoundByIdError"
+        );
+        assert_eq!(error_type(&anyhow::anyhow!("plain")), "_OTHER");
+    }
+
+    #[test]
+    fn not_sampled_spans_are_not_sent() {
+        let p = new_inc("otelsample0");
+        let spans = collect(
+            Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(0.0))),
+            "otelsample0",
+            || {
+                for _ in 0..10 {
+                    p.lock().unwrap().call(CapsuleMap::new()).unwrap();
+                }
+            },
+        );
+        assert!(spans.is_empty());
+    }
+
+    #[test]
+    fn no_span_inside_ec_scope() {
+        let p = new_inc("otelec0");
+        let spans = collect(Sampler::AlwaysOn, "otelec0", || {
+            {
+                let _ec = ec_scope();
+                p.lock().unwrap().execute().unwrap();
+            }
+            p.lock().unwrap().call(CapsuleMap::new()).unwrap();
+        });
+        let names: Vec<&str> = spans.iter().map(|s| s.name.as_ref()).collect();
+        assert_eq!(names, vec!["process.call otelec0"]);
+    }
+
+    #[test]
+    fn no_span_without_provider() {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let p = new_inc("otelnone0");
+        let span = process_span(
+            &ProcessSpanInfo::new(&ProcessManifest::new("x").name("x"), &p.identifier()),
+            ProcessOperation::Call,
+        );
+        assert!(span.is_none_for_test());
+    }
+}

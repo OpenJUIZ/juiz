@@ -76,6 +76,7 @@ impl ExecutionContextCore {
     ///
     /// 実行コンテキストの周期処理のコア部分。この中でターゲットプロセスすべてのexecuteを呼ぶ。
     pub fn svc(&self) -> JuizResult<Value> {
+        let _ec = crate::telemetry::ec_scope();
         for tp in self.target_processes.iter() {
             let _ = tp.lock()?.execute()?;
         }

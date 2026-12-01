@@ -17,6 +17,9 @@ crate-type = ["cdylib"]
 [features]
 # LAN の自動発見 (DNS-SD / mDNS、docs/spec/naming.md §11.6、#621)。公開する wheel では常に入れる
 naming-mdns = ["juiz_app/naming-mdns"]
+# OpenTelemetry (docs/spec/telemetry.md §3)。配布物に入れるかは Step 7 (#717) で決める
+otel = ["juiz_app/otel"]
+otel-http = ["juiz_app/otel-http"]
 
 [dependencies]
 juiz_app = { path = "../../juiz_app", default-features = false, features = ["python-entry", "ipc-broker"] }

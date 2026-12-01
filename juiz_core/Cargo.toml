@@ -20,6 +20,12 @@ ipc-broker = ["dep:interprocess", "dep:widestring"]
 # 広告は conf の option.naming.advertise: true か --advertise のときだけ。引く側は feature があれば既定で動く
 naming-mdns = ["dep:mdns-sd"]
 
+# OpenTelemetry のトレースを OTLP/gRPC で送る (docs/spec/telemetry.md §3)。既定オフ。
+# 入れても conf の option.telemetry.enable: true か --otel にするまで何もしない
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp"]
+# otel に加えて OTLP/HTTP (protobuf) でも送れるようにする。HTTP のクライアントは opentelemetry-otlp の hyper-client
+otel-http = ["otel", "opentelemetry-otlp/http-proto", "opentelemetry-otlp/hyper-client"]
+
 default = ["embed-python", "swagger-ui", "webui", "ipc-broker"]
 # Python の Process・Container・Component を読み込む。オフにすると pyo3 を使わず、libpython なしで動く。
 python = ["dep:pyo3"]
@@ -34,6 +40,9 @@ axum = {workspace = true}
 futures ={workspace = true}
 libloading = {workspace = true}
 mdns-sd = {workspace = true, optional = true}
+opentelemetry = {workspace = true, optional = true}
+opentelemetry_sdk = {workspace = true, optional = true}
+opentelemetry-otlp = {workspace = true, optional = true}
 
 home = {workspace = true}
 # 置き場所のブローカーの版を比べる (docs/spec/broker-plugin-abi.md §10.1、#638)

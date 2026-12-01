@@ -5,4 +5,5 @@ mod http_concurrency;
 #[cfg(feature = "ipc-broker")]
 mod image_transfer;
 mod rust_abi;
+mod telemetry;
 mod transformations;

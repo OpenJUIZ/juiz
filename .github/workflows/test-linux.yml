@@ -216,6 +216,30 @@ jobs:
       - name: Build & test
         run: scripts/test-naming-mdns.sh --verbose
 
+  # OpenTelemetry(juiz_core / juiz_app の feature otel・otel-http、docs/spec/telemetry.md、issue #711)。
+  # feature は既定オフなので、rust ジョブとは別のキャッシュでビルド・テストする。collector は立てない(in-memory の exporter で確かめる)
+  otel:
+    name: OpenTelemetry build & test
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        id: setup-python
+        with:
+          python-version: "3.14"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: otel-python${{ steps.setup-python.outputs.python-version }}
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') }}
+
+      - name: Build & test
+        run: scripts/test-otel.sh --verbose
+
   # pip で入れる juiz(bindings/juiz_py、issue #88)の wheel を Linux でビルドし、
   # インストールした juiz コマンドで Python の Process とサンプルを動かす(juiz-wheels.yml)。
   # PR では Linux x86_64 だけ

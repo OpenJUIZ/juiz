@@ -74,7 +74,10 @@ impl ExecutionContextHolder {
         let type_name = self.type_name().to_string();
         log::trace!("ExecutionContextHolder::start(type_name={type_name}) called");
 
-        let _ = juiz_borrow_mut(&mut self.execution_context)?.on_starting(&self.core)?;
+        let _ = {
+            let _ec = crate::telemetry::ec_scope();
+            juiz_borrow_mut(&mut self.execution_context)?.on_starting(&self.core)?
+        };
         let _ = self
             .core
             .lock()
@@ -109,6 +112,9 @@ impl ExecutionContextHolder {
         self.thread_handle = Some(
             self.tokio_runtime
                 .spawn_blocking(move || -> JuizResult<()> {
+                    // EC の下の Process の span は Step 5 まで作らない (docs/spec/telemetry.md §13)。
+                    // EC のプラグインは自分の juiz_core を持つので、ホストのこのスレッドで印を付ける
+                    let _ec = crate::telemetry::ec_scope();
                     juiz_borrow_mut(&mut ec)?.on_starting(&core)?;
                     core.lock()
                         .or_else(|e| Err(Into::<JuizError>::into(e)))?

@@ -52,6 +52,16 @@ Zenoh ブローカーは C ABI のブローカーとして別のリポジトリ 
 scripts/test-naming-mdns.sh
 ```
 
+### OpenTelemetry
+
+OpenTelemetry([docs/spec/telemetry.md](docs/spec/telemetry.md))は、juiz_core と juiz_app の feature `otel`(OTLP/gRPC)と `otel-http`(OTLP/HTTP も)です。どちらも既定でオフで、ふだんの `cargo build` / `cargo test`、`scripts/test.sh` では入りません。feature なしでも、conf の読み方の単体テスト(`telemetry::tests`)は走ります。
+
+触ったときは手元で `scripts/test-otel.sh` を実行します。in-memory の exporter で span を確かめるので、collector は要りません。CI では `test-linux.yml` の `otel` ジョブが、別のキャッシュで同じスクリプトを実行します。
+
+```terminal
+scripts/test-otel.sh
+```
+
 ### Python 連携の feature
 
 Python の Process などを読み込む機能は、juiz_core の feature で切り替えます。
@@ -312,6 +322,9 @@ macOS・Windows(`test-macos.yml`・`test-windows.yml`)は 1 版で、それぞ�
 cargo test --release -p juiz_core --test integration -- bench::image_transfer --ignored --nocapture --test-threads=1
 # Composite と接続の比較(Python の段は scripts/test.sh と同じ準備が要る、issue #169)
 PYTHONPATH=bindings/pyjuiz cargo test --release -p juiz_core --test integration -- bench::composite --ignored --nocapture --test-threads=1
+# OpenTelemetry の span で Process の call 1 回がどれだけ増えるか(feature otel の有無で 2 回、issue #711)
+cargo test --release -p juiz_core --test integration -- bench::telemetry --ignored --nocapture --test-threads=1
+cargo test --release -p juiz_core --features otel --test integration -- bench::telemetry --ignored --nocapture --test-threads=1
 ```
 
 qmp・Zenoh ブローカーのベンチは OpenJUIZ/juiz_qmp_broker・OpenJUIZ/juiz_zenoh_broker のリポジトリにあります。

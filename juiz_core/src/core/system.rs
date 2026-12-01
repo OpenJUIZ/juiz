@@ -261,6 +261,15 @@ impl System {
         log::trace!("【呼出】System::setup()");
         let manifest_copied = self.core_broker().lock()?.worker().manifest();
         log::debug!("システムのセットアップを開始します。 {:}", manifest_copied);
+        // OTel はブローカーやプラグインより先に始める (docs/spec/telemetry.md §4.6)
+        let uuid = self.store.uuid()?.to_string();
+        if let Some(settings) = crate::telemetry::init(&manifest_copied, &uuid)? {
+            // 決めた値を system/profile の option.telemetry に出す (§4.1)
+            let mut cb = self.core_broker().lock_mut()?;
+            if let Some(opt) = cb.worker_mut().get_opt_mut().as_object_mut() {
+                opt.insert("telemetry".to_owned(), settings.to_profile());
+            }
+        }
         let option = self.get_opt();
         //log::info!("option: {option:}");
         let _ = when_contains_do_mut(&manifest_copied, "plugins", |v| {
@@ -472,7 +481,8 @@ impl System {
             log::info!("ブローカ({type_name:})を停止します。");
             let _ = broker.lock_mut()?.stop()?;
         }
-
+        // ブローカーを止めた後に、送り残しの span を flush して閉じる (docs/spec/telemetry.md §4.6)
+        crate::telemetry::shutdown();
         Ok(())
     }
 
@@ -483,6 +493,8 @@ impl System {
     pub fn spin(&mut self) -> () {
         // log::debug!("System::spin() called");
         if self.spin_callback.is_some() {
+            // spin の関数は main_loop_ec が置いたもの。EC の下の Process の span は Step 5 まで作らない (telemetry.md §13)
+            let _ec = crate::telemetry::ec_scope();
             let _ = self.spin_callback.as_ref().unwrap()();
         }
     }
