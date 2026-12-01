@@ -1,5 +1,14 @@
 import type { ReactNode } from "react";
-import type { ArgumentProfile, CompositeArgument, ContainerModelInfo, CompositeNode, Composition, TypeSchemaRef } from "../api/types.ts";
+import type {
+  ArgumentProfile,
+  CompositeArgument,
+  CompositeMatch,
+  ContainerModelInfo,
+  CompositeNode,
+  Composition,
+  TypeSchemaRef,
+} from "../api/types.ts";
+import { matchItems, matchOf } from "../composition.ts";
 import { shortTypeName } from "../avro.ts";
 import { MARK_CLASS } from "../marks.ts";
 import { OUTPUT_NONE_NOTE, RUN_ON_UPDATED_NOTE, connectionTypeLabel, ecStateLabel, formatValue } from "../labels.ts";
@@ -212,24 +221,42 @@ type SlotLink = (slot: string) => ReactNode | null;
 
 /**
  * Composite の式の木(#170)。根から子の式を入れ子のリストで出す。
- * 定数は「= 値」、公開した引数は「= $公開名」。スロットを使うノードには [スロット名: 容器の型 → 参照先] を付ける
+ * 定数は「= 値」、公開した引数は「= $公開名」。スロットを使うノードには [スロット名: 容器の型 → 参照先] を付ける。
+ * match(#721)は match の行の下に on・case・default の行を並べ、case の完全名は説明に出す
  */
 function CompositionTree({ composition, slotLink }: { composition: Composition; slotLink: SlotLink }) {
+  const containers = composition.containers ?? {};
+  const m = matchOf(composition.body);
   return (
     <ul className="composition-tree">
-      <CompositeNodeItem node={composition.body} containers={composition.containers ?? {}} slotLink={slotLink} />
+      {m ? (
+        <CompositeMatchItem match={m} containers={containers} slotLink={slotLink} />
+      ) : (
+        <CompositeNodeItem node={composition.body as CompositeNode} containers={containers} slotLink={slotLink} />
+      )}
     </ul>
+  );
+}
+
+/** 行の頭(引数名・on・case …)。説明があればツールチップに出す */
+function ItemHead({ head, title }: { head: string; title?: string }) {
+  return (
+    <span title={title}>
+      <Mono>{head}</Mono>
+    </span>
   );
 }
 
 function CompositeNodeItem({
   node,
   label,
+  title,
   containers,
   slotLink,
 }: {
   node: CompositeNode;
   label?: string;
+  title?: string;
   containers: Record<string, string>;
   slotLink: SlotLink;
 }) {
@@ -239,7 +266,7 @@ function CompositeNodeItem({
     <li>
       {label !== undefined && (
         <>
-          <Mono>{label}</Mono> ←{" "}
+          <ItemHead head={label} title={title} /> ←{" "}
         </>
       )}
       <Mono>{node.process}</Mono>
@@ -254,7 +281,7 @@ function CompositeNodeItem({
       {args.length > 0 && (
         <ul>
           {args.map(([name, arg]) => (
-            <CompositeArgumentItem key={name} name={name} arg={arg} containers={containers} slotLink={slotLink} />
+            <CompositeArgumentItem key={name} label={name} arg={arg} containers={containers} slotLink={slotLink} />
           ))}
         </ul>
       )}
@@ -262,29 +289,83 @@ function CompositeNodeItem({
   );
 }
 
+function CompositeMatchItem({
+  match,
+  label,
+  title,
+  containers,
+  slotLink,
+}: {
+  match: CompositeMatch;
+  label?: string;
+  title?: string;
+  containers: Record<string, string>;
+  slotLink: SlotLink;
+}) {
+  return (
+    <li>
+      {label !== undefined && (
+        <>
+          <ItemHead head={label} title={title} /> ←{" "}
+        </>
+      )}
+      <Mono>match</Mono>
+      <ul>
+        {matchItems(match).map((item, i) => (
+          <CompositeArgumentItem
+            key={i}
+            label={item.head}
+            title={item.title}
+            arg={item.value}
+            containers={containers}
+            slotLink={slotLink}
+          />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
 function CompositeArgumentItem({
-  name,
+  label,
+  title,
   arg,
   containers,
   slotLink,
 }: {
-  name: string;
+  label: string;
+  title?: string;
   arg: CompositeArgument;
   containers: Record<string, string>;
   slotLink: SlotLink;
 }) {
-  if ("process" in arg) return <CompositeNodeItem node={arg} label={name} containers={containers} slotLink={slotLink} />;
+  if ("process" in arg) {
+    return <CompositeNodeItem node={arg} label={label} title={title} containers={containers} slotLink={slotLink} />;
+  }
+  if ("match" in arg) {
+    return (
+      <CompositeMatchItem match={arg.match} label={label} title={title} containers={containers} slotLink={slotLink} />
+    );
+  }
   if ("const" in arg) {
     return (
       <li>
-        <Mono>{name}</Mono> = <Mono>{formatValue(arg.const)}</Mono> <span className="dim">定数</span>
+        <ItemHead head={label} title={title} /> = <Mono>{formatValue(arg.const)}</Mono> <span className="dim">定数</span>
+      </li>
+    );
+  }
+  if ("ref" in arg) {
+    return (
+      <li>
+        <ItemHead head={label} title={title} /> = <Mono>&amp;{arg.ref}</Mono>{" "}
+        <span className="dim">as で付けた名前</span>
       </li>
     );
   }
   const exposed = typeof arg.expose === "string" ? arg.expose : arg.expose.name;
   return (
     <li>
-      <Mono>{name}</Mono> = <Mono>${exposed}</Mono> <span className="dim">公開した引数</span>
+      <ItemHead head={label} title={title} /> = <Mono>${exposed}</Mono> <span className="dim">公開した引数</span>
     </li>
   );
 }

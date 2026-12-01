@@ -352,7 +352,11 @@ class SystemProxy():
         return self.crud.read('composite', 'list')
 
     def composite(self, type_name: str):
-        """Composite の Factory の manifest (式の木は 'composition')"""
+        """Composite の Factory の manifest (式の木は 'composition')
+
+        'composition' の 'body' は辞書のまま返す。根が match なら {'match': {'on', 'cases', 'default'}}
+        (docs/spec/composition.md §8.2)。
+        """
         return self.crud.read_profile('composite', {'identifier': type_name})
 
     def destroy_composite(self, type_name: str):
