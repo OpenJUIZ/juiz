@@ -88,13 +88,42 @@ export interface CompositeNode {
 /** 公開した引数。文字列(公開名だけ)か { name, default, description } */
 export type ExposeSpec = string | { name: string; default?: unknown; description?: string };
 
-/** ノードの引数の値。子の式・定数・公開した引数のどれか */
-export type CompositeArgument = CompositeNode | { const: unknown } | { expose: ExposeSpec };
+/**
+ * ノードの引数の値。子の式・定数・公開した引数・match・match の中身の参照のどれか。
+ * match の then・default にも使う(expose は来ない)
+ */
+export type CompositeArgument =
+  | CompositeNode
+  | { const: unknown }
+  | { expose: ExposeSpec }
+  | { match: CompositeMatch }
+  | { ref: string };
+
+/** match ノード(#721、仕様 composition.md §3.5)。on の値(レコードの union)の枝ごとに式を選ぶ */
+export interface CompositeMatch {
+  /** 枝を見る子の式 */
+  on: CompositeNode;
+  /** 枝ごとの式(書いた順) */
+  cases: CompositeCase[];
+  /** どの case にも当たらない枝のときの式。書かなければ無い */
+  default?: CompositeArgument;
+}
+
+export interface CompositeCase {
+  /** 枝。レコードの完全名か null */
+  case: string | null;
+  /** 包みを外した中身に付けた名前。書かなければ無い */
+  as?: string;
+  then: CompositeArgument;
+}
+
+/** 式の木の根。ノードか match */
+export type CompositeRoot = CompositeNode | { match: CompositeMatch };
 
 export interface Composition {
   /** スロット名 → 容器の型 */
   containers?: Record<string, string>;
-  body: CompositeNode;
+  body: CompositeRoot;
 }
 
 export type ContainerProcessProfile = ProcessProfile;

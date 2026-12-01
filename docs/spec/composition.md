@@ -1,6 +1,6 @@
 # Composition(Composite Process / CompositeContainerProcess)仕様
 
-- 状態: 確定(C0、issue #165、2026-10-25)。§3.5 の `match` ノードは条件付きデータフロー Step 6.0(#719、2026-12-01)で足し、Step 6.1(#720)で SDK と core に実装した。計画はプロジェクトの計画書 composite-match-plan.md(2026-12-01 確定)
+- 状態: 確定(C0、issue #165、2026-10-25)。§3.5 の `match` ノードは条件付きデータフロー Step 6.0(#719、2026-12-01)で足し、Step 6.1(#720)で SDK と core に実装し、Step 6.2(#721)で CLI と管理画面に表示した。計画はプロジェクトの計画書 composite-match-plan.md(2026-12-01 確定)
 - 親 issue: #164。計画と経緯はプロジェクトの計画書 composition-plan.md(2026-10-25 確定)にある
 - この文書は C1〜C4(#166〜#169)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
