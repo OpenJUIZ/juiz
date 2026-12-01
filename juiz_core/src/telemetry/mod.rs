@@ -5,12 +5,14 @@
 //! feature があっても conf で有効にしていなければ、span を作る関数は時刻も読まずに戻る。
 //!
 //! Step 1 (#711) は土台 (conf・初期化・終了) と Process の span (§6.2)。
+//! Step 2 (#712) は System の中の伝播: Connection の span (§6.3)、Topic の publish・receive と
+//! 受け手への link (§6.4)、スレッドをまたいで文脈を運ぶ口 (§7.6)。
 
+#[cfg(not(feature = "otel"))]
+mod noop;
 mod options;
 #[cfg(feature = "otel")]
 mod otel;
-#[cfg(not(feature = "otel"))]
-mod noop;
 #[cfg(test)]
 mod tests;
 
@@ -19,10 +21,10 @@ pub use options::{
     Protocol, TelemetryConf, TelemetrySettings,
 };
 
-#[cfg(feature = "otel")]
-use otel as imp;
 #[cfg(not(feature = "otel"))]
 use noop as imp;
+#[cfg(feature = "otel")]
+use otel as imp;
 
 #[cfg(feature = "otel")]
 pub use otel::{install_tracer_provider, uninstall_tracer_provider, SCHEMA_URL};
@@ -30,7 +32,10 @@ pub use otel::{install_tracer_provider, uninstall_tracer_provider, SCHEMA_URL};
 #[cfg(feature = "otel")]
 pub use {opentelemetry, opentelemetry_sdk};
 
-pub use imp::{EcScope, ProcessSpan, ProcessSpanInfo};
+pub use imp::{
+    ConnectionSpan, ConnectionSpanInfo, EcScope, ProcessSpan, ProcessSpanInfo, TopicReceive,
+    TraceContext, TraceContextGuard,
+};
 
 use crate::prelude::*;
 
@@ -69,6 +74,48 @@ impl ProcessOperation {
     #[allow(dead_code)]
     fn index(&self) -> usize {
         *self as usize
+    }
+}
+
+/// Connection の操作 (§6.3)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectionOperation {
+    /// 上流の結果を下流へ送る (Push・Apply の接続)
+    Push,
+    /// 下流が上流の値を取りに行く (Pull の接続)
+    Pull,
+}
+
+impl ConnectionOperation {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ConnectionOperation::Push => "push",
+            ConnectionOperation::Pull => "pull",
+        }
+    }
+
+    #[allow(dead_code)]
+    fn index(&self) -> usize {
+        *self as usize
+    }
+}
+
+/// Topic の publish の span に足す event (§6.4)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopicEvent {
+    /// 転送先への push が失敗した (#301)
+    PushFailed,
+    /// 失敗が続いた転送先を外した (#301)
+    SubscriberDropped,
+}
+
+impl TopicEvent {
+    #[allow(dead_code)]
+    fn name(&self) -> &'static str {
+        match self {
+            TopicEvent::PushFailed => "juiz.topic.push_failed",
+            TopicEvent::SubscriberDropped => "juiz.topic.subscriber_dropped",
+        }
     }
 }
 
@@ -123,6 +170,36 @@ pub fn process_span(info: &ProcessSpanInfo, op: ProcessOperation) -> ProcessSpan
 #[inline]
 pub fn ec_scope() -> EcScope {
     imp::ec_scope()
+}
+
+/// Connection の span を始める (§6.3)。戻り値を落とすと閉じる。
+///
+/// Topic へ送る接続は span を作らない (publish の span が publish した Process の子になる)。
+/// Topic から受け手へ送る接続は span を作らず、受け手の Process の span を新しいトレースの根にして
+/// Topic の span への link を付ける (§6.4)
+#[inline]
+pub fn connection_span(info: &ConnectionSpanInfo, op: ConnectionOperation) -> ConnectionSpan {
+    imp::connection_span(info, op)
+}
+
+/// ほかの System から届いた値、juiz の外から取り込んだ値を Topic に配る間、この値を持っておく。
+/// 持っている間に始まる Topic の span は `topic.receive` (CONSUMER) になる (§6.4)
+#[inline]
+pub fn topic_receive() -> TopicReceive {
+    imp::topic_receive()
+}
+
+/// Topic の関数がほかの System・juiz の外へ値を送るたびに呼ぶ。
+/// publish の span の `messaging.destination.subscription.count` に足す (§6.4)
+#[inline]
+pub fn topic_forwarded() {
+    imp::topic_forwarded()
+}
+
+/// 今の Topic の span に event を足す (§6.4)。`subscriber` は転送先の System の UUID など
+#[inline]
+pub fn topic_event(event: TopicEvent, subscriber: &dyn std::fmt::Display) {
+    imp::topic_event(event, subscriber)
 }
 
 /// Resource の属性 (§5) の元

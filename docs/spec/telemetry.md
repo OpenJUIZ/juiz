@@ -68,6 +68,17 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
   | `ec_scope()` | 持っている間、そのスレッドで Process の span を作らない(§13: Step 5 までの EC の下) |
   | `install_tracer_provider` / `uninstall_tracer_provider` | テスト・ベンチマークで provider を直接渡す口(§4.6、feature `otel` のときだけ) |
 
+- Step 2(#712)で足した口:
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `ConnectionSpanInfo::new(&profile)` | Connection ごとに 1 度だけ span の名前と属性を作っておく(§6.3) |
+  | `connection_span(&info, ConnectionOperation)` | §6.3 の span を始める。Topic の前後の接続では §6.4 の扱いをする。`record(&result)` で失敗、`case_unmatched()` で `case_matched = false` を書く |
+  | `ProcessSpanInfo::new_topic(名前)` | Topic の Process の span を `topic.publish` / `topic.receive` にする(§6.4) |
+  | `topic_receive()` | 持っている間に始まる Topic の span を `topic.receive` にする(ほかの System・juiz の外から届いた値) |
+  | `topic_forwarded()` / `topic_event(TopicEvent, 転送先)` | Topic の関数の中から、ほかの System・juiz の外へ送った数と、push の失敗・転送先を外したことを span に書く |
+  | `TraceContext::current()` / `TraceContext::attach()` | スレッドをまたいで文脈を運ぶ(§7.6)。feature が無ければ大きさ 0 |
+
 - feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
 ### 3.3 配布
@@ -231,6 +242,11 @@ Composite の中の子の Process は、それぞれ子の span になる(Compos
 - push の下流の `push_by`・pull の上流の `invoke` は、この span の子になる。データフローの 1 回の流れが 1 本のトレースになる。
 - 属性: `juiz.connection.id`、`juiz.connection.type`(`push` / `pull`)、`juiz.connection.source.id`・`juiz.connection.destination.id`(Process の ID)、`juiz.connection.arg_name`、接続の `case` で流さなかったとき `juiz.connection.case_matched = false`(conditional-dataflow.md)。
 - 下流が別の System にあるときは、この span の子にブローカーの CLIENT span(§6.6)ができる。
+- `<接続の名前>` は `<上流の名前>-><下流の名前>.<引数の名前>`(例 `connection.push capture0->filter0.image`)。Process の名前は §6.2 と同じ(コンテナの Process は `<コンテナの名前>.<名前>`)。System の中で数が限られるので span の名前に入れる(§6.1)。
+- Apply の接続(conditional-dataflow.md §3)は push と同じく `connection.push` で、`juiz.connection.type = "apply"`。下流の `apply_by` は span を作らないので、この span の下には何もない。
+- Pull の接続は、上流の execute の後の送り出しでは span を作らない(何も送らないため)。
+- `juiz.connection.case_matched = false` は、上流の結果が値なしでなく、`case` に合わなかったときだけ付ける。上流がもともと値なしなら付けない。
+- Topic へ送る接続・Topic から受け手へ送る接続は、Connection の span を作らない(§6.4)。Topic の Process は型の名前が `topic` であることで見分ける(core_worker の `connection_profile` と同じ)。
 
 ### 6.4 Topic
 
@@ -247,6 +263,23 @@ Topic の publish と受け手の処理は、親子でなく span link でつな
 - `topic.receive` の span の親は、ブローカーで運ばれてきた文脈(§7)。送り手の System の publish から、受け手の System の `topic.receive` までが 1 本のトレースになり、そこから受け手の Process へは link でたどる。
 - 属性: `messaging.system = "juiz"`、`messaging.destination.name = <Topic の名前>`、`messaging.operation.type`(`send` / `receive` / `process`)、`messaging.destination.subscription.count`(publish のときの受け手の数)。
 - push の失敗(#301)は、publish の span に event `juiz.topic.push_failed` として付ける(属性 `juiz.topic.subscriber.id`)。受け手を外したときは event `juiz.topic.subscriber_dropped`。
+
+Step 2(#712)で決めた細かいところ:
+
+- Topic の span は、Topic の Process(`TopicPtr` の中の `ProcessImpl`)の `push_by` で作る。publish した Process の span → `topic.publish` の間に Connection の span は挟まない(§6.3)。Topic の Process の `process.*` の span は作らない。
+- どちらの span になるか:
+
+  | 値の来かた | span |
+  | --- | --- |
+  | この System の Process が publish した(Topic への接続) | `topic.publish` |
+  | System の外の口から `topic/push` された(`TopicPtr::push` の送り手の UUID が無い) | `topic.publish` |
+  | ほかの System から転送されてきた(`TopicPtr::push` の送り手の UUID がある) | `topic.receive` |
+  | juiz の外(C ABI ブローカーの Topic の口、ROS 2 など)から取り込んだ(`push_from_external`) | `topic.receive` |
+
+- 受け手の Process の span(新しいトレースの根)には、link のほかに属性 `messaging.system`・`messaging.destination.name`・`messaging.operation.type = "process"` を付ける。
+- `messaging.destination.subscription.count` は、その publish で値を渡そうとした先の数: この System の受け手の Process(Topic から出る接続)+ 転送先の System + juiz の外へ書く口。失敗した転送先も数える。`topic.receive` には付けない。
+- `messaging.destination.name` はネームスペースを含む Topic の名前(例 `robot0/image`)。
+- `topic.publish` / `topic.receive` には `juiz.process.*` の属性を付けない。
 
 ### 6.5 EC
 
@@ -347,8 +380,21 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 ### 7.6 System の中
 
 - 同じスレッドで進む呼び出しは、OTel の `Context::current()`(スレッドローカル)で親子がつながる。
-- スレッドをまたぐところ(tokio の `spawn_blocking`、EC のスレッド、Topic の受け手へ配るスレッド、C ABI ブローカーの `host->handle` を呼ぶスレッド)では、渡す側で `Context` を取り、受ける側で `attach` しなければならない。場所の洗い出しは Step 2 で行い、この節に書き足す。
+- スレッドをまたぐところ(tokio の `spawn_blocking`、EC のスレッド、Topic の受け手へ配るスレッド、C ABI ブローカーの `host->handle` を呼ぶスレッド)では、渡す側で `Context` を取り、受ける側で `attach` しなければならない。口は `telemetry::TraceContext`(渡す側で `TraceContext::current()`、受ける側で `attach()`。戻り値を持っている間だけ効く)。
 - `Context` を運ぶのは文脈だけ。span の終わりは作ったスレッドで閉じる。
+
+洗い出した結果(Step 2、#712、2026-12-01 の main):
+
+| 場所 | 今の作り | 扱い |
+| --- | --- | --- |
+| Process の呼び出し、Composite の子、Connection の push・pull | 同じスレッドで進む | `Context::current()` のまま親子がつながる。運ぶものは無い(Step 2) |
+| Topic の受け手への配り(`Outlet::push` → 受け手の `push_by`) | 同じスレッドで進む | 受け手を根にするため、配る間だけ空の `Context` を置き、link を付ける(§6.4、Step 2) |
+| Topic の転送(`topic_push`・共有メモリの通知) | 送る側はブローカーのプロキシを同じスレッドで呼ぶ。受ける側は IPC のスレッド・`ipc-shm-*` の配達のスレッドで `topic/push` を受ける | System の外へ出るので、文脈はフレーム・ヘッダで運ぶ(§7.2・§7.3、Step 3・4)。受ける側は届いた文脈を親にして `topic.receive` を作る |
+| HTTP ブローカーの `spawn_blocking`(`http_router/any.rs`・`container.rs`) | axum の handler(async)から、ブロッキングのスレッドで Process を動かす | handler で `traceparent` から作った文脈を `TraceContext` に包んで `spawn_blocking` に渡し、中で `attach` する(Step 3)。async の handler では `Context::current()` に頼らない(タスクがワーカーのスレッドを移るため) |
+| IPC ブローカーの受け手(`ipc-*` のスレッド)、C ABI ブローカーの `host->handle` | プラグイン・接続ごとのスレッドでフレームを受けて CRUD に回す | フレームの `trace` を読んで、そのスレッドで `attach` する(§7.3、Step 4)。スレッドをまたいで `Context` を運ぶ必要は無い |
+| messenger ブローカー(同じプロセスの中のブローカー) | 呼ぶ側のスレッドから、チャンネルで `messenger_broker` のスレッドへ要求を渡す | ブローカー越しの呼び出しとして扱い、Step 4 で要求に文脈を載せる(JZF1 のフレームでなく CapsuleMap で渡すので、載せ方は Step 4 で決める) |
+| EC のスレッド(holder の周期スレッド・`spawn_blocking`、`System::spin`) | EC ごとのスレッドで Process を動かす | `ec.cycle` の span がトレースの根(§6.5)なので、外から運ぶ文脈は無い。Step 5 まで EC の下は span を作らない |
+| transformations・naming の裏のスレッド | 定期の同期・問い合わせ | Process の呼び出しのトレースに含めない。運ばない |
 
 ## 8. メトリクス
 
@@ -411,7 +457,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | Step | 確かめること | 場所 |
 | --- | --- | --- |
 | 1 | feature 有り無しでビルドが通る。in-memory の span exporter で Process の span が出る(§6.2 の名前・属性・内側を作らない規則)。conf の読み方(§4、優先順位・知らないキー・誤り) | juiz_core の単体テスト |
-| 2 | Connection の push・pull の親子、Topic の publish と受け手の link、スレッドをまたいでも親子が切れない | juiz_core の単体テスト |
+| 2 | Connection の push・pull の親子、Topic の publish と受け手の link、スレッドをまたいでも親子が切れない(Step 2 で入れた: `telemetry::tests::otel_spans` の push・pull・Topic の publish・receive・入れ子の Topic・`TraceContext`・EC の下) | juiz_core の単体テスト |
 | 3 | 2 つの System を HTTP でつなぎ、呼んだ側と呼ばれた側が 1 本のトレースになる | juiz_core の統合テスト(`tests/integration`) |
 | 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`。broker_suite に伝播の確かめを足し、tcp_test_broker で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本 | juiz_sdk・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
 | 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方 | juiz_core の単体テスト |

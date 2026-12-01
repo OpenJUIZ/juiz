@@ -143,6 +143,12 @@ impl ProcessImpl {
         Ok(p)
     }
 
+    /// Topic の Process にする。span は `topic.publish` / `topic.receive` になる (docs/spec/telemetry.md §6.4)
+    pub(crate) fn with_topic_span(mut self, topic_name: &str) -> Self {
+        self.span_info = ProcessSpanInfo::new_topic(topic_name);
+        self
+    }
+
     pub fn new_with_class(
         class_name: JuizObjectClass,
         manif: ProcessManifest,

@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use crate::telemetry::{self, ConnectionOperation, ConnectionSpanInfo};
 use juiz_sdk::{
     connection_identifier::ConnectionIdentifier,
     connections::{ConnectionManifest, ConnectionProfile, ConnectionType},
@@ -18,6 +19,8 @@ pub struct DestinationConnectionImpl {
     /// 最初に値なしを送るときに受け手の profile から決めて覚える。接続を作るときは送り手を
     /// 書き込みロックしているので、自分自身への接続で受け手をロックできないため
     receiver_optional: OnceLock<bool>,
+    /// span の名前と属性 (docs/spec/telemetry.md §6.3)。feature otel が無ければ大きさ 0
+    span_info: ConnectionSpanInfo,
 }
 
 impl DestinationConnectionImpl {
@@ -25,8 +28,10 @@ impl DestinationConnectionImpl {
         connection_manifest: ConnectionManifest,
         destination_process: ProcessPtr,
     ) -> Self {
+        let profile: ConnectionProfile = connection_manifest.into();
         DestinationConnectionImpl {
-            profile: connection_manifest.into(),
+            span_info: ConnectionSpanInfo::new(&profile),
+            profile,
             destination_process,
             receiver_optional: OnceLock::new(),
         }
@@ -78,10 +83,17 @@ impl DestinationConnection for DestinationConnectionImpl {
 
     fn push(&self, value: CapsulePtr) -> JuizResult<CapsulePtr> {
         log::trace!("DestinationConnectionImpl::push() called");
+        // 下流の push_by はこの span の子になる (docs/spec/telemetry.md §6.3)
+        let span = telemetry::connection_span(&self.span_info, ConnectionOperation::Push);
         // case があれば、枝が合うときだけ中身を流し、合わなければ値なしとして扱う (§10.2)
         let value = match self.profile.case.as_deref() {
             Some(case) if self.connection_type() != ConnectionType::Pull => {
-                super::case::select_case(case, value, &self.identifier().to_string())
+                let was_none = value.is_none_marked();
+                let v = super::case::select_case(case, value, &self.identifier().to_string());
+                if v.is_none_marked() && !was_none {
+                    span.case_unmatched();
+                }
+                v
             }
             _ => value,
         };
@@ -96,7 +108,7 @@ impl DestinationConnection for DestinationConnectionImpl {
         } else {
             value
         };
-        match self.connection_type() {
+        let r = match self.connection_type() {
             ConnectionType::Push => self
                 .destination_process
                 .lock()?
@@ -108,6 +120,8 @@ impl DestinationConnection for DestinationConnectionImpl {
                 .lock()?
                 .apply_by(self.profile.arg_name.as_str(), value),
             _ => Ok(value),
-        }
+        };
+        span.record(&r);
+        r
     }
 }

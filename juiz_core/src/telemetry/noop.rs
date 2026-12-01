@@ -1,7 +1,10 @@
 //! feature `otel` が無いときの中身。どれも何もせず、型は大きさ 0 (docs/spec/telemetry.md §3.2)
 
-use super::{ProcessMark, ProcessOperation, ResourceInfo, TelemetrySettings};
+use super::{
+    ConnectionOperation, ProcessMark, ProcessOperation, ResourceInfo, TelemetrySettings, TopicEvent,
+};
 use crate::prelude::*;
+use juiz_sdk::connections::ConnectionProfile;
 use juiz_sdk::process_identifier::ProcessIdentifier;
 
 pub(super) fn start(_s: &TelemetrySettings, _info: &ResourceInfo) {
@@ -23,6 +26,12 @@ pub struct ProcessSpanInfo;
 impl ProcessSpanInfo {
     #[inline(always)]
     pub fn new(_manifest: &ProcessManifest, _id: &ProcessIdentifier) -> Self {
+        ProcessSpanInfo
+    }
+
+    /// Topic の Process の span の名前と属性 (§6.4)
+    #[inline(always)]
+    pub fn new_topic(_topic_name: &str) -> Self {
         ProcessSpanInfo
     }
 
@@ -50,3 +59,66 @@ pub struct EcScope;
 pub(super) fn ec_scope() -> EcScope {
     EcScope
 }
+
+/// Connection ごとの span の名前と属性 (feature が無いので空)
+#[derive(Debug, Clone)]
+pub struct ConnectionSpanInfo;
+
+impl ConnectionSpanInfo {
+    #[inline(always)]
+    pub fn new(_profile: &ConnectionProfile) -> Self {
+        ConnectionSpanInfo
+    }
+}
+
+/// Connection の span (feature が無いので空)
+pub struct ConnectionSpan;
+
+impl ConnectionSpan {
+    #[inline(always)]
+    pub fn record<T>(&self, _result: &JuizResult<T>) {}
+
+    #[inline(always)]
+    pub fn case_unmatched(&self) {}
+}
+
+#[inline(always)]
+pub(super) fn connection_span(
+    _info: &ConnectionSpanInfo,
+    _op: ConnectionOperation,
+) -> ConnectionSpan {
+    ConnectionSpan
+}
+
+/// Topic の受け取りの印 (feature が無いので空)
+pub struct TopicReceive;
+
+#[inline(always)]
+pub(super) fn topic_receive() -> TopicReceive {
+    TopicReceive
+}
+
+#[inline(always)]
+pub(super) fn topic_forwarded() {}
+
+#[inline(always)]
+pub(super) fn topic_event(_event: TopicEvent, _subscriber: &dyn std::fmt::Display) {}
+
+/// スレッドをまたいで運ぶ文脈 (feature が無いので空)
+#[derive(Debug, Clone, Default)]
+pub struct TraceContext;
+
+impl TraceContext {
+    #[inline(always)]
+    pub fn current() -> Self {
+        TraceContext
+    }
+
+    #[inline(always)]
+    pub fn attach(self) -> TraceContextGuard {
+        TraceContextGuard
+    }
+}
+
+/// [`TraceContext::attach`] の戻り値 (feature が無いので空)
+pub struct TraceContextGuard;

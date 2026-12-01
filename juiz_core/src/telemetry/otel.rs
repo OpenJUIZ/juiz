@@ -1,23 +1,29 @@
 //! feature `otel` のときの中身 (docs/spec/telemetry.md §3〜§6、§10)
 
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use opentelemetry::trace::{
-    Span as _, SpanKind, Status, TraceContextExt, Tracer as _, TracerProvider as _,
+    Link, Span as _, SpanContext, SpanKind, Status, TraceContextExt, Tracer as _,
+    TracerProvider as _,
 };
 use opentelemetry::{Context, ContextGuard, InstrumentationScope, KeyValue};
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::trace::{Sampler, SdkTracer, SdkTracerProvider, SpanData, SpanExporter};
 use opentelemetry_sdk::Resource;
 
-use super::{ProcessMark, ProcessOperation, Protocol, ResourceInfo, TelemetrySettings};
+use super::{
+    ConnectionOperation, ProcessMark, ProcessOperation, Protocol, ResourceInfo, TelemetrySettings,
+    TopicEvent,
+};
 use crate::prelude::*;
 use juiz_sdk::anyhow;
+use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::connections::{ConnectionProfile, ConnectionType};
 use juiz_sdk::process_identifier::ProcessIdentifier;
 
 /// 属性の名前の基にする semantic conventions の版 (§6.1)。opentelemetry-semantic-conventions 0.33.1 の SCHEMA_URL
@@ -49,6 +55,25 @@ thread_local! {
     static CURRENT_PROCESS: Cell<usize> = const { Cell::new(0) };
     /// EC の中か (入れ子の数)
     static EC_DEPTH: Cell<u32> = const { Cell::new(0) };
+    /// Topic から受け手へ配る間、受け手の Process の span に付ける link と属性 (§6.4)。
+    /// 次に始まる Process の span が 1 度だけ使う
+    static PENDING_LINK: RefCell<Option<(SpanContext, Vec<KeyValue>)>> = const { RefCell::new(None) };
+    /// 次に始まる Topic の span を `topic.receive` にする (§6.4)
+    static TOPIC_RECEIVING: Cell<bool> = const { Cell::new(false) };
+    /// 今の Topic の publish の span で、値を渡した受け手の数 (§6.4 の subscription.count)
+    static TOPIC_DELIVERIES: Cell<i64> = const { Cell::new(0) };
+}
+
+#[inline]
+fn tracing_here() -> bool {
+    TRACING.load(Ordering::Acquire) && EC_DEPTH.with(|d| d.get()) == 0
+}
+
+fn current_tracer() -> Option<SdkTracer> {
+    match TRACER.read() {
+        Ok(g) => g.clone(),
+        Err(_) => None,
+    }
 }
 
 fn tracer_from(provider: &SdkTracerProvider) -> SdkTracer {
@@ -284,6 +309,24 @@ impl<E: SpanExporter> SpanExporter for JuizExporter<E> {
 pub struct ProcessSpanInfo {
     names: [Cow<'static, str>; 5],
     attributes: Vec<KeyValue>,
+    /// Topic の Process のとき (§6.4)
+    topic: Option<TopicSpanInfo>,
+}
+
+/// Topic の span の名前と属性 (§6.4)
+#[derive(Debug)]
+struct TopicSpanInfo {
+    publish: Cow<'static, str>,
+    receive: Cow<'static, str>,
+    attributes: Vec<KeyValue>,
+}
+
+/// messaging の属性 (§6.4)。`messaging.system`・`messaging.destination.name`
+fn messaging_attributes(topic_name: &str) -> Vec<KeyValue> {
+    vec![
+        KeyValue::new("messaging.system", "juiz"),
+        KeyValue::new("messaging.destination.name", topic_name.to_owned()),
+    ]
 }
 
 impl ProcessSpanInfo {
@@ -317,7 +360,24 @@ impl ProcessSpanInfo {
             .into();
             attributes.push(KeyValue::new("juiz.container.id", cid));
         }
-        ProcessSpanInfo { names, attributes }
+        ProcessSpanInfo {
+            names,
+            attributes,
+            topic: None,
+        }
+    }
+
+    /// Topic の Process の span の名前と属性 (§6.4)。`topic_name` はネームスペースを含む Topic の名前
+    pub fn new_topic(topic_name: &str) -> Self {
+        ProcessSpanInfo {
+            names: ProcessOperation::ALL.map(|_| Cow::Borrowed("")),
+            attributes: Vec::new(),
+            topic: Some(TopicSpanInfo {
+                publish: Cow::Owned(format!("topic.publish {topic_name}")),
+                receive: Cow::Owned(format!("topic.receive {topic_name}")),
+                attributes: messaging_attributes(topic_name),
+            }),
+        }
     }
 
     fn key(&self) -> usize {
@@ -346,6 +406,8 @@ pub struct ProcessSpan {
 struct ActiveSpan {
     cx: Context,
     prev: usize,
+    /// Topic の publish の span のとき、外側の受け手の数 (終わったら戻す)
+    deliveries_prev: Option<i64>,
     _guard: ContextGuard,
 }
 
@@ -376,7 +438,14 @@ impl ProcessSpan {
 impl Drop for ProcessSpan {
     fn drop(&mut self) {
         if let Some(a) = &self.active {
-            a.cx.span().end();
+            let s = a.cx.span();
+            if let Some(prev) = a.deliveries_prev {
+                let n = TOPIC_DELIVERIES.with(|c| c.replace(prev));
+                if s.is_recording() {
+                    s.set_attribute(KeyValue::new("messaging.destination.subscription.count", n));
+                }
+            }
+            s.end();
             CURRENT_PROCESS.with(|c| c.set(a.prev));
         }
         // _guard を落とすと、前の Context に戻る
@@ -398,7 +467,7 @@ pub(super) fn error_type(e: &anyhow::Error) -> Cow<'static, str> {
 }
 
 pub(super) fn process_span(info: &ProcessSpanInfo, op: ProcessOperation) -> ProcessSpan {
-    if !TRACING.load(Ordering::Acquire) || EC_DEPTH.with(|d| d.get()) > 0 {
+    if !tracing_here() {
         return ProcessSpan::none();
     }
     let key = info.key();
@@ -407,32 +476,61 @@ pub(super) fn process_span(info: &ProcessSpanInfo, op: ProcessOperation) -> Proc
         // 同じ Process の別の入口の中 (execute → invoke → call など)。外側の span 1 つにする (§6.2)
         return ProcessSpan::none();
     }
-    let tracer = match TRACER.read() {
-        Ok(g) => match g.as_ref() {
-            Some(t) => t.clone(),
-            None => return ProcessSpan::none(),
-        },
-        Err(_) => return ProcessSpan::none(),
+    // Topic の span は push_by だけ (Topic の中の call などは push_by の span に含める)
+    if info.topic.is_some() && op != ProcessOperation::PushBy {
+        return ProcessSpan::none();
+    }
+    let Some(tracer) = current_tracer() else {
+        return ProcessSpan::none();
     };
     let parent = Context::current();
-    let mut span = tracer.build_with_context(
-        tracer
-            .span_builder(info.names[op.index()].clone())
-            .with_kind(SpanKind::Internal),
-        &parent,
-    );
+    // (span の名前, 種類, Topic の publish か)
+    let (name, kind, publish) = match &info.topic {
+        None => (info.names[op.index()].clone(), SpanKind::Internal, false),
+        Some(t) if TOPIC_RECEIVING.with(|r| r.replace(false)) => {
+            (t.receive.clone(), SpanKind::Consumer, false)
+        }
+        Some(t) => (t.publish.clone(), SpanKind::Producer, true),
+    };
+    let mut builder = tracer.span_builder(name).with_kind(kind);
+    // Topic から配られた受け手なら、Topic の span への link (§6.4)
+    let pending = PENDING_LINK.with(|l| l.borrow_mut().take());
+    let pending_attributes = match pending {
+        Some((sc, attrs)) => {
+            builder = builder.with_links(vec![Link::with_context(sc)]);
+            Some(attrs)
+        }
+        None => None,
+    };
+    let mut span = tracer.build_with_context(builder, &parent);
     // 属性はサンプルした span にだけ付ける (§10.1)
     if span.is_recording() {
-        span.set_attributes(info.attributes.iter().cloned());
-        span.set_attribute(KeyValue::new("juiz.process.operation", op.as_str()));
+        match &info.topic {
+            None => {
+                span.set_attributes(info.attributes.iter().cloned());
+                span.set_attribute(KeyValue::new("juiz.process.operation", op.as_str()));
+            }
+            Some(t) => {
+                span.set_attributes(t.attributes.iter().cloned());
+                span.set_attribute(KeyValue::new(
+                    "messaging.operation.type",
+                    if publish { "send" } else { "receive" },
+                ));
+            }
+        }
+        if let Some(attrs) = pending_attributes {
+            span.set_attributes(attrs);
+        }
     }
     let cx = parent.with_span(span);
     let guard = cx.clone().attach();
     CURRENT_PROCESS.with(|c| c.set(key));
+    let deliveries_prev = publish.then(|| TOPIC_DELIVERIES.with(|c| c.replace(0)));
     ProcessSpan {
         active: Some(ActiveSpan {
             cx,
             prev,
+            deliveries_prev,
             _guard: guard,
         }),
     }
@@ -455,3 +553,280 @@ pub(super) fn ec_scope() -> EcScope {
         _not_send: PhantomData,
     }
 }
+
+/// Connection の向き (§6.3・§6.4)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConnectionRole {
+    /// Process から Process へ
+    Normal,
+    /// Process から Topic へ (publish)。span を作らない
+    ToTopic,
+    /// Topic から受け手の Process へ。受け手を新しいトレースの根にして link を付ける
+    FromTopic,
+}
+
+/// Connection ごとに 1 度だけ作る span の名前と属性 (§6.3)
+#[derive(Debug, Clone)]
+pub struct ConnectionSpanInfo {
+    role: ConnectionRole,
+    /// Push・Apply の接続か (Pull の接続は送る側で span を作らない)
+    pushes: bool,
+    names: [Cow<'static, str>; 2],
+    attributes: Vec<KeyValue>,
+    /// Topic から受け手へ配るとき、受け手の Process の span に足す属性 (§6.4)
+    delivery_attributes: Vec<KeyValue>,
+}
+
+/// 接続の名前に使う Process の名前。コンテナの Process は `<コンテナ>.<名前>` (§6.2 と同じ)
+fn process_display(id: &ProcessIdentifier) -> String {
+    match &id.container_name {
+        Some(c) => format!("{c}.{}", id.name),
+        None => id.name.clone(),
+    }
+}
+
+/// Topic の Process の ID か (Topic の Process は型の名前が `topic`)
+fn is_topic(id: &ProcessIdentifier) -> bool {
+    id.type_name == "topic"
+}
+
+impl ConnectionSpanInfo {
+    pub fn new(profile: &ConnectionProfile) -> Self {
+        let src = &profile.source_process_id;
+        let dst = &profile.destination_process_id;
+        let role = if is_topic(dst) {
+            ConnectionRole::ToTopic
+        } else if is_topic(src) {
+            ConnectionRole::FromTopic
+        } else {
+            ConnectionRole::Normal
+        };
+        let name = format!(
+            "{}->{}.{}",
+            process_display(src),
+            process_display(dst),
+            profile.arg_name
+        );
+        let names = [ConnectionOperation::Push, ConnectionOperation::Pull]
+            .map(|op| Cow::Owned(format!("connection.{} {name}", op.as_str())));
+        let type_name = match profile.connection_type {
+            ConnectionType::Push => "push",
+            ConnectionType::Pull => "pull",
+            ConnectionType::Apply => "apply",
+            ConnectionType::Unknown => "unknown",
+        };
+        let id: String =
+            ConnectionIdentifier::new(src.clone(), &profile.arg_name, dst.clone()).into();
+        let attributes = vec![
+            KeyValue::new("juiz.connection.id", id),
+            KeyValue::new("juiz.connection.type", type_name),
+            KeyValue::new("juiz.connection.source.id", src.to_string()),
+            KeyValue::new("juiz.connection.destination.id", dst.to_string()),
+            KeyValue::new("juiz.connection.arg_name", profile.arg_name.clone()),
+        ];
+        let delivery_attributes = if role == ConnectionRole::FromTopic {
+            let mut v = messaging_attributes(&juiz_sdk::identifier::join_namespace(
+                &src.namespace,
+                &src.name,
+            ));
+            v.push(KeyValue::new("messaging.operation.type", "process"));
+            v
+        } else {
+            Vec::new()
+        };
+        ConnectionSpanInfo {
+            role,
+            pushes: profile.connection_type != ConnectionType::Pull,
+            names,
+            attributes,
+            delivery_attributes,
+        }
+    }
+}
+
+/// Connection の span。落とすと閉じる
+pub struct ConnectionSpan {
+    active: Option<ActiveConnection>,
+}
+
+enum ActiveConnection {
+    Span {
+        cx: Context,
+        _guard: ContextGuard,
+    },
+    /// Topic から受け手へ配っている間 (新しいトレースの根にするため、空の Context を置いている)
+    Delivery {
+        _guard: ContextGuard,
+    },
+}
+
+impl ConnectionSpan {
+    fn none() -> Self {
+        ConnectionSpan { active: None }
+    }
+
+    fn recording_span(&self) -> Option<opentelemetry::trace::SpanRef<'_>> {
+        match &self.active {
+            Some(ActiveConnection::Span { cx, .. }) => {
+                let s = cx.span();
+                s.is_recording().then_some(s)
+            }
+            _ => None,
+        }
+    }
+
+    /// 失敗を span に書く (§6.1)。成功なら何もしない
+    pub fn record<T>(&self, result: &JuizResult<T>) {
+        let Err(e) = result else {
+            return;
+        };
+        if let Some(s) = self.recording_span() {
+            s.set_attribute(KeyValue::new("error.type", error_type(e)));
+            s.set_status(Status::error(e.to_string()));
+        }
+    }
+
+    /// 接続の case に合わず、値を流さなかった (§6.3 の `juiz.connection.case_matched = false`)
+    pub fn case_unmatched(&self) {
+        if let Some(s) = self.recording_span() {
+            s.set_attribute(KeyValue::new("juiz.connection.case_matched", false));
+        }
+    }
+}
+
+impl Drop for ConnectionSpan {
+    fn drop(&mut self) {
+        match &self.active {
+            Some(ActiveConnection::Span { cx, .. }) => cx.span().end(),
+            Some(ActiveConnection::Delivery { .. }) => {
+                // 受け手が使わなかった link (受け手が Process の span を作らなかったとき) を残さない
+                PENDING_LINK.with(|l| l.borrow_mut().take());
+            }
+            None => {}
+        }
+        // _guard を落とすと、前の Context に戻る
+    }
+}
+
+pub(super) fn connection_span(
+    info: &ConnectionSpanInfo,
+    op: ConnectionOperation,
+) -> ConnectionSpan {
+    if !tracing_here() {
+        return ConnectionSpan::none();
+    }
+    match (info.role, op) {
+        // publish の span を publish した Process の子にする (§6.4)
+        (ConnectionRole::ToTopic, ConnectionOperation::Push) => ConnectionSpan::none(),
+        (ConnectionRole::FromTopic, ConnectionOperation::Push) => topic_delivery(info),
+        (_, ConnectionOperation::Push) if !info.pushes => ConnectionSpan::none(),
+        _ => {
+            let Some(tracer) = current_tracer() else {
+                return ConnectionSpan::none();
+            };
+            let parent = Context::current();
+            let mut span = tracer.build_with_context(
+                tracer
+                    .span_builder(info.names[op.index()].clone())
+                    .with_kind(SpanKind::Internal),
+                &parent,
+            );
+            if span.is_recording() {
+                span.set_attributes(info.attributes.iter().cloned());
+            }
+            let cx = parent.with_span(span);
+            let guard = cx.clone().attach();
+            ConnectionSpan {
+                active: Some(ActiveConnection::Span { cx, _guard: guard }),
+            }
+        }
+    }
+}
+
+/// Topic から受け手へ配る (§6.4)。受け手の Process の span を新しいトレースの根にし、
+/// 今の Topic の span への link を付ける
+fn topic_delivery(info: &ConnectionSpanInfo) -> ConnectionSpan {
+    TOPIC_DELIVERIES.with(|c| c.set(c.get() + 1));
+    let sc = Context::map_current(|cx| cx.span().span_context().clone());
+    if !sc.is_valid() {
+        return ConnectionSpan::none();
+    }
+    PENDING_LINK.with(|l| *l.borrow_mut() = Some((sc, info.delivery_attributes.clone())));
+    let guard = Context::new().attach();
+    ConnectionSpan {
+        active: Some(ActiveConnection::Delivery { _guard: guard }),
+    }
+}
+
+/// Topic の受け取りの印。落とすと戻る
+pub struct TopicReceive {
+    active: bool,
+    _not_send: PhantomData<*const ()>,
+}
+
+impl Drop for TopicReceive {
+    fn drop(&mut self) {
+        if self.active {
+            TOPIC_RECEIVING.with(|r| r.set(false));
+        }
+    }
+}
+
+pub(super) fn topic_receive() -> TopicReceive {
+    let active = tracing_here();
+    if active {
+        TOPIC_RECEIVING.with(|r| r.set(true));
+    }
+    TopicReceive {
+        active,
+        _not_send: PhantomData,
+    }
+}
+
+pub(super) fn topic_forwarded() {
+    if tracing_here() {
+        TOPIC_DELIVERIES.with(|c| c.set(c.get() + 1));
+    }
+}
+
+pub(super) fn topic_event(event: TopicEvent, subscriber: &dyn std::fmt::Display) {
+    if !tracing_here() {
+        return;
+    }
+    Context::map_current(|cx| {
+        let s = cx.span();
+        if s.is_recording() {
+            s.add_event(
+                event.name(),
+                vec![KeyValue::new(
+                    "juiz.topic.subscriber.id",
+                    subscriber.to_string(),
+                )],
+            );
+        }
+    });
+}
+
+/// スレッドをまたいで運ぶ文脈 (§7.6)。渡す側で [`TraceContext::current`] を取り、
+/// 受ける側のスレッドで [`TraceContext::attach`] する
+#[derive(Debug, Clone, Default)]
+pub struct TraceContext(Option<Context>);
+
+impl TraceContext {
+    /// 今のスレッドの文脈。OTel を使っていなければ空
+    pub fn current() -> Self {
+        if TRACING.load(Ordering::Acquire) {
+            TraceContext(Some(Context::current()))
+        } else {
+            TraceContext(None)
+        }
+    }
+
+    /// このスレッドの文脈にする。戻り値を落とすと前の文脈に戻る
+    pub fn attach(self) -> TraceContextGuard {
+        TraceContextGuard(self.0.map(|cx| cx.attach()))
+    }
+}
+
+/// [`TraceContext::attach`] の戻り値
+pub struct TraceContextGuard(#[allow(dead_code)] Option<ContextGuard>);
