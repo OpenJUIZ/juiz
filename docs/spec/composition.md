@@ -516,7 +516,7 @@ Composition が向くもの:
   - juiz_sdk の `CompositeNode` / `CompositeArgument` は公開の型なので、`CompositeArgument` に match と `ref` の形を足し、`CompositeManifest::body` / `Composition::body` を「ノードか match」の型にする変更は、juiz_sdk の**破壊的な変更**になる(0.x の版上げで出す)。
     - Step 6.1 で決めた型の名前: 根は `CompositeRoot::{Node(CompositeNode), Match(CompositeMatch)}`(`From<CompositeNode>` があるので `CompositeManifest::new(type_name, node)` はそのまま書ける。中のノードは `as_node()`)、match は `CompositeMatch { on, cases, default }` と `CompositeCase { case, as_name, then }`、引数の値は `CompositeArgument::Match(Box<CompositeMatch>)` と `CompositeArgument::Ref(String)`。`then`・`default` も `CompositeArgument` で表し、`Expose` は読み込みと定義時の検査で拒む。
     - 型の検査と結果の型(§3.5.4)は `CompositeTyping`(`on_union`・`case_scope`・`match_schema`)にまとめ、juiz_sdk の `build_process_manifest` と juiz_core の型検査(§3.4 の 5)の両方から使う。木の中の子の型名の一覧は `CompositeRoot::child_processes()`(match はすべての枝)。
-  - 古い CLI・管理画面・pyjuiz は、match を含む Composite の profile の `composition.body` を読めない(式の木を表示できない)。Composite の呼び出し・接続は今のまま使える(公開引数と `output_schema` は今の形のため)。match を使う System の最低版(Step 6.3 で出す版)を公式サイトのガイドに書き、それ以上の手当てはしない。
+  - 古い CLI・管理画面・pyjuiz は、match を含む Composite の profile の `composition.body` を読めない(式の木を表示できない)。Composite の呼び出し・接続は今のまま使える(公開引数と `output_schema` は今の形のため)。match を使う System の最低版(Step 6.3 で出す版、0.8.0)を公式サイトのガイドに書き、それ以上の手当てはしない。
   - 子の Factory に新しいメソッドは要らない。
 
 ## 12. Step との対応
