@@ -24,3 +24,12 @@ fn sends_images_and_arrays_as_frames() -> JuizResult<()> {
     let _ = env_logger::try_init();
     remote::sends_images_and_arrays(&TCPTEST)
 }
+
+/// トレースの文脈がフレームの trace で届く (docs/spec/telemetry.md §7.3、issue #714)。
+/// プラグインはフレームの中を見ずに運ぶだけ (§7.4)
+#[cfg(feature = "otel")]
+#[test]
+fn trace_context_is_carried_in_frames() -> JuizResult<()> {
+    let _ = env_logger::try_init();
+    remote::trace_propagates(&TCPTEST)
+}

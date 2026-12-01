@@ -936,4 +936,120 @@ mod otel_spans {
         });
         assert!(by_target(&spans, "o12").is_empty());
     }
+
+    // ---- Step 4 (#714): JZF1 フレームの trace (§7.3)
+
+    fn request_frame() -> crate::brokers::frame::OutgoingFrame {
+        let mut m = CapsuleMap::new();
+        m.set_param("method_name", "update");
+        crate::brokers::frame::OutgoingFrame::request(1, &m).unwrap()
+    }
+
+    /// フレームのバイト列にして読み直したヘッダ
+    fn sent(frame: &crate::brokers::frame::OutgoingFrame) -> crate::brokers::frame::FrameHeader {
+        let mut buf = Vec::new();
+        frame.write_to(&mut buf).unwrap();
+        crate::brokers::frame::read_frame(&mut buf.as_slice(), &Default::default())
+            .unwrap()
+            .header
+    }
+
+    #[test]
+    fn frame_trace_joins_client_and_server() {
+        use crate::brokers::frame::{remote_trace_context, set_frame_trace};
+        let p = new_inc("o15srv");
+        let mut header = None;
+        let spans = collect_all(Sampler::AlwaysOn, || {
+            let client = broker_client_span(&request("process", "call", "o15target"), None);
+            let mut frame = request_frame();
+            set_frame_trace(&mut frame, &client);
+            let h = sent(&frame);
+            let remote = remote_trace_context(&h);
+            header = Some(h);
+            std::thread::spawn(move || {
+                let s = broker_server_span(&request("process", "call", "o15target"), || true, remote);
+                p.lock().unwrap().call(one()).unwrap();
+                drop(s);
+            })
+            .join()
+            .unwrap();
+        });
+        let trace = header.unwrap().trace.expect("trace is written");
+        assert!(trace.traceparent.starts_with("00-"));
+        assert_eq!(trace.tracestate, None);
+        let broker = by_target(&spans, "o15target");
+        let client = broker.iter().find(|s| s.span_kind == SpanKind::Client).unwrap();
+        let server = broker.iter().find(|s| s.span_kind == SpanKind::Server).unwrap();
+        is_child(server, client);
+        assert!(server.parent_span_is_remote);
+        is_child(find(&spans, "process.call o15srv"), server);
+    }
+
+    #[test]
+    fn frame_trace_rules() {
+        use crate::brokers::frame::{
+            remote_trace_context, set_frame_trace, FrameKind, FrameTrace, OutgoingFrame,
+            MAX_TRACESTATE_LEN,
+        };
+        let tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let with = |tracestate: &str| {
+            let h = HashMap::from([
+                ("traceparent".to_owned(), tp.to_owned()),
+                ("tracestate".to_owned(), tracestate.to_owned()),
+            ]);
+            extract_from(&h)
+        };
+        let long = format!("a={}", "x".repeat(MAX_TRACESTATE_LEN));
+        let mut traces = Vec::new();
+        collect_all(Sampler::AlwaysOn, || {
+            for state in ["vendor=abc", long.as_str()] {
+                let s = broker_server_span(&request("process", "call", "o16"), || true, with(state));
+                let c = broker_client_span(&request("process", "call", "o16next"), None);
+                let mut frame = request_frame();
+                set_frame_trace(&mut frame, &c);
+                traces.push(sent(&frame).trace);
+                drop(c);
+                drop(s);
+            }
+
+            // 応答には書かない。届いた応答に付いていても読まない
+            let c = broker_client_span(&request("process", "call", "o16"), None);
+            let mut response = OutgoingFrame::response(1, &CapsulePtr::new()).unwrap();
+            set_frame_trace(&mut response, &c);
+            assert_eq!(response.header().trace, None);
+            let mut h = sent(&request_frame());
+            h.kind = FrameKind::Response;
+            h.trace = Some(FrameTrace {
+                traceparent: tp.to_owned(),
+                tracestate: None,
+            });
+            assert!(remote_trace_context(&h).is_empty_for_test());
+
+            // 無い・壊れているときは空 (新しい根)
+            let mut h = sent(&request_frame());
+            assert!(remote_trace_context(&h).is_empty_for_test());
+            h.trace = Some(FrameTrace {
+                traceparent: "00-zzz-yyy-01".to_owned(),
+                tracestate: None,
+            });
+            assert!(remote_trace_context(&h).is_empty_for_test());
+            h.trace = Some(FrameTrace {
+                traceparent: tp.to_owned(),
+                tracestate: Some("k=v".to_owned()),
+            });
+            assert!(!remote_trace_context(&h).is_empty_for_test());
+        });
+        assert_eq!(traces[0].as_ref().unwrap().tracestate.as_deref(), Some("vendor=abc"));
+        // 上限を超えた tracestate は落とす。traceparent は送る
+        let t = traces[1].as_ref().unwrap();
+        assert_eq!(t.tracestate, None);
+        assert!(t.traceparent.starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-"));
+
+        // provider を置いていなければ書かない
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let none = broker_client_span(&request("process", "call", "o16"), None);
+        let mut frame = request_frame();
+        set_frame_trace(&mut frame, &none);
+        assert_eq!(sent(&frame).trace, None);
+    }
 }

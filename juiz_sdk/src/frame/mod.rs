@@ -133,6 +133,19 @@ pub struct FrameHeader {
     /// (docs/spec/rust-plugin-abi.md §8.4、transformations.md §12.3)。IPC・qmp では使わない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pose_port: Option<u64>,
+    /// 呼ぶ側のトレースの文脈 (docs/spec/telemetry.md §7.3)。要求 (`kind: request`) にだけ付ける。
+    /// 受け手は応答に付いていても読まない。プラグインは中を見ずに運ぶ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<FrameTrace>,
+}
+
+/// ヘッダの `trace` (docs/spec/telemetry.md §7.3)。W3C Trace Context の文字列をそのまま持つ。
+/// 知らない中のキー (後で足すかもしれない baggage など) は読み飛ばす
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FrameTrace {
+    pub traceparent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracestate: Option<String>,
 }
 
 impl FrameHeader {
@@ -147,6 +160,7 @@ impl FrameHeader {
             bodies: Vec::new(),
             error: None,
             pose_port: None,
+            trace: None,
         }
     }
 }
@@ -1574,5 +1588,49 @@ mod tests {
         ));
         assert_eq!(read_frame(&mut r, &small).unwrap().id(), 11);
     }
-}
 
+    /// ヘッダの `trace` (docs/spec/telemetry.md §7.3)。無ければ出さず、古いヘッダ・知らない中のキーも読める
+    #[test]
+    fn trace_key_in_the_header() {
+        let mut map = CapsuleMap::new();
+        map.set_param("method_name", "update");
+
+        // 付けなければヘッダに出ない
+        let frame = OutgoingFrame::request(1, &map).unwrap();
+        let json: Value = serde_json::from_slice(&frame.header_bytes().unwrap()).unwrap();
+        assert!(json.get("trace").is_none());
+
+        // 付けたら読める。tracestate が無ければ出さない
+        let mut frame = OutgoingFrame::request(2, &map).unwrap();
+        let trace = FrameTrace {
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
+            tracestate: None,
+        };
+        frame.header_mut().trace = Some(trace.clone());
+        let json: Value = serde_json::from_slice(&frame.header_bytes().unwrap()).unwrap();
+        assert_eq!(
+            json["trace"],
+            jvalue!({"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"})
+        );
+        let mut buf = Vec::new();
+        frame.write_to(&mut buf).unwrap();
+        let got = read_frame(&mut buf.as_slice(), &FrameLimits::default()).unwrap();
+        assert_eq!(got.header.trace, Some(trace));
+        // trace は param・map に混ざらない
+        let cm = got.into_capsule_map().unwrap();
+        assert!(cm.get_param("trace").is_none());
+        assert!(cm.get("trace").is_err());
+
+        // 古いヘッダ (trace 無し) と、知らない中のキー
+        let old: FrameHeader =
+            serde_json::from_str(r#"{"id": 3, "kind": "request", "param": {"method_name": "read"}}"#).unwrap();
+        assert_eq!(old.trace, None);
+        let newer: FrameHeader = serde_json::from_str(
+            r#"{"id": 4, "kind": "request",
+                "trace": {"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                          "tracestate": "a=b", "baggage": "k=v"}}"#,
+        )
+        .unwrap();
+        assert_eq!(newer.trace.unwrap().tracestate.as_deref(), Some("a=b"));
+    }
+}

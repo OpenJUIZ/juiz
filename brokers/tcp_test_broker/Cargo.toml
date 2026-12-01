@@ -15,6 +15,11 @@ publish = false
 name = "tcp_test_broker"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# OpenTelemetry のトレースの文脈がフレームで届くことのテスト (tests/broker/api.rs の trace_*、issue #714)。
+# プラグイン自身は変わらない (フレームの中を見ない)。scripts/test-otel.sh が使う
+otel = ["juiz_broker_suite/otel"]
+
 [dependencies]
 juiz_sdk = { workspace = true }
 serde_json = { workspace = true }

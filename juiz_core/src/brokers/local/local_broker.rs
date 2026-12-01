@@ -13,11 +13,15 @@ use super::super::core_broker::CoreBrokerPtr;
 use crate::brokers::create_messenger_broker_factory;
 use crate::brokers::{BrokerFactory, MessengerBrokerCore, MessengerBrokerCoreFactory};
 use crate::prelude::*;
+use crate::telemetry::TraceContext;
 
 #[allow(unused)]
 pub struct ByteSenderReceiverPair(pub Sender<Vec<u8>>, pub mpsc::Receiver<Vec<u8>>);
-pub struct BrokerSideSenderReceiverPair(pub Sender<CapsulePtr>, pub mpsc::Receiver<CapsuleMap>);
-pub struct ProxySideSenderReceiverPair(pub Sender<CapsuleMap>, pub mpsc::Receiver<CapsulePtr>);
+/// 要求は呼ぶ側のスレッドの文脈 ([`TraceContext`]) と一緒に渡す。ブローカーのスレッドで attach し、
+/// そこで動く Process の span を呼ぶ側の span の子にする (docs/spec/telemetry.md §7.6)。
+/// 同じプロセスの中なので、CLIENT・SERVER の span は作らない (§6.6)
+pub struct BrokerSideSenderReceiverPair(pub Sender<CapsulePtr>, pub mpsc::Receiver<(CapsuleMap, TraceContext)>);
+pub struct ProxySideSenderReceiverPair(pub Sender<(CapsuleMap, TraceContext)>, pub mpsc::Receiver<CapsulePtr>);
 // pub type LocalBroker = MessengerBroker;
 
 #[allow(dead_code)]
@@ -45,8 +49,9 @@ impl MessengerBrokerCore for LocalBrokerCore {
         let BrokerSideSenderReceiverPair(sendr, recvr) = sendr_recvr.deref();
         match recvr.recv_timeout(timeout) {
             Err(_e) => Ok(Capsule::from(jvalue!({}))),
-            Ok(value) => {
+            Ok((value, cx)) => {
                 log::trace!("LocalBrokerCore::receive_and_send() received some data.");
+                let _cx = cx.attach();
                 let ret_value = match (juiz_lock(&func)?)(value) {
                     Ok(v) => v,
                     Err(e) => {
