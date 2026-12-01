@@ -13,11 +13,14 @@ use juiz_sdk::anyhow::anyhow;
 
 use super::ipc_broker::{ipc_broker_name, IPC_TYPE_NAME};
 use super::transport::{self, Stream};
-use crate::brokers::frame::{read_frame, FrameKind, FrameLimits, FrameReadError, OutgoingFrame};
+use crate::brokers::frame::{
+    read_frame, set_frame_trace, FrameKind, FrameLimits, FrameReadError, OutgoingFrame,
+};
 use crate::brokers::{
     create_broker_proxy_factory_impl, BrokerProxy, BrokerProxyFactory, CRUDBrokerProxy,
     CRUDBrokerProxyHolder,
 };
+use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan};
 use crate::{core::CoreWorker, prelude::*};
 
 /// 応答の待ち時間の既定値
@@ -77,8 +80,8 @@ impl IpcBrokerProxy {
         })
     }
 
-    /// 要求を 1 つ送り、応答を受け取る
-    fn request(&self, mut map: CapsuleMap) -> JuizResult<CapsulePtr> {
+    /// 要求を 1 つ送り、応答を受け取る。フレームには span の文脈を `trace` として書く (docs/spec/telemetry.md §7.3)
+    fn request(&self, mut map: CapsuleMap, span: &BrokerSpan) -> JuizResult<CapsulePtr> {
         // どの名前でアクセスしたかをサーバーに伝える (HTTP の Host ヘッダにあたる)
         map.set_param("accessed_broker_name", self.name.as_str());
         let mut state = self
@@ -87,7 +90,8 @@ impl IpcBrokerProxy {
             .map_err(|_| anyhow!("IpcBrokerProxy lock is poisoned"))?;
         let id = state.next_id;
         state.next_id += 1;
-        let frame = OutgoingFrame::request(id, &map)?;
+        let mut frame = OutgoingFrame::request(id, &map)?;
+        set_frame_trace(&mut frame, span);
 
         // 書き終わる前に失敗したら (繋がらない、相手が閉じていた)、接続を作り直して 1 回だけ送り直す
         if let Some(conn) = state.connection.as_ref() {
@@ -176,6 +180,7 @@ impl IpcBrokerProxy {
         &self,
         push: &crate::topics::shared_memory::SharedPush,
         param: HashMap<String, String>,
+        span: &BrokerSpan,
     ) -> JuizResult<()> {
         let mut state = self
             .state
@@ -242,7 +247,8 @@ impl IpcBrokerProxy {
         param.insert("class_name".to_owned(), "topic".to_owned());
         param.insert("function_name".to_owned(), "push".to_owned());
         param.insert("accessed_broker_name".to_owned(), self.name.clone());
-        let frame = OutgoingFrame::shared_request(id, param, "input", push.desc.clone());
+        let mut frame = OutgoingFrame::shared_request(id, param, "input", push.desc.clone());
+        set_frame_trace(&mut frame, span);
         let conn = state.connection.as_mut().unwrap();
         if let Err(e) = frame.write_to(&mut conn.writer) {
             state.connection = None;
@@ -266,7 +272,30 @@ impl IpcBrokerProxy {
         map.set_param("method_name", method_name);
         map.set_param("class_name", class_name);
         map.set_param("function_name", function_name);
-        self.request(map)
+        let span = self.span(method_name, class_name, function_name, &param);
+        let result = self.request(map, &span);
+        span.record(&result);
+        result
+    }
+
+    /// 要求の CLIENT span を始める (docs/spec/telemetry.md §6.6)。IPC には住所とポートが無いので server.* は付けない
+    fn span(
+        &self,
+        method_name: &str,
+        class_name: &str,
+        function_name: &str,
+        param: &HashMap<String, String>,
+    ) -> BrokerSpan {
+        telemetry::broker_client_span(
+            &BrokerRequest {
+                broker_type: IPC_TYPE_NAME,
+                method: BrokerMethod::from_name(method_name).unwrap_or(BrokerMethod::Update),
+                class_name,
+                function_name,
+                identifier: param.get("identifier").map(String::as_str),
+            },
+            None,
+        )
     }
 }
 
@@ -293,7 +322,10 @@ impl CRUDBrokerProxy for IpcBrokerProxy {
         param: HashMap<String, String>,
     ) -> JuizResult<()> {
         log::trace!("IpcBrokerProxy::topic_push_shared() called");
-        self.push_shared(push, param)
+        let span = self.span("update", "topic", "push", &param);
+        let result = self.push_shared(push, param, &span);
+        span.record(&result);
+        result
     }
 
     fn create(

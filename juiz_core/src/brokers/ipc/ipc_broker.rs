@@ -20,12 +20,15 @@ use super::ipc_name::{validate_ipc_name, DEFAULT_IPC_NAME};
 use super::shm_delivery::{is_request, Regions, ShmDelivery};
 use super::transport::{self, Listener, RecvStream, Stream};
 use crate::brokers::core_broker::CoreBrokerPtr;
-use crate::brokers::frame::{read_frame, FrameLimits, FrameReadError, OutgoingFrame};
+use crate::brokers::frame::{
+    read_frame, remote_trace_context, FrameLimits, FrameReadError, OutgoingFrame,
+};
 use crate::brokers::{
     broker_factory_impl::create_broker_factory_impl, localize_identifier, Broker, BrokerFactory,
     BrokerPtr, CRUDBroker,
 };
 use crate::prelude::*;
+use crate::telemetry::TraceContext;
 
 /// IPC ブローカーの種類名
 pub const IPC_TYPE_NAME: &str = "ipc";
@@ -92,7 +95,7 @@ impl IpcBroker {
         let shm = Arc::new(ShmDelivery::new(
             name.clone(),
             core_broker,
-            Arc::new(move |cm| handle_request(&crud, &own_name, cm)),
+            Arc::new(move |cm, remote| handle_request(&crud, &own_name, cm, remote)),
         ));
         Ok(IpcBroker {
             name,
@@ -119,15 +122,19 @@ fn localize_request(cm: &mut CapsuleMap, own_name: &str) {
     cm.set_param("accessed_broker_name", own_name);
 }
 
+/// 要求を振り分ける。`remote` はフレームの `trace` から読んだ文脈で、SERVER span の親にする
+/// (docs/spec/telemetry.md §6.6・§7.3)
 fn handle_request(
     crud_broker: &Arc<Mutex<CRUDBroker>>,
     own_name: &str,
-    mut cm: CapsuleMap,
+    cm: CapsuleMap,
+    remote: TraceContext,
 ) -> JuizResult<CapsulePtr> {
-    localize_request(&mut cm, own_name);
     // ロックは dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
     let dispatcher = juiz_lock(crud_broker)?.dispatcher();
-    dispatcher.on_capsule_map_request(cm, None)
+    dispatcher.on_traced_request(IPC_TYPE_NAME, cm, None, remote, |cm| {
+        localize_request(cm, own_name)
+    })
 }
 
 fn write_error(stream: &mut Stream, id: u64, class_name: &str, function_name: &str, e: &juiz_sdk::anyhow::Error) -> JuizResult<()> {
@@ -195,9 +202,10 @@ fn serve_connection(
             shm.enqueue(frame, &regions)
                 .and_then(|_| OutgoingFrame::response(id, &CapsulePtr::new()))
         } else {
+            let remote = remote_trace_context(&frame.header);
             frame
                 .into_capsule_map()
-                .and_then(|cm| handle_request(&crud_broker, &own_name, cm))
+                .and_then(|cm| handle_request(&crud_broker, &own_name, cm, remote))
                 .and_then(|capsule| OutgoingFrame::response(id, &capsule))
         };
         // 失敗したら必ずエラー応答を返し、接続は保つ

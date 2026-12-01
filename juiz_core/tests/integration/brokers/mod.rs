@@ -8,6 +8,8 @@ mod http_image;
 mod http_router;
 #[cfg(feature = "otel")]
 mod http_telemetry;
+#[cfg(feature = "otel")]
+mod ipc_telemetry;
 #[cfg(feature = "ipc-broker")]
 pub(crate) mod ipc_api;
 #[cfg(feature = "ipc-broker")]

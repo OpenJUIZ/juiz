@@ -19,7 +19,10 @@ use std::time::{self, Duration};
 use juiz_sdk::anyhow::{self, anyhow};
 use juiz_sdk::broker_cabi::host::{Client, PluginReader, PluginSender, RunningServer, ServerHandler};
 use juiz_sdk::broker_cabi::{JuizBrokerEntryFn, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED, JUIZ_OK};
-use juiz_sdk::frame::{read_frame, FrameLimits, FrameReadError, IncomingFrame, OutgoingFrame};
+use crate::brokers::frame::{
+    read_frame, remote_trace_context, set_frame_trace, FrameLimits, FrameReadError, IncomingFrame,
+    OutgoingFrame,
+};
 
 use crate::brokers::port_policy::{bind_with_policy, juiz_profile, probe_host, Occupant, PortPolicy, PROBE_TIMEOUT};
 use crate::brokers::{
@@ -30,6 +33,7 @@ use crate::brokers::cabi_service::CabiServicePort;
 use crate::brokers::cabi_topic::{CabiTopicPort, ImportsWatch};
 use crate::core::CoreWorker;
 use crate::prelude::*;
+use crate::telemetry::{self, BrokerMethod, BrokerRequest, TraceContext};
 
 pub use juiz_sdk::broker_cabi::host::{BrokerEntry, BrokerInfo, SUPPORTED_BROKER_ABI_VERSIONS};
 
@@ -430,14 +434,21 @@ pub struct CabiServerHandler {
 }
 
 impl CabiServerHandler {
-    fn dispatch(&self, mut cm: CapsuleMap, peer: Option<SocketAddr>) -> JuizResult<CapsulePtr> {
+    /// `remote` はフレームの `trace` から読んだ文脈で、SERVER span の親にする (docs/spec/telemetry.md §7.3)
+    fn dispatch(
+        &self,
+        cm: CapsuleMap,
+        peer: Option<SocketAddr>,
+        remote: TraceContext,
+    ) -> JuizResult<CapsulePtr> {
         // ロックは名前と dispatcher を取り出す間だけ握り、Process の実行中は外しておく (issue #356)
         let (name, dispatcher) = {
             let crud = juiz_lock(&self.crud)?;
             (crud.name(), crud.dispatcher())
         };
-        localize_request(&mut cm, &self.type_name, &name);
-        dispatcher.on_capsule_map_request(cm, peer)
+        dispatcher.on_traced_request(&self.type_name, cm, peer, remote, |cm| {
+            localize_request(cm, &self.type_name, &name)
+        })
     }
 
     /// 要求を読んで処理し、応答のフレームと handle の戻り値を返す。失敗したらエラー応答のフレームにする
@@ -465,10 +476,11 @@ impl CabiServerHandler {
                         .unwrap_or_default()
                 };
                 let (class_name, function_name) = (param("class_name"), param("function_name"));
+                let remote = remote_trace_context(&frame.header);
                 let result = catch_unwind(AssertUnwindSafe(|| {
                     frame
                         .into_capsule_map()
-                        .and_then(|cm| self.dispatch(cm, peer))
+                        .and_then(|cm| self.dispatch(cm, peer, remote))
                         .and_then(|capsule| OutgoingFrame::response(id, &capsule))
                 }))
                 .unwrap_or_else(|p| Err(anyhow!(panic_message(p.as_ref()))));
@@ -695,7 +707,23 @@ impl CabiBrokerProxy {
         // どの住所でアクセスしたかをサーバーに伝える (HTTP の Host ヘッダにあたる)
         map.set_param("accessed_broker_name", self.name.as_str());
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.request(&OutgoingFrame::request(id, &map)?)
+        // CLIENT span (docs/spec/telemetry.md §6.6)。名前の形 (host:port など) はプラグインが決めるので server.* は付けない
+        let span = telemetry::broker_client_span(
+            &BrokerRequest {
+                broker_type: &self.type_name,
+                method: BrokerMethod::from_name(method_name).unwrap_or(BrokerMethod::Update),
+                class_name,
+                function_name,
+                identifier: param.get("identifier").map(String::as_str),
+            },
+            None,
+        );
+        let result = OutgoingFrame::request(id, &map).and_then(|mut frame| {
+            set_frame_trace(&mut frame, &span);
+            self.request(&frame)
+        });
+        span.record(&result);
+        result
     }
 }
 

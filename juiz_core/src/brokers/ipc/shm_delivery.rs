@@ -16,8 +16,11 @@ use juiz_sdk::image::DynamicImage;
 
 use super::shm::{RingLayout, ShmReadError, ShmReader};
 use crate::brokers::core_broker::CoreBrokerPtr;
-use crate::brokers::frame::{capsule_from_body_bytes_reusing, BodyDesc, IncomingBody, IncomingFrame, ShmRef};
+use crate::brokers::frame::{
+    capsule_from_body_bytes_reusing, remote_trace_context, BodyDesc, IncomingBody, IncomingFrame, ShmRef,
+};
 use crate::prelude::*;
+use crate::telemetry::TraceContext;
 use crate::topics::SharedMemoryStats;
 
 /// 接続ごとの、対応付けた領域
@@ -30,6 +33,8 @@ struct Notice {
     desc: BodyDesc,
     arg_name: String,
     param: HashMap<String, String>,
+    /// 要求のフレームの `trace` から読んだ文脈。配達のスレッドで SERVER span の親にする (docs/spec/telemetry.md §7.6)
+    remote: TraceContext,
 }
 
 struct Mailbox {
@@ -37,8 +42,9 @@ struct Mailbox {
     cv: Condvar,
 }
 
-/// 本体を共有メモリから読んで Topic に push する関数 (IpcBroker の要求の処理と同じ道を通す)
-pub type Deliver = Arc<dyn Fn(CapsuleMap) -> JuizResult<CapsulePtr> + Send + Sync>;
+/// 本体を共有メモリから読んで Topic に push する関数 (IpcBroker の要求の処理と同じ道を通す)。
+/// 2 つ目の引数は要求のフレームの `trace` から読んだ文脈
+pub type Deliver = Arc<dyn Fn(CapsuleMap, TraceContext) -> JuizResult<CapsulePtr> + Send + Sync>;
 
 /// Topic ごとの受け箱と配達のスレッド
 pub struct ShmDelivery {
@@ -138,6 +144,7 @@ impl ShmDelivery {
             ));
         }
         let mut frame = frame;
+        let remote = remote_trace_context(&frame.header);
         let param = frame.header.param.take().unwrap_or_default();
         let topic_name = param_of(&param, "topic_name")?.to_owned();
         let map = frame.header.map.take().unwrap_or_default();
@@ -166,6 +173,7 @@ impl ShmDelivery {
             desc,
             arg_name,
             param,
+            remote,
         };
         let mailbox = self.mailbox(&topic_name)?;
         let replaced = {
@@ -313,7 +321,7 @@ fn deliver_loop(
                 }
                 cm.insert(notice.arg_name.clone(), capsule.clone());
                 let push_start = Instant::now();
-                if let Err(e) = deliver(cm) {
+                if let Err(e) = deliver(cm, notice.remote) {
                     log::error!("ipc://{own_name}: topic push of {topic_name} (shared memory) failed. {e:#}");
                 }
                 let push_time = push_start.elapsed();

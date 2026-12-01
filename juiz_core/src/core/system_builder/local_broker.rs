@@ -15,7 +15,7 @@ use crate::{
 
 pub(super) fn setup_local_broker_factory(system: &mut System) -> JuizResult<()> {
     log::trace!("system_builder::setup_local_broker_factory() called");
-    let (c_sender, c_receiver) = mpsc::channel::<CapsuleMap>();
+    let (c_sender, c_receiver) = mpsc::channel::<(CapsuleMap, crate::telemetry::TraceContext)>();
     let (p_sender, p_receiver) = mpsc::channel::<CapsulePtr>();
     let (_c_b_sender, c_b_receiver) = mpsc::channel::<Vec<u8>>();
     let (p_b_sender, _p_b_receiver) = mpsc::channel::<Vec<u8>>();

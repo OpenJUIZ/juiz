@@ -262,6 +262,28 @@ pub fn sends_images_and_arrays(b: &RemoteBroker) -> JuizResult<()> {
     })
 }
 
+/// OpenTelemetry のトレースの文脈が、フレームの `trace` でこのブローカーを越えて届く
+/// (docs/spec/telemetry.md §7.3・§11 の Step 4、issue #714)。同じプロセス内の System 自身のブローカーに、
+/// そのブローカーの BrokerProxy で繋ぐ (クライアントとサーバーの間はフレームのバイト列だけで受け渡す)
+#[cfg(feature = "otel")]
+pub fn trace_propagates(b: &RemoteBroker) -> JuizResult<()> {
+    (b.register)();
+    let port = b.port(5029);
+    let broker_name = (b.address)("127.0.0.1", port);
+    System::new(jvalue!({
+        "name": format!("{}_broker_otel_test", b.type_name),
+        "option": { "http_broker": { "start": false } },
+        "brokers": [ b.broker_entry(port) ]
+    }))?
+    .setup()?
+    .run_and_do_once(|system| {
+        crate::telemetry::setup_trace_target(system)?;
+        let proxy = b.proxy(system, &broker_name)?;
+        let mut bp = juiz_write(&proxy)?;
+        crate::telemetry::check_trace_propagation(&mut *bp, b.type_name)
+    })
+}
+
 // ---- 組み込みのブローカー (issue #63) ----
 //
 // 組み込みの登録が他のテストに影響しないよう、これらは別のテストバイナリから呼ぶ。

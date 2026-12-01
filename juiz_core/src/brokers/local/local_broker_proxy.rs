@@ -6,6 +6,7 @@ use std::{
 
 use crate::brokers::messenger_broker_proxy_factory::create_messenger_broker_proxy_factory;
 use crate::prelude::*;
+use crate::telemetry::TraceContext;
 use juiz_sdk::anyhow;
 
 use super::local_broker::ProxySideSenderReceiverPair;
@@ -47,8 +48,9 @@ impl MessengerBrokerProxyCore for LocalBrokerProxyCore {
             return anyhow::Error::from(JuizError::BrokerSendCanNotLockSenderError {});
         })?;
         let ProxySideSenderReceiverPair(sndr, recvr) = sndr_recvr.deref();
+        // ブローカーのスレッドへ、今の文脈も渡す (docs/spec/telemetry.md §7.6)
         let _ = sndr
-            .send(value)
+            .send((value, TraceContext::current()))
             .map_err(|_e| return anyhow::Error::from(JuizError::LocalBrokerProxySendError {}))?;
         let result = recvr.recv_timeout(timeout).map_err(|e| {
             log::error!("LocalBrokerProxyCore::send_and_receive() failed. Error is {e:}");

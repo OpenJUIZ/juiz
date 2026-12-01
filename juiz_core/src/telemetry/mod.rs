@@ -8,6 +8,8 @@
 //! Step 2 (#712) は System の中の伝播: Connection の span (§6.3)、Topic の publish・receive と
 //! 受け手への link (§6.4)、スレッドをまたいで文脈を運ぶ口 (§7.6)。
 //! Step 3 (#713) はブローカーの CLIENT・SERVER の span (§6.6) と、HTTP のヘッダでの文脈の読み書き (§7.2)。
+//! Step 4 (#714) は JZF1 フレームの `trace` (§7.3、読み書きは brokers::frame) と、同じプロセスの中の
+//! messenger ブローカーで文脈を運ぶこと (§7.6)。
 
 #[cfg(not(feature = "otel"))]
 mod noop;
@@ -117,6 +119,21 @@ impl BrokerMethod {
             BrokerMethod::Read => "read",
             BrokerMethod::Update => "update",
             BrokerMethod::Delete => "delete",
+        }
+    }
+
+    /// `param` の `method_name` から (大文字・小文字は問わない)。知らない名前なら None
+    pub fn from_name(name: &str) -> Option<Self> {
+        if name.eq_ignore_ascii_case("create") {
+            Some(BrokerMethod::Create)
+        } else if name.eq_ignore_ascii_case("read") {
+            Some(BrokerMethod::Read)
+        } else if name.eq_ignore_ascii_case("update") {
+            Some(BrokerMethod::Update)
+        } else if name.eq_ignore_ascii_case("delete") {
+            Some(BrokerMethod::Delete)
+        } else {
+            None
         }
     }
 }

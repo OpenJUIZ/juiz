@@ -27,8 +27,11 @@ use crate::brokers::broker_api::find_process;
 const PORT_A: i64 = 8073;
 const PORT_B: i64 = 8074;
 
+/// provider は大域なので、OTel の統合テスト (http_telemetry・ipc_telemetry) は 1 つずつ動かす
+pub(crate) static OTEL_SERIAL: Mutex<()> = Mutex::new(());
+
 #[derive(Debug, Clone, Default)]
-struct Collector(Arc<Mutex<Vec<SpanData>>>);
+pub(crate) struct Collector(pub(crate) Arc<Mutex<Vec<SpanData>>>);
 
 impl SpanExporter for Collector {
     async fn export(&self, batch: Vec<SpanData>) -> OTelSdkResult {
@@ -51,7 +54,7 @@ fn caller_body(_args: CapsuleMap) -> JuizResult<Capsule> {
     Ok(jvalue!(n + 1).into())
 }
 
-fn register(
+pub(crate) fn register(
     system: &System,
     type_name: &str,
     name: &str,
@@ -74,7 +77,7 @@ fn manifest(name: &str, port: i64) -> Value {
     })
 }
 
-fn kind_of<'a>(spans: &'a [SpanData], name: &str, kind: SpanKind) -> &'a SpanData {
+pub(crate) fn kind_of<'a>(spans: &'a [SpanData], name: &str, kind: SpanKind) -> &'a SpanData {
     spans
         .iter()
         .find(|s| s.name == name && s.span_kind == kind)
@@ -89,7 +92,7 @@ fn kind_of<'a>(spans: &'a [SpanData], name: &str, kind: SpanKind) -> &'a SpanDat
         })
 }
 
-fn is_child(c: &SpanData, p: &SpanData) {
+pub(crate) fn is_child(c: &SpanData, p: &SpanData) {
     assert_eq!(
         c.span_context.trace_id(),
         p.span_context.trace_id(),
@@ -106,7 +109,7 @@ fn is_child(c: &SpanData, p: &SpanData) {
     );
 }
 
-fn attr<'a>(s: &'a SpanData, key: &str) -> Option<String> {
+pub(crate) fn attr<'a>(s: &'a SpanData, key: &str) -> Option<String> {
     s.attributes
         .iter()
         .find(|kv| kv.key.as_str() == key)
@@ -116,6 +119,7 @@ fn attr<'a>(s: &'a SpanData, key: &str) -> Option<String> {
 #[test]
 fn two_systems_over_http_make_one_trace() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = OTEL_SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let c = Collector::default();
     let provider = SdkTracerProvider::builder()
         .with_sampler(Sampler::ParentBased(Box::new(Sampler::AlwaysOn)))

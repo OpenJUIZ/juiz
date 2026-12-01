@@ -271,6 +271,42 @@ impl CRUDDispatcher {
         )
     }
 
+    /// フレームで届いた要求 (param に method_name・class_name・function_name を持つ CapsuleMap) を、
+    /// SERVER span の中で振り分ける (docs/spec/telemetry.md §6.6・§7.3)。
+    ///
+    /// `remote` はフレームの `trace` から読んだ文脈。`localize` は自分宛ての識別子を直すなどの前処理で、
+    /// span の `juiz.target.id` には直す前の (届いたままの) 識別子を書く (HTTP と同じ)。
+    /// method_name が無い・知らない名前なら span を作らずに振り分け (エラーになる) に回す
+    pub fn on_traced_request(
+        &self,
+        broker_type: &str,
+        mut cp: CapsuleMap,
+        opt_requesting_host_addr: Option<SocketAddr>,
+        remote: TraceContext,
+        localize: impl FnOnce(&mut CapsuleMap),
+    ) -> JuizResult<CapsulePtr> {
+        let method = cp
+            .get_param("method_name")
+            .and_then(|m| BrokerMethod::from_name(m));
+        let span = method.map(|method| {
+            let name = |k: &str| cp.get_param(k).map(String::as_str);
+            self.server_span(
+                broker_type,
+                method,
+                name("class_name").unwrap_or_default(),
+                name("function_name").unwrap_or_default(),
+                name("identifier"),
+                remote,
+            )
+        });
+        localize(&mut cp);
+        let result = self.on_capsule_map_request(cp, opt_requesting_host_addr);
+        if let Some(span) = &span {
+            span.record(&result);
+        }
+        result
+    }
+
     fn new(core_broker: CoreBrokerPtr) -> Self {
         CRUDDispatcher {
             core_broker,

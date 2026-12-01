@@ -55,7 +55,7 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 - 差し込む側(Process・Connection・Topic・EC・ブローカー)は `#[cfg(feature = "otel")]` を書かない。`juiz_core::telemetry` の関数と型だけを使う。
 - feature `otel` が無いビルドでは、`telemetry` の関数は何もせず、型は中身の無い型(大きさ 0)にする。呼び出しの道筋に割り当てや時刻の読み取りを足してはならない。
 - feature があっても有効にしていない(§4 の `enable: false`)ときは、OTel の既定の何もしない provider のまま。span を作る呼び出しは OTel API の非記録の span を返すだけにする。
-- 文脈の運び出し・運び入れ(§7)も薄い口で行う。Step 3 で、ヘッダの型に縛られない形(読む関数・書く関数を渡す)に決めた(下の表)。JZF1 フレームへの載せ方は Step 4 で決める。
+- 文脈の運び出し・運び入れ(§7)も薄い口で行う。Step 3 で、ヘッダの型に縛られない形(読む関数・書く関数を渡す)に決めた(下の表)。Step 4 で、JZF1 フレームへの載せ方をその上に作った(`brokers::frame` の関数、下の表)。
 - Step 1 で決めた口(`juiz_core::telemetry`):
 
   | 口 | 中身 |
@@ -89,6 +89,16 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
   | `BrokerSpan::inject(\|名前, 値\|)` / `BrokerSpan::record(&result)` | span の文脈を `traceparent`・`tracestate` にして渡す(§7.1)/ 失敗を書く |
   | `TraceContext::extract(\|名前\| 値)` | 要求の `traceparent`・`tracestate` を読む(§7.1)。無い・壊れている・有効にしていないときは空 |
   | `CRUDDispatcher::server_span(...)` | 振り分けの表で `known` を決めて `broker_server_span` を呼ぶ(ブローカーの受け口はこれを使う) |
+
+- Step 4(#714)で足した口:
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `BrokerMethod::from_name(名前)` | `param` の `method_name`(大文字・小文字は問わない)から CRUD の別を得る。知らない名前なら None |
+  | `brokers::frame::set_frame_trace(&mut frame, &span)` | 要求のフレームのヘッダに `trace` を書く(§7.3)。要求でなければ何もしない。span が無ければ書かない |
+  | `brokers::frame::frame_trace(&span)` | 上の中身。`tracestate` が空か 512 文字を超えたら落とす |
+  | `brokers::frame::remote_trace_context(&header)` | 届いたフレームの `trace` を読む(§7.3)。要求でない・無い・壊れている・有効にしていないときは空 |
+  | `CRUDDispatcher::on_traced_request(type, cm, peer, remote, localize)` | フレームで届いた要求を SERVER span の中で振り分ける(IPC・C ABI の受け口が使う)。`localize`(自分宛ての識別子を直す)の前に span を始め、`juiz.target.id` には届いたままの識別子を書く(HTTP と同じ) |
 
 - feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
@@ -336,6 +346,8 @@ Step 2(#712)で決めた細かいところ:
 - HTTP のブローカーでは、`container/model`(生のバイト列で返す道、container-model.md §6.2)も SERVER span にする。管理画面の配信(`/ui`)・OpenAPI の定義(`/api-docs/openapi.json`・`system/openapi.json`)・Swagger UI は span にしない。
 - `system/walk`・`profile` のような管理の要求も span になる。量が多い管理画面の定期の読み出しは、`sample_ratio` で減らす。
 - HTTP では、tower-http の `trace` の span は OTel に出さない(`log` の span と OTel の span を 2 つ作らない)。
+- `server.address`・`server.port` は HTTP のときだけ付ける。IPC は住所とポートを持たず(名前だけ)、C ABI のブローカー(qmp・zenoh・ros2 など)は名前の形をプラグインが決める(ros2 は `<instance>:<domain_id>`)ので、ホストは付けない(Step 4 で決めた)。
+- IPC の `create` / `shm` / `attach`(共有メモリの領域を渡す要求、large-data.md §6.6)は振り分けに回さないので、SERVER span を作らない。
 
 ## 7. 文脈の運び方
 
@@ -379,12 +391,14 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 - `trace` の値はオブジェクト。後で他の伝播のキー(baggage など)を足せるようにするため。知らない中のキーは無視する。
 - `tracestate` は W3C の上限(512 文字)を超えたら送る側で落とす。
 - ホストの `juiz_sdk::frame::FrameHeader` に `trace: Option<FrameTrace>` を足す。`skip_serializing_if = "Option::is_none"` で、無ければ出さない。
+- 書くのは BrokerProxy(IPC・C ABI)の CLIENT span を始めた後で、その span の文脈を書く。読むのは受け口(IPC の接続のスレッド、C ABI の `host->handle`)で、SERVER span の親にする(§6.6)。
+- 共有メモリの本体を持つ Topic の push(large-data.md §6.4)は、`topic/push` の要求のフレームに `trace` を書く。受け手はすぐ応答し、本体を配る `ipc-shm-*` のスレッドで、届いた文脈を親にして SERVER span を作る(応答の後なので、呼ぶ側の CLIENT span が閉じた後に始まることがある)。受け箱で捨てた通知の文脈は捨てる。`shm` / `attach` の要求には書かない。
 
 ### 7.4 古い juiz・プラグインとの混在
 
 - `FrameHeader` は `deny_unknown_fields` を付けていないので、古い juiz は `trace` を無視する。新旧の juiz を混ぜて動かせ、古い側でトレースが切れるだけ。
 - C ABI のブローカー(broker-plugin-abi.md)はフレームの中を見ずに運ぶので、qmp・zenoh・ros2 のプラグインは変えなくてよい。ABI の版は上げない。
-- Rust プラグインの C ABI(rust-plugin-abi.md §5)でホストがプラグインの Process を呼ぶときも、ホストは `trace` を付けてよい。今のグルーは読まず(`pose_port` と同じく知らないキーとして無視、rust-plugin-abi.md §8.4)、ABI の版も変えない。プラグインの中の span をつなぐのは対象外(§14)。
+- Rust プラグインの C ABI(rust-plugin-abi.md §5)でホストがプラグインの Process を呼ぶときも、ホストは `trace` を付けてよい。今のグルーは読まず(`pose_port` と同じく知らないキーとして無視、rust-plugin-abi.md §8.4)、ABI の版も変えない。プラグインの中の span をつなぐのは対象外(§14)。Step 4 では付けていない(読む側が無く、ホストの Process の span がすでに呼び出しを囲むため)。
 
 ### 7.5 ROS 2
 
@@ -405,8 +419,9 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | Topic の受け手への配り(`Outlet::push` → 受け手の `push_by`) | 同じスレッドで進む | 受け手を根にするため、配る間だけ空の `Context` を置き、link を付ける(§6.4、Step 2) |
 | Topic の転送(`topic_push`・共有メモリの通知) | 送る側はブローカーのプロキシを同じスレッドで呼ぶ。受ける側は IPC のスレッド・`ipc-shm-*` の配達のスレッドで `topic/push` を受ける | System の外へ出るので、文脈はフレーム・ヘッダで運ぶ(§7.2・§7.3、Step 3・4)。受ける側は届いた文脈を親にして `topic.receive` を作る |
 | HTTP ブローカーの `spawn_blocking`(`http_router/any.rs`・`container.rs`) | axum の handler(async)から、ブロッキングのスレッドで Process を動かす | handler で `traceparent` から作った文脈を `TraceContext::extract` で `TraceContext` にして `spawn_blocking` に渡し、中で SERVER span の親にする(Step 3 で入れた)。async の handler では `Context::current()` に頼らない(タスクがワーカーのスレッドを移るため) |
-| IPC ブローカーの受け手(`ipc-*` のスレッド)、C ABI ブローカーの `host->handle` | プラグイン・接続ごとのスレッドでフレームを受けて CRUD に回す | フレームの `trace` を読んで、そのスレッドで `attach` する(§7.3、Step 4)。スレッドをまたいで `Context` を運ぶ必要は無い |
-| messenger ブローカー(同じプロセスの中のブローカー) | 呼ぶ側のスレッドから、チャンネルで `messenger_broker` のスレッドへ要求を渡す | ブローカー越しの呼び出しとして扱い、Step 4 で要求に文脈を載せる(JZF1 のフレームでなく CapsuleMap で渡すので、載せ方は Step 4 で決める) |
+| IPC ブローカーの受け手(`ipc-*` のスレッド)、C ABI ブローカーの `host->handle` | プラグイン・接続ごとのスレッドでフレームを受けて CRUD に回す | フレームの `trace` を読んで、そのスレッドで SERVER span の親にする(§7.3、Step 4 で入れた)。スレッドをまたいで `Context` を運ぶ必要は無い |
+| IPC の共有メモリの配達(`ipc-shm-*` のスレッド) | 接続のスレッドが通知を受け箱に入れ、配達のスレッドが Topic に push する | 通知に、フレームの `trace` から読んだ文脈を入れて運び、配達のスレッドで SERVER span の親にする(§7.3、Step 4 で入れた) |
+| messenger ブローカー(local、同じプロセスの中のブローカー) | 呼ぶ側のスレッドから、チャンネルで `messenger_broker` のスレッドへ要求を渡す | チャンネルで要求(CapsuleMap)と一緒に `TraceContext::current()` を渡し、ブローカーのスレッドで `attach` してから振り分ける(Step 4 で決めた)。CapsuleMap の `param` には入れない(§7.3 と同じ理由)。同じプロセスの中なので CLIENT・SERVER の span は作らず(§6.6)、呼んだ先の Process の span が呼ぶ側の span の子になる |
 | EC のスレッド(holder の周期スレッド・`spawn_blocking`、`System::spin`) | EC ごとのスレッドで Process を動かす | `ec.cycle` の span がトレースの根(§6.5)なので、外から運ぶ文脈は無い。Step 5 まで EC の下は span を作らない |
 | transformations・naming の裏のスレッド | 定期の同期・問い合わせ | Process の呼び出しのトレースに含めない。運ばない |
 
@@ -473,7 +488,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | 1 | feature 有り無しでビルドが通る。in-memory の span exporter で Process の span が出る(§6.2 の名前・属性・内側を作らない規則)。conf の読み方(§4、優先順位・知らないキー・誤り) | juiz_core の単体テスト |
 | 2 | Connection の push・pull の親子、Topic の publish と受け手の link、スレッドをまたいでも親子が切れない(Step 2 で入れた: `telemetry::tests::otel_spans` の push・pull・Topic の publish・receive・入れ子の Topic・`TraceContext`・EC の下) | juiz_core の単体テスト |
 | 3 | 2 つの System を HTTP でつなぎ、呼んだ側と呼ばれた側が 1 本のトレースになる | juiz_core の統合テスト(`tests/integration`) |
-| 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`。broker_suite に伝播の確かめを足し、tcp_test_broker で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本 | juiz_sdk・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
+| 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`・長すぎる `tracestate`・応答の `trace` を読まないこと(Step 4 で入れた: juiz_sdk の `frame::tests::trace_key_in_the_header`、`telemetry::tests::otel_spans::frame_trace_*`)。IPC と local の伝播(統合テスト `brokers::ipc_telemetry`)。broker_suite に伝播の確かめ(feature `otel` の `telemetry::check_trace_propagation`・`remote::trace_propagates`)を足し、tcp_test_broker(feature `otel`)で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本(juiz の rev を上げるときに足す) | juiz_sdk・juiz_core・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
 | 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方 | juiz_core の単体テスト |
 | 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない | juiz_core の単体テスト |
 
@@ -494,7 +509,7 @@ collector を立てたテスト(docker)は CI に入れない。Step 7 で手で
 | 1 | #711 | 土台: feature、薄い口、conf と `--otel`、exporter(gRPC・HTTP)、初期化と終了、測定、Process の span | §3・§4・§5・§6.1・§6.2・§10 |
 | 2 | #712 | System の中の伝播: Connection、Topic、スレッドをまたぐところ | §6.3・§6.4・§7.6 |
 | 3 | #713 | HTTP の伝播と 2 System の統合テスト | §6.6・§7.2 |
-| 4 | #714 | JZF1 フレームの `trace`、IPC・C ABI ブローカーのホスト側 | §7.3〜§7.5 |
+| 4 | #714 | JZF1 フレームの `trace`、IPC・C ABI ブローカーのホスト側、local(messenger)ブローカーの文脈 | §6.6・§7.3〜§7.6 |
 | 5 | #715 | メトリクス、EC の span(`ec_spans`) | §6.5・§8 |
 | 6 | #716 | ログ | §9 |
 | 7 | #717 | 配布(リリース・pip に `otel`)と公式サイトの手順(docker compose で collector + Jaeger) | §3.3 |

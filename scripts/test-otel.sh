@@ -7,7 +7,9 @@
 #
 #   1. juiz_core (feature otel) の単体テストのうち telemetry:: (in-memory の exporter で Process・Connection・Topic の span を確かめる)
 #   2. juiz_core (feature otel) の統合テストのうち brokers::http_telemetry (2 つの System を HTTP でつなぐ、issue #713)
-#   3. feature otel-http を足しても juiz_core・juiz_app がビルドできること
+#      と brokers::ipc_telemetry (IPC の JZF1 フレームの trace と local ブローカー、issue #714)
+#   3. C ABI のブローカー (tcp_test_broker、feature otel) でフレームの trace が届くこと (juiz_broker_suite::telemetry、issue #714)
+#   4. feature otel-http を足しても juiz_core・juiz_app がビルドできること
 #
 # 使い方:
 #   scripts/test-otel.sh             # すべて
@@ -24,8 +26,11 @@ step() {
 step "juiz_core (feature otel) の telemetry:: のテスト"
 cargo test "$@" -p juiz_core --features otel --lib -- telemetry::
 
-step "juiz_core (feature otel) の HTTP の伝播の統合テスト"
-cargo test "$@" -p juiz_core --features otel --test integration -- brokers::http_telemetry
+step "juiz_core (feature otel) の HTTP・IPC・local の伝播の統合テスト"
+cargo test "$@" -p juiz_core --features otel --test integration -- brokers::http_telemetry brokers::ipc_telemetry
+
+step "C ABI のブローカー (tcp_test_broker、feature otel) のフレームの trace のテスト"
+cargo test "$@" -p juiz_tcp_test_broker --features otel --test broker -- api::trace_
 
 step "feature otel-http で juiz_core・juiz_app をビルドする"
 cargo check "$@" -p juiz_core --features otel-http

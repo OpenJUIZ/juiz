@@ -10,6 +10,10 @@ publish = false
 # juiz_core・juiz_tcp_test_broker の dev-dependencies から版を書かない path で使う
 # (crates.io に公開するときには外される)。juiz の外の OpenJUIZ/juiz_zenoh_broker・juiz_qmp_broker は git の依存で使う。
 
+[features]
+# OpenTelemetry の確認 (telemetry モジュール、docs/spec/telemetry.md §11 の Step 4)。juiz_core の feature otel を入れる
+otel = ["juiz_core/otel"]
+
 [dependencies]
 juiz_core = { workspace = true }
 juiz_sdk = { workspace = true }
