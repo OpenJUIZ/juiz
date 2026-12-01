@@ -58,6 +58,7 @@ conf にブローカーを 1 つ足すだけで、今ある juiz のアプリの
 - インスタンスごとにトピックを分けるので、同じドメインに juiz がいくつあっても誤配しない(Zenoh の固定の key と違う、zenoh-broker.md §13)。
 - 標本の型は 1 つの構造体 `juiz::v1::Frame { sequence<octet> data; }`。`data` はフレーム(large-data.md §3.1)のバイト列そのもの。プラグインはフレームの中を読まない(broker-plugin-abi.md §2 の 2)。大きいフレームは DDS の DATA_FRAG で分けて送られ、同じホストの相手へは rustorb-dds の共有メモリの transport を通る(rustorb-dds の docs/shm.md)。
 - QoS は両側とも RELIABLE・VOLATILE・KEEP_ALL(DDS-RPC の既定)。
+- (#710 で追加)フレームのヘッダの `trace`(OpenTelemetry の文脈、telemetry.md §7.3)もそのまま運ばれる。プラグインは変えない。§5 以降の ROS 2 の topic・service へは文脈を運ばない(telemetry.md §7.5)。
 
 ### 4.2 サーバー
 
