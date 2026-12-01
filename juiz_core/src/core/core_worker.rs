@@ -1768,15 +1768,9 @@ fn check_has_type_name(manifest: Value) -> JuizResult<Value> {
     return Ok(manifest_updated);
 }
 
-/// Composite の式の木が `type_name` の Factory を子として使っているか (issue #171)
-fn composite_node_uses(node: &juiz_sdk::manifests::CompositeNode, type_name: &str) -> bool {
-    node.process == type_name
-        || node.args.values().any(|arg| match arg {
-            juiz_sdk::manifests::CompositeArgument::Node(child) => {
-                composite_node_uses(child, type_name)
-            }
-            _ => false,
-        })
+/// Composite の式の木が `type_name` の Factory を子として使っているか (issue #171)。match はすべての枝を見る
+fn composite_node_uses(root: &juiz_sdk::manifests::CompositeRoot, type_name: &str) -> bool {
+    root.child_processes().iter().any(|p| *p == type_name)
 }
 
 /// Transformations の Pose 通知 (docs/spec/transformations.md §8.3)

@@ -205,6 +205,8 @@ fn check_composite(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
             .composition
             .expect("composition")
             .body
+            .as_node()
+            .unwrap()
             .process,
         "increment_process"
     );

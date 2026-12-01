@@ -3,8 +3,14 @@
 //! 仕様は `docs/spec/composition.md`。ここでは conf の `composites:` の 1 要素にあたる
 //! [`CompositeManifest`] と、子の [`ProcessManifest`] 群から Composite の `ProcessManifest` を作る
 //! [`CompositeManifest::build_process_manifest`] を持つ。評価 (本体関数の合成) は juiz_core 側で行う。
+//!
+//! match ノード (仕様 §3.5、条件付きデータフロー Step 6.1 #720) の型は [`CompositeMatch`]、
+//! 型の検査と結果の型は [`CompositeTyping`] (juiz_core の型検査からも使う)。
 
 use std::collections::{BTreeMap, HashSet};
+
+mod typing;
+pub use typing::{CompositeScope, CompositeTyping, ExprSchema};
 
 use super::argument_manifest::{check_typed_argument, ArgumentManifest};
 use super::argument_type::type_check;
@@ -36,7 +42,7 @@ pub struct CompositeManifest {
     /// スロット名 → Container の type_name
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub containers: BTreeMap<String, String>,
-    pub body: CompositeNode,
+    pub body: CompositeRoot,
 }
 
 /// manifest / profile に入れる Composition の情報 (仕様 §8.2)。`body` は正規化した木
@@ -44,7 +50,274 @@ pub struct CompositeManifest {
 pub struct Composition {
     #[serde(default)]
     pub containers: BTreeMap<String, String>,
-    pub body: CompositeNode,
+    pub body: CompositeRoot,
+}
+
+/// 式の木の根 (仕様 §3.1)。ノード (子の呼び出し) か match (§3.5)
+#[derive(Clone, Debug, PartialEq)]
+pub enum CompositeRoot {
+    Node(CompositeNode),
+    Match(CompositeMatch),
+}
+
+impl From<CompositeNode> for CompositeRoot {
+    fn from(node: CompositeNode) -> Self {
+        CompositeRoot::Node(node)
+    }
+}
+
+impl From<CompositeMatch> for CompositeRoot {
+    fn from(m: CompositeMatch) -> Self {
+        CompositeRoot::Match(m)
+    }
+}
+
+impl CompositeRoot {
+    /// 根がノードならそのノード
+    pub fn as_node(&self) -> Option<&CompositeNode> {
+        match self {
+            CompositeRoot::Node(n) => Some(n),
+            CompositeRoot::Match(_) => None,
+        }
+    }
+
+    /// 根が match ならその match
+    pub fn as_match(&self) -> Option<&CompositeMatch> {
+        match self {
+            CompositeRoot::Match(m) => Some(m),
+            CompositeRoot::Node(_) => None,
+        }
+    }
+
+    /// 木の中で子に使っている Factory の type_name (match はすべての枝、重複を含む、評価順)
+    pub fn child_processes(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        match self {
+            CompositeRoot::Node(n) => n.collect_processes(&mut out),
+            CompositeRoot::Match(m) => m.collect_processes(&mut out),
+        }
+        out
+    }
+}
+
+impl Serialize for CompositeRoot {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self {
+            CompositeRoot::Node(node) => node.serialize(serializer),
+            CompositeRoot::Match(m) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("match", m)?;
+                map.end()
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for CompositeRoot {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        match value.as_object() {
+            Some(obj) if obj.contains_key("match") => {
+                if obj.len() != 1 {
+                    return Err(D::Error::custom(format!(
+                        "'match' must not have other keys (got {value})"
+                    )));
+                }
+                Ok(CompositeRoot::Match(
+                    serde_json::from_value(obj.get("match").unwrap().clone())
+                        .map_err(D::Error::custom)?,
+                ))
+            }
+            Some(_) => Ok(CompositeRoot::Node(
+                serde_json::from_value(value).map_err(D::Error::custom)?,
+            )),
+            None => Err(D::Error::custom(format!(
+                "composite body must be a node ({{process, container, args}}) or {{match}} (got {value})"
+            ))),
+        }
+    }
+}
+
+/// match ノード (仕様 §3.5)。`on` の値 (レコードの union) の枝ごとに、評価する式を選ぶ
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompositeMatch {
+    /// 枝を見る値。子の式だけ
+    pub on: CompositeNode,
+    /// 枝ごとの式 (書いた順)
+    pub cases: Vec<CompositeCase>,
+    /// どの `case` にも当たらない枝のときの式。形は `then` と同じ
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_default"
+    )]
+    pub default: Option<CompositeArgument>,
+}
+
+/// match の `cases` の 1 要素 (仕様 §3.5.1)
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompositeCase {
+    /// 枝。レコードの完全名か `None` (`case: null`)
+    pub case: Option<String>,
+    /// 包みを外した中身に付ける名前 (`as`)
+    pub as_name: Option<String>,
+    /// この枝のときに評価する式。`process`・`match`・`const`・`ref` のどれか
+    pub then: CompositeArgument,
+}
+
+impl CompositeCase {
+    /// `case: <完全名>` の枝
+    pub fn new(case: &str, then: CompositeArgument) -> Self {
+        Self {
+            case: Some(case.to_owned()),
+            as_name: None,
+            then,
+        }
+    }
+
+    /// `case: null` の枝
+    pub fn null(then: CompositeArgument) -> Self {
+        Self {
+            case: None,
+            as_name: None,
+            then,
+        }
+    }
+
+    /// 中身に名前を付ける (`as`)
+    pub fn as_name(mut self, name: &str) -> Self {
+        self.as_name = Some(name.to_owned());
+        self
+    }
+
+    /// 位置の書き方の `[<完全名>]` / `[null]` (仕様 §6)
+    pub fn label(&self) -> String {
+        self.case.clone().unwrap_or_else(|| "null".to_owned())
+    }
+}
+
+impl CompositeMatch {
+    pub fn new(on: CompositeNode) -> Self {
+        Self {
+            on,
+            cases: Vec::new(),
+            default: None,
+        }
+    }
+
+    /// `case` を足す
+    pub fn case(mut self, case: CompositeCase) -> Self {
+        self.cases.push(case);
+        self
+    }
+
+    /// `default` を付ける
+    pub fn default(mut self, then: CompositeArgument) -> Self {
+        self.default = Some(then);
+        self
+    }
+
+    fn collect_processes<'a>(&'a self, out: &mut Vec<&'a str>) {
+        self.on.collect_processes(out);
+        for c in self.cases.iter() {
+            c.then.collect_processes(out);
+        }
+        if let Some(d) = self.default.as_ref() {
+            d.collect_processes(out);
+        }
+    }
+}
+
+/// match の `case` の位置 (`P[<完全名>]`、仕様 §6)
+pub fn match_case_path(path: &str, label: &str) -> String {
+    format!("{path}[{label}]")
+}
+
+/// match の `on` の位置 (`P.on`、仕様 §6)
+pub fn match_on_path(path: &str) -> String {
+    format!("{path}.on")
+}
+
+/// match の `default` の位置 (`P[default]`、仕様 §6)
+pub fn match_default_path(path: &str) -> String {
+    match_case_path(path, "default")
+}
+
+fn check_then<E: serde::de::Error>(then: &CompositeArgument) -> Result<(), E> {
+    if let CompositeArgument::Expose(_) = then {
+        return Err(E::custom(
+            "'then' and 'default' of match must be one of 'process', 'match', 'const' or 'ref' ('expose' cannot be used)",
+        ));
+    }
+    Ok(())
+}
+
+fn deserialize_default<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<CompositeArgument>, D::Error> {
+    let then = CompositeArgument::deserialize(deserializer)?;
+    check_then::<D::Error>(&then)?;
+    Ok(Some(then))
+}
+
+impl Serialize for CompositeCase {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let n = if self.as_name.is_some() { 3 } else { 2 };
+        let mut m = serializer.serialize_map(Some(n))?;
+        m.serialize_entry("case", &self.case)?;
+        if let Some(a) = self.as_name.as_ref() {
+            m.serialize_entry("as", a)?;
+        }
+        m.serialize_entry("then", &self.then)?;
+        m.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for CompositeCase {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let Some(obj) = value.as_object() else {
+            return Err(D::Error::custom(format!(
+                "an element of 'cases' must be an object {{case, as, then}} (got {value})"
+            )));
+        };
+        if let Some(k) = obj
+            .keys()
+            .find(|k| !["case", "as", "then"].contains(&k.as_str()))
+        {
+            return Err(D::Error::custom(format!(
+                "unknown key '{k}' in an element of 'cases' (expected 'case', 'as' or 'then')"
+            )));
+        }
+        let case = match obj.get("case") {
+            None => return Err(D::Error::custom(format!("'case' is required in {value}"))),
+            Some(Value::Null) => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(v) => {
+                return Err(D::Error::custom(format!(
+                    "'case' must be a full name of a record or null (got {v})"
+                )))
+            }
+        };
+        let as_name = match obj.get("as") {
+            None => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(v) => return Err(D::Error::custom(format!("'as' must be a string (got {v})"))),
+        };
+        let then: CompositeArgument = match obj.get("then") {
+            None => return Err(D::Error::custom(format!("'then' is required in {value}"))),
+            Some(v) => serde_json::from_value(v.clone()).map_err(D::Error::custom)?,
+        };
+        check_then::<D::Error>(&then)?;
+        Ok(CompositeCase {
+            case,
+            as_name,
+            then,
+        })
+    }
 }
 
 /// 式の木のノード (子の呼び出し、仕様 §3.2)
@@ -61,7 +334,8 @@ pub struct CompositeNode {
     pub args: BTreeMap<String, CompositeArgument>,
 }
 
-/// ノードの引数の値。conf では `process` / `const` / `expose` のどれか 1 つのキーを持つオブジェクト
+/// ノードの引数の値。conf では `process` / `const` / `expose` / `match` / `ref` のどれか 1 つのキーを持つオブジェクト。
+/// match の `then`・`default` にも使う (`expose` は書けない)
 #[derive(Clone, Debug, PartialEq)]
 pub enum CompositeArgument {
     /// 子の式。その戻り値を渡す
@@ -70,6 +344,20 @@ pub enum CompositeArgument {
     Const(Value),
     /// Composite の引数として公開する
     Expose(ExposeSpec),
+    /// 枝ごとに選んだ式の値を渡す (仕様 §3.5)
+    Match(Box<CompositeMatch>),
+    /// match の `as` で付けた名前の値 (包みを外した中身) を渡す (仕様 §3.5.3)
+    Ref(String),
+}
+
+impl CompositeArgument {
+    fn collect_processes<'a>(&'a self, out: &mut Vec<&'a str>) {
+        match self {
+            CompositeArgument::Node(n) => n.collect_processes(out),
+            CompositeArgument::Match(m) => m.collect_processes(out),
+            _ => {}
+        }
+    }
 }
 
 /// `expose` の中身。文字列 (公開名だけ) か `{ name, default, description }`
@@ -159,6 +447,16 @@ impl Serialize for CompositeArgument {
                 m.serialize_entry("expose", e)?;
                 m.end()
             }
+            CompositeArgument::Match(x) => {
+                let mut m = serializer.serialize_map(Some(1))?;
+                m.serialize_entry("match", x)?;
+                m.end()
+            }
+            CompositeArgument::Ref(name) => {
+                let mut m = serializer.serialize_map(Some(1))?;
+                m.serialize_entry("ref", name)?;
+                m.end()
+            }
         }
     }
 }
@@ -168,16 +466,16 @@ impl<'de> Deserialize<'de> for CompositeArgument {
         let value = Value::deserialize(deserializer)?;
         let Some(obj) = value.as_object() else {
             return Err(D::Error::custom(format!(
-                "composite argument must be an object with one of 'process', 'const' or 'expose' (got {value})"
+                "composite argument must be an object with one of 'process', 'const', 'expose', 'match' or 'ref' (got {value})"
             )));
         };
-        let kinds: Vec<&str> = ["process", "const", "expose"]
+        let kinds: Vec<&str> = ["process", "const", "expose", "match", "ref"]
             .into_iter()
             .filter(|k| obj.contains_key(*k))
             .collect();
         if kinds.len() != 1 {
             return Err(D::Error::custom(format!(
-                "composite argument must have exactly one of 'process', 'const' or 'expose' (got {value})"
+                "composite argument must have exactly one of 'process', 'const', 'expose', 'match' or 'ref' (got {value})"
             )));
         }
         match kinds[0] {
@@ -191,12 +489,20 @@ impl<'de> Deserialize<'de> for CompositeArgument {
                     )));
                 }
                 let inner = obj.get(kind).unwrap().clone();
-                if kind == "const" {
-                    Ok(CompositeArgument::Const(inner))
-                } else {
-                    Ok(CompositeArgument::Expose(
+                match kind {
+                    "const" => Ok(CompositeArgument::Const(inner)),
+                    "match" => Ok(CompositeArgument::Match(Box::new(
                         serde_json::from_value(inner).map_err(D::Error::custom)?,
-                    ))
+                    ))),
+                    "ref" => match inner {
+                        Value::String(name) => Ok(CompositeArgument::Ref(name)),
+                        v => Err(D::Error::custom(format!(
+                            "'ref' must be a name given by 'as' (got {v})"
+                        ))),
+                    },
+                    _ => Ok(CompositeArgument::Expose(
+                        serde_json::from_value(inner).map_err(D::Error::custom)?,
+                    )),
                 }
             }
         }
@@ -233,15 +539,30 @@ impl CompositeNode {
     pub fn arg_expose(self, name: &str, expose: ExposeSpec) -> Self {
         self.arg(name, CompositeArgument::Expose(expose))
     }
+
+    pub fn arg_match(self, name: &str, m: CompositeMatch) -> Self {
+        self.arg(name, CompositeArgument::Match(Box::new(m)))
+    }
+
+    pub fn arg_ref(self, name: &str, ref_name: &str) -> Self {
+        self.arg(name, CompositeArgument::Ref(ref_name.to_owned()))
+    }
+
+    fn collect_processes<'a>(&'a self, out: &mut Vec<&'a str>) {
+        out.push(&self.process);
+        for a in self.args.values() {
+            a.collect_processes(out);
+        }
+    }
 }
 
 impl CompositeManifest {
-    pub fn new(type_name: &str, body: CompositeNode) -> Self {
+    pub fn new(type_name: &str, body: impl Into<CompositeRoot>) -> Self {
         Self {
             type_name: type_name.to_owned(),
             description: Description::default(),
             containers: BTreeMap::new(),
-            body,
+            body: body.into(),
         }
     }
 
@@ -287,7 +608,18 @@ impl CompositeManifest {
             used_slots: HashSet::new(),
             languages: Vec::new(),
         };
-        let (body, root) = builder.visit(&self.body, COMPOSITE_ROOT_PATH)?;
+        let scope = CompositeScope::new();
+        let (body, outputs, output_schema) = match &self.body {
+            CompositeRoot::Node(node) => {
+                let (body, root) = builder.visit(node, COMPOSITE_ROOT_PATH, &scope)?;
+                (CompositeRoot::Node(body), root.outputs, root.output_schema)
+            }
+            // 根が match なら outputs は付けず、型は match の結果の型 (仕様 §3.5.4 の 6、§8.2)
+            CompositeRoot::Match(m) => {
+                let (body, schema) = builder.visit_match(m, COMPOSITE_ROOT_PATH, &scope)?;
+                (CompositeRoot::Match(body), None, schema)
+            }
+        };
         for slot in self.containers.keys() {
             if !builder.used_slots.contains(slot) {
                 return Err(self.error(
@@ -310,10 +642,10 @@ impl CompositeManifest {
             .description(self.description.as_str())
             .language(&language)
             .factory(factory)
-            .set_outputs(root.outputs.clone());
+            .set_outputs(outputs);
         // 子の戻り値と親の引数の型の比較 (C8 #172) は juiz_core の check_connectable で行う。
         // ここでは子の型参照を引き継ぎ、const と expose の default を型と照らし合わせる (datatype.md §8)
-        manifest.output_schema = root.output_schema.clone();
+        manifest.output_schema = output_schema;
         if self.has_containers() {
             manifest = manifest.container_type(Some(COMPOSITE_CONTAINER_TYPE_NAME.to_owned()));
         }
@@ -362,6 +694,7 @@ where
         &mut self,
         node: &CompositeNode,
         path: &str,
+        scope: &CompositeScope,
     ) -> JuizResult<(CompositeNode, ProcessManifest)> {
         let composite = self.composite;
         let err = |message: String| composite.error(path, message);
@@ -436,8 +769,17 @@ where
                     CompositeArgument::Expose(spec)
                 }
                 Some(CompositeArgument::Node(n)) => {
-                    let (n, _) = self.visit(n, &arg_path)?;
+                    let (n, _) = self.visit(n, &arg_path, scope)?;
                     CompositeArgument::Node(Box::new(n))
+                }
+                // 結果の型と引数の型の比較は juiz_core の check_connectable で行う
+                Some(CompositeArgument::Match(m)) => {
+                    let (m, _) = self.visit_match(m, &arg_path, scope)?;
+                    CompositeArgument::Match(Box::new(m))
+                }
+                Some(CompositeArgument::Ref(name)) => {
+                    self.check_ref(name, &arg_path, scope)?;
+                    CompositeArgument::Ref(name.clone())
                 }
                 Some(CompositeArgument::Const(v)) => {
                     type_check(&child_arg.type_name, v).map_err(|_| {
@@ -470,6 +812,85 @@ where
             },
             child,
         ))
+    }
+
+    /// match を `on`、`cases` の順、`default` の順にたどり (仕様 §4 の 8)、正規化した match と結果の型を返す
+    fn visit_match(
+        &mut self,
+        m: &CompositeMatch,
+        path: &str,
+        scope: &CompositeScope,
+    ) -> JuizResult<(CompositeMatch, Option<TypeSchema>)> {
+        let composite = self.composite;
+        if m.cases.is_empty() {
+            return Err(composite.error(path, "'cases' of match must not be empty".to_owned()));
+        }
+        let typing = CompositeTyping::new(&composite.type_name, self.lookup);
+        let (on, _) = self.visit(&m.on, &match_on_path(path), scope)?;
+        let union = typing.on_union(&on, path)?;
+        let mut cases = Vec::with_capacity(m.cases.len());
+        for c in m.cases.iter() {
+            let case_path = match_case_path(path, &c.label());
+            let case_scope = typing.case_scope(&union, c, &case_path, scope)?;
+            let then = self.visit_then(&c.then, &case_path, &case_scope)?;
+            cases.push(CompositeCase {
+                case: c.case.clone(),
+                as_name: c.as_name.clone(),
+                then,
+            });
+        }
+        let default = match m.default.as_ref() {
+            Some(d) => Some(self.visit_then(d, &match_default_path(path), scope)?),
+            None => None,
+        };
+        let normalized = CompositeMatch { on, cases, default };
+        let schema = typing.match_schema(&normalized, path, scope)?;
+        Ok((normalized, schema))
+    }
+
+    /// match の `then`・`default` の式をたどる。`expose` は書けない (仕様 §3.5.1)
+    fn visit_then(
+        &mut self,
+        then: &CompositeArgument,
+        path: &str,
+        scope: &CompositeScope,
+    ) -> JuizResult<CompositeArgument> {
+        Ok(match then {
+            CompositeArgument::Node(n) => {
+                CompositeArgument::Node(Box::new(self.visit(n, path, scope)?.0))
+            }
+            CompositeArgument::Match(m) => {
+                CompositeArgument::Match(Box::new(self.visit_match(m, path, scope)?.0))
+            }
+            // 結果の型と照らし合わせるのは CompositeTyping::match_schema
+            CompositeArgument::Const(v) => CompositeArgument::Const(v.clone()),
+            CompositeArgument::Ref(name) => {
+                self.check_ref(name, path, scope)?;
+                CompositeArgument::Ref(name.clone())
+            }
+            CompositeArgument::Expose(e) => {
+                return Err(self.composite.error(
+                    path,
+                    format!(
+                        "'then' and 'default' of match must not be 'expose' (got expose '{}')",
+                        e.name
+                    ),
+                ))
+            }
+        })
+    }
+
+    /// `ref` の名前が見えるか (仕様 §3.5.3)
+    fn check_ref(&self, name: &str, path: &str, scope: &CompositeScope) -> JuizResult<()> {
+        if !scope.contains_key(name) {
+            return Err(self.composite.error(
+                path,
+                format!(
+                    "ref '{name}' is not visible here (a name given by 'as' can be used only under 'then' of that case)"
+                ),
+            ));
+        }
+        Ok(())
     }
 
     /// 子の引数を公開名で公開する (仕様 §4)
