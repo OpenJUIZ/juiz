@@ -1,6 +1,6 @@
 # Composition(Composite Process / CompositeContainerProcess)仕様
 
-- 状態: 確定(C0、issue #165、2026-10-25)
+- 状態: 確定(C0、issue #165、2026-10-25)。§3.5 の `match` ノードは条件付きデータフロー Step 6.0(#719、2026-12-01)で足した。計画はプロジェクトの計画書 composite-match-plan.md(2026-12-01 確定)
 - 親 issue: #164。計画と経緯はプロジェクトの計画書 composition-plan.md(2026-10-25 確定)にある
 - この文書は C1〜C4(#166〜#169)の実装の基準になる。実装で仕様を変えるときは、同じ PR でこの文書を直す
 - 「しなければならない」「エラーにする」は必須の規則、「してよい」は任意を表す
@@ -18,6 +18,8 @@
 | 子 | Composite の式の木に現れる Process / ContainerProcess の型(Factory)。**子のインスタンスは作らない** |
 | 根 | 式の木の一番外側の子。Composite の戻り値は根の戻り値 |
 | ノード | 式の木の中の 1 つの子の呼び出し |
+| match | 式の木の中で、レコードの union(datatype.md §3.5)の値の枝ごとに、次に評価する式を選ぶ節(§3.5) |
+| 枝 | レコードの union の値が、どのレコードか(または null か)。`case` で書く |
 | スロット | CompositeContainer の中の名前付きの Container 参照 |
 
 例(Rust サンプル `opencv_capture_oneshot.conf` の 3 つの Process を 1 つにまとめた形):
@@ -33,7 +35,7 @@ capture_gray_save(cc: CompositeContainer{camera, fs}, path)
 
 1. Composite は **Factory(型)として登録する**。インスタンスは今の `ProcessImpl` そのもので、inlets / outlet / 接続 / memo / EC への bind / p_apply / Topic / ブローカー越しの呼び出しをそのまま使う。新しい Process 実装は作らない。
 2. 子の関数は変えない。子の Factory の本体関数を取り出して合成する。子のインスタンスは作らず、システムにも登録しない。
-3. 式は**木**に限る。各ノードの戻り値は親の引数 1 つにだけ入る。同じ部分式の共有(DAG)は対象外(§13)。
+3. 式は**木**に限る。各ノードの戻り値は親の引数 1 つにだけ入る。同じ部分式の共有(DAG)は対象外(§13)。例外は `match` の `on` の値で、`as` で名前を付けると、その枝の中の何か所にでも `ref` で渡せる(§3.5)。
 4. 子の間は `Capsule` で値を渡す(汎用経路)。シリアライズの省略は Composite 専用には作らず、遅延評価(#3、L0〜L3)で行う。
 5. 定義は conf から始める。実行中の juiz にはブローカー API / CLI で足せる(C7、§8.4)。言語側の書き方は後の Step。
 
@@ -67,7 +69,7 @@ composites:
 | `type_name` | 必須 | Composite の型名。既にある ProcessFactory / ContainerProcessFactory の `type_name` と重なったらエラー(今の `ProcessFactoryOfSameTypeNameAlreadyExistsError` などと同じ扱い) |
 | `description` | 任意 | 説明。省略時は空 |
 | `containers` | 任意 | スロットの宣言。スロット名 → Container の `type_name`。スロット名は `validate_name` の規則(空でない、`/` `:` `|` を含まない)に従う |
-| `body` | 必須 | 根のノード(§3.2) |
+| `body` | 必須 | 根のノード(§3.2)か `match`(§3.5) |
 
 - `containers` が空か省略で、木に ContainerProcess を含まないものは **Composite Process の型**(ProcessFactory)として登録する。
 - `containers` が 1 つ以上あるものは **CompositeContainerProcess の型**(ContainerProcessFactory、Container の型は `composite_container`)として登録する。
@@ -84,13 +86,15 @@ composites:
 | `container` | 子が ContainerProcess のとき必須 | 使うスロット名。スロットの Container の型と、子の Container の型が一致しなければエラー。子が普通の Process なのに書いたらエラー |
 | `args` | 任意 | 子の引数名 → 引数の値(下の 3 種のどれか) |
 
-`args` の各値は、次のどれか 1 つのキーだけを持つオブジェクトでなければならない(0 個や 2 個以上はエラー)。
+`args` の各値は、次のどれか 1 つのキーだけを持つオブジェクトでなければならない(0 個や 2 個以上はエラー。`process` の形は `container`・`args` を一緒に持てる)。
 
 | 形 | 意味 |
 |---|---|
 | `{ process: ..., container: ..., args: ... }` | 子の式(ノード)。その戻り値をこの引数に渡す |
 | `{ const: <値> }` | 定数で拘束する。Composite の引数としては公開しない。定義時に子の引数の型と照合し(`type_check`。子の引数が型付きなら datatype.md §4 の規則でも。§3.4)、合わなければエラー |
 | `{ expose: <公開名> }` または `{ expose: { name: <公開名>, default: <値>, description: <説明> } }` | Composite の引数として公開する(§4)。`default` と `description` は任意 |
+| `{ match: { on: ..., cases: [...], default: ... } }` | 枝ごとに選んだ式の値をこの引数に渡す(§3.5) |
+| `{ ref: <名前> }` | `match` の `case` で `as` に付けた名前の値(包みを外した中身)を渡す(§3.5.3)。その `case` の `then` の下でだけ書ける。公開しない |
 
 - `args` に**書かなかった子の引数は、元の名前のまま公開する**(`{ expose: <元の名前> }` と同じ)。
 - 子の manifest にない引数名を `args` に書いたらエラー。
@@ -118,8 +122,95 @@ Composite を定義するとき(conf・実行時の定義 C7 とも)に、子の
 2. **`const` の値。** 子の引数が型付きなら、値を datatype.md §4 の規則で型と照らし合わせる。`const` は渡す値そのものなので、`null` も検査する(省略可能な型でなければエラー)。`image` は検査しない。
 3. **`expose` の `default`。** 子の引数が型付きなら、引数の `default` と同じ規則(datatype.md §6。`null` は省略可能でない型なら「既定値なし」、`image` は検査しない)で照らし合わせる。
 4. **同じ公開名にまとめる引数の型。** §4 の規則 3 に加えて、型付きの引数どうしは型の識別子(完全名と指紋)が同じでなければエラー(互換でもまとめない。1 つの値を両方に渡すため)。一方が型なしなら、公開引数は型付きの方の型参照を持つ。
+5. **`match`。** §3.5.4 の規則で `on`・`case`・`ref` を検査し、match の結果の型を決める。match を親の引数に渡すときは、その結果の型を writer として 1 と同じく `check_connectable` で比べる。`ref` を親の引数に渡すときは、その `case` のレコードを writer として比べる。
 
-Composite の manifest は、公開引数の `schema` を子の引数から、`output_schema` を根の子から引き継ぐ(§8.2)。入れ子の Composite を子にしたときも、その `output_schema` で 1 を検査する。
+Composite の manifest は、公開引数の `schema` を子の引数から、`output_schema` を根の子(根が match なら match の結果の型、§3.5.4)から引き継ぐ(§8.2)。入れ子の Composite を子にしたときも、その `output_schema` で 1 を検査する。
+
+- Composite の中では値なしの規則を使わない(conditional-dataflow.md §4.8)ので、1 の比較で W が `T?`、R が `U`(省略不可)は今のとおり互換でない(conditional-dataflow.md §4.7)。結果が省略可能になる match(§3.5.2)を省略不可の引数に渡すときは、`default` を書くか、全部の枝を書く。
+
+### 3.5 match(条件付きデータフロー Step 6、#650)
+
+接続の `case`(conditional-dataflow.md §10)の Composite 版で、1 回の `call` の中で、レコードの union の枝ごとに次に評価する式を選ぶ。
+
+```yaml
+composites:
+  - type_name: patrol_relocalize
+    body:
+      match:
+        on:                                  # 枝を見る式(レコードの union を返す子)
+          process: decide_action
+        cases:
+          - case: examples.navigation.Relocalize
+            as: r                            # 包みを外した中身に名前を付ける
+            then:
+              process: relocalize            # relocalize(r: Relocalize) -> Pose
+              args: { r: { ref: r } }
+          - case: examples.navigation.Hold
+            then: { const: null }
+        # null の枝は書いていない → この Composite の結果は null
+```
+
+`decide_action` の戻り値が `union { null, Relocalize, Hold }` なら、この Composite の `output_schema` は `Pose?` になる。外側の接続から見ると null は値なし(conditional-dataflow.md §4.1)なので、Relocalize の周期だけ下流が動く。
+
+#### 3.5.1 形
+
+`match` は 1 つのキー `match` だけを持つオブジェクトで、その値は次のキーを持つ。
+
+| キー | 必須 | 内容 |
+|---|---|---|
+| `on` | 必須 | 枝を見る値。子の式(`{ process: ..., container: ..., args: ... }`)だけ。`const`・`expose` は型が決まらないので書けない。`ref` は包みを外したレコードで union でないので書けない。`match` も書けない(範囲を絞るため。§13) |
+| `cases` | 必須 | 1 つ以上の `case` の配列。空ならエラー |
+| `default` | 任意 | どの `case` にも当たらない枝(null を含む)のときに評価する式。形は `then` と同じ |
+
+`cases` の各要素は次のキーを持つ。
+
+| キー | 必須 | 内容 |
+|---|---|---|
+| `case` | 必須 | 枝。レコードの完全名(文字列)か `null` |
+| `as` | 任意 | 包みを外した中身に付ける名前。`validate_name` の規則に従う。`case: null` には書けない(エラー) |
+| `then` | 必須 | この枝のときに評価する式。`{ process: ... }`・`{ match: ... }`・`{ const: <値> }`・`{ ref: <名前> }` のどれか。`expose` は書けない(エラー。§13) |
+
+- `cases` を配列にするのは、`null` をオブジェクトの鍵にできない(YAML の `null:` は文字列にならない)ためと、表示の順番を保つため。
+- `match` は根(`body`)、ノードの `args` の値、`then`・`default` の中(入れ子)に書ける。
+- 知らないキー、必須のキーがない、値の形が違うときは、§3.1 と同じく `JuizError::InvalidSettingError` にする。
+- `containers` で宣言したスロットは、どれかの枝で使っていれば「使っている」とする(§3.1)。
+
+#### 3.5.2 当てはまらない枝
+
+`on` の値の枝が `cases` にも `default` にも無いときは、match の結果は **null** になる(エラーにしない)。接続の `case` で「合わない枝は値なし」としたのとそろえる。
+
+- そのため、書いていない枝が 1 つでもあれば、match の結果の型は省略可能(`T?`)になる(§3.5.4)。
+- 全部の枝(省略可能な union なら `null` も)を `cases` に書いたか、`default` を書いたときは、当てはまらない枝はない。
+
+#### 3.5.3 中身の参照 `ref`
+
+- `case` に `as: <名前>` を書くと、`on` の値の**包みを外した中身**(その枝のレコードの辞書)に名前が付く。その `case` の `then` の下(入れ子のノードの `args`・入れ子の match を含む)で、引数の値・`then` に `{ ref: <名前> }` と書いて、その値を渡せる。
+- 名前が見えるのは、その `case` の `then` の下だけ。別の `case`・`default`・match の外からは参照できない(エラー)。
+- 外側の match で見えている名前と同じ名前を、入れ子の match の `as` に付けたらエラーにする(名前を隠さない)。並んだ別々の `case` が同じ名前を使うのはよい。
+- `on` は 1 回だけ評価し、`ref` を何か所に書いても同じ値を渡す。式の木の中で値を共有するのはここだけ(§2 の 3)。
+- `ref` は公開引数にならない(§4)。
+- フィールドを取り出す書き方(`ref: r.hint`)は無い(§13)。フィールドが要るときは、取り出す Process を子に置く。
+
+#### 3.5.4 型の検査
+
+どれも定義時のエラーで、`JuizError::CompositeManifestInvalidError` にする(`path` は §6 の match の位置)。
+
+1. **`on` の型。** `on` の子の `output_schema` がレコードの union(省略可能な union を含む、datatype.md §3.5)でなければエラー。型なしもエラー(枝を確かめられないため。接続の `case` と同じ、conditional-dataflow.md §10.4)。
+2. **`case` の枝。** `case` の完全名が `on` の union の枝になければエラー。`case: null` は `on` が省略可能な union のときだけ書ける。同じ枝を 2 回書いたらエラー。全部の枝を `cases` に書いた上の `default` もエラー(書き間違いを見つけるため)。
+3. **`ref` の型。** その `case` のレコード。受ける引数とは §3.4 の 1 と同じく `check_connectable` で比べる。
+4. **match の結果の型。** 各 `then`・`default` の型を次のように決める。
+   - 子の式: 子の `output_schema`(型なしもありうる)。
+   - `ref`: その `case` のレコード。
+   - 入れ子の match: その結果の型(この規則で決める)。
+   - `const`: 型を持たない(下の照らし合わせだけをする)。
+
+   そのうえで、次の順に結果の型を決める。
+   - 型なしの子(`output_schema` を持たない子、入れ子の match の結果が型なしのものを含む)が 1 つでもあれば、結果は型なし。他の型との比較も `const` の検査もしない。
+   - 型付きのものが無い(`const` だけ)なら、結果は型なし。
+   - 型付きのものどうしは、同じ型(完全名と指紋が一致)でなければエラー。ただし `T?` と `T` は同じとみなし、結果を `T?` にそろえる。互換(datatype.md §7.2)でもまとめない(呼び手から見た戻り値の型が 1 つに決まらないため)。`void`(`null` 型)の子も、`void` の子とだけ同じ型とみなす。
+   - 結果の型はその型 `T`(か `T?`)。`const` の値は `T` と datatype.md §4 の規則で照らし合わせ、合わなければエラー。`const: null` はどの `T` でもよい(結果が省略可能になる。`void` なら結果は `void` のまま)。
+5. **結果が省略可能になるとき。** 結果が型 `T`(`void` でない)で、次のどれかなら結果は `T?` になる。当てはまらない枝がある(§3.5.2)、`const: null` の `then` がある、どれかの `then` が `T?`。
+6. **根の match。** 根が match なら、Composite の `output_schema` は 4・5 で決めた結果の型。省略可能なら、Composite が null を返した周期は、外側の接続から見て値なしになる(conditional-dataflow.md §4.1・§4.8)。
 
 ## 4. 引数を公開する規則
 
@@ -133,6 +224,9 @@ Composite の `arguments`(公開する引数の一覧)は、次の規則で作�
 5. **型・既定値・説明は子から引き継ぐ。** 公開引数の `type_name` は子の引数の型。`default` と `description` は、`expose` のオブジェクト形で指定があればそれを、なければ**最初に出てきた子**の引数のものを使う。指定した `default` は型と照合し、合わなければエラー。
 6. **公開する引数の並び**は、式の木を §5 の評価順(根の引数の宣言順、深さ優先)にたどって、**公開名が最初に出てきた順**とする。
 7. ContainerProcess の子の Container(第 1 引数に相当するもの)は引数ではなく、スロットから渡す。公開しない。
+8. **`match` の中も同じ規則でまとめる。** `on` と、すべての `case` の `then`・`default` の中の `expose` と書かなかった引数を、1〜5 の規則のまま Composite の引数にまとめる。Composite の manifest は枝に関係なく 1 つなので、通らない枝でしか使わない引数も、既定値がなければ必須のままになる。枝でしか使わない引数を任意にしたいときは `expose` の `default` を書く。
+   - 規則 6 の並びでは、match は `on`、`cases` の配列の順、`default` の順にたどる。
+   - `ref` は公開しない。
 
 ## 5. 評価
 
@@ -144,12 +238,28 @@ Composite を `call` すると、根のノードを次の手順で評価する�
 eval(node):
     for arg in 子の manifest の arguments の宣言順:
         process なら  値 = eval(子のノード)
+        match なら    値 = eval_match(match)
         const なら    値 = 定数
         expose なら   値 = Composite の引数(公開名)の値
+        ref なら      値 = 名前の値(§3.5.3)
     子の manifest で引数を検査する(check_manifest_before_call 相当)
     子の本体関数を呼ぶ(ContainerProcess ならスロットの Container を渡す)
     → 戻り値
+
+eval_match(match):
+    v = eval(on のノード)                       # 1 回だけ
+    枝を決める: v が null なら null の枝、鍵 1 つのオブジェクト {"<完全名>": 中身} ならその完全名の枝
+    その枝の case があれば   as があれば 名前 = 中身。then を評価する(下の eval_expr)
+    なければ default があれば default を評価する
+    どちらもなければ         → null
+    → 結果
+
+eval_expr(e):  process なら eval(e)、match なら eval_match(e)、const なら定数、ref なら名前の値
 ```
+
+- match は、**選んだ枝の式だけを評価する**。選ばなかった `then`・`default` の子は呼ばない(副作用もない)。
+- `on` の値が null でも包んだオブジェクトでもない、または `on` の union に無い完全名で包まれているときは、その match の位置(§6)の `JuizError::CompositeNodeError` にする(`child_type_name` は `match`)。接続の `case` は警告で済ませる(conditional-dataflow.md §10.2)が、Composite は 1 回の `call` の中なので、型と違う値は呼び手にエラーとして返す。鍵の比較は完全名の文字列の一致だけ(conditional-dataflow.md §10.2 と同じ)。
+- Composite の中では値なしの規則を使わない(conditional-dataflow.md §4.8)。`on` の子の null は null の枝として扱い、match の結果の null もそのまま親の引数に渡る。
 
 - 順番は**子の manifest の `arguments` の宣言順**で、**深さ優先**(引数を全部評価してから、その子を呼ぶ)である。conf の `args` に書いた順番ではない(conf のオブジェクトはキーの順番を保たないため)。
 - ContainerProcess は冪等とは限らないので、この評価順は仕様として固定し、変えるときは互換性のない変更として扱う。
@@ -170,6 +280,7 @@ eval(node):
 ### 5.4 中間値のトレース
 
 - Composite のインスタンスの manifest に `trace: true`(既定は `false`、`ProcessManifest::trace`)を書くと、各ノードを評価するたびに、ノードの位置(§6)と戻り値の要約をログ(`log::info`)に出す。
+- match では、枝を決めたときに、match の位置と選んだ枝(`case` の完全名、`null`、`default`、当てはまらない)をログに出す。match の結果も、ノードと同じく位置と値の要約を出す。
 - 中間値を profile や API から読めるようにはしない。
 
 ## 6. エラーの位置情報
@@ -177,6 +288,9 @@ eval(node):
 子でエラーが起きたとき、Composite は「式の木の中のどのノードで失敗したか」を付けて返す。
 
 - **位置の書き方**: 根を `body` とし、子の引数名を `.` でつないだ道筋。例: `body.img.img` は、根の `img` 引数に入るノードの、さらに `img` 引数に入るノード。
+- **match の位置**: match そのものの位置を `P` として、`on` のノードは `P.on`、`case` の `then` は `P[<完全名>]`(`case: null` は `P[null]`)、`default` は `P[default]`。その下は今のとおり `.<引数名>` でつなぐ。
+  - 例: §3.5 の例で `relocalize` の `r` 引数は `body[examples.navigation.Relocalize].r`、`decide_action` は `body.on`。引数 `pose` に入る match の中なら `body.pose[examples.navigation.Hold]`。
+  - 定義時のエラーで `case` の要素そのものを指すとき(同じ枝を 2 回書いた、など)も `P[<完全名>]` を使う。`as` の名前のエラーも同じ。
 - エラーには少なくとも、Composite の `type_name`、ノードの位置、そのノードの子の `type_name`、元のエラーを含める。
   - 例: `Composite(capture_gray_save) failed at body.img.img (video_capture_readandget): <元のエラー>`
 - 新しいエラーの種類 `JuizError::CompositeNodeError { type_name, path, child_type_name, error }` を足す(C2)。元のエラーは `anyhow` の context として残す。
@@ -253,8 +367,9 @@ Composite の manifest(`ProcessManifest`)と profile(`ProcessProfile`)は、今�
 | 項目 | 値 |
 |---|---|
 | `arguments` | §4 で作った公開引数の一覧 |
-| `outputs` | 根の子の `outputs` |
-| `language` | 子(入れ子の Composite は、その子まで含む)の `language` がすべて同じならその値、混ざっていれば `mixed` |
+| `outputs` | 根の子の `outputs`。根が match なら付けない(古い書き方で、型は `output_schema` で表す) |
+| `output_schema` | 根の子の `output_schema`。根が match なら §3.5.4 の結果の型 |
+| `language` | 子(入れ子の Composite は、その子まで含む。match はすべての枝の子を含む)の `language` がすべて同じならその値、混ざっていれば `mixed` |
 | `factory` | Composite Process は `composite_process_factory`、CompositeContainerProcess は `composite_container_process_factory` |
 | `container_type` | CompositeContainerProcess では `composite_container` |
 | `publishes` / `subscribes` | インスタンスの manifest に書いたもの。子の Topic の設定は使わない |
@@ -279,6 +394,19 @@ composition:
 ```
 
 - `body` は**正規化した形**で出す。書かなかった引数も `{ expose: <公開名> }` として現れ、すべてのノードに `args` がある。
+- match は書いたとおりの形(`{ match: { on, cases, default } }`)で出し、`on`・`then`・`default` の中のノードも同じく正規化する。`cases` は書いた順のまま。書かなかった `as`・`default` は出さず、書かなかった枝を補うこともしない。`ref` は `{ ref: <名前> }`。
+
+  ```yaml
+  body:
+    match:
+      on: { process: decide_action, args: {} }
+      cases:
+        - case: examples.navigation.Relocalize
+          as: r
+          then: { process: relocalize, args: { r: { ref: r } } }
+        - case: examples.navigation.Hold
+          then: { const: null }
+  ```
 - Composite の Factory の profile(型の情報)にも同じ `composition` を出す。
 - CompositeContainer の profile(`ContainerProfile`)には、スロット名 → 参照先の Container の ID を `slots` として出す。
 
@@ -297,7 +425,19 @@ composition:
   ```
 
   木の 1 行は 1 つの引数で、子の式は `<引数名>: <子の型>`、定数は `<引数名> = <値>`、公開した引数は `<引数名> = $<公開名>`。スロットを使うノードには `[<スロット名>: <Container の型>]` を付ける。根の行には引数名がない。
-- **管理画面**: Process / ContainerProcess の性質欄に「合成(Composition)」の欄を足し、式の木を入れ子のリストで出す。CompositeContainerProcess では、スロットから参照先の Container へ移れる。CompositeContainer の性質欄には「差込口(Slot)」の欄でスロットと参照先の Container を出し、参照される側の Container には、どの CompositeContainer のどのスロットから参照されているかを出す(削除を拒否される理由が分かるように、§7.4)。
+
+  match は `match` の行(引数に入るなら `<引数名>: match`)の下に、`on:`、`case`、`default` の行を書いた順に並べる。`case` の行は `case <名前空間を除いた名前>`(`null` はそのまま)に、`as` があれば ` as <名前>` を付け、`then` が子の式なら `: <子の型>`、定数なら ` = <値>`、`ref` なら ` = &<名前>`、入れ子の match なら `: match` を続ける。`default` も同じく `default: <子の型>` / `default = <値>`。`ref` の引数は `<引数名> = &<名前>`。
+
+  ```text
+  NAMESPACE  NAME  TYPE               ID
+  /          pr0   patrol_relocalize  http://127.0.0.1:8000/process/pr0::patrol_relocalize
+      match
+      ├─ on: decide_action
+      ├─ case Relocalize as r: relocalize
+      │  └─ r = &r
+      └─ case Hold = null
+  ```
+- **管理画面**: Process / ContainerProcess の性質欄に「合成(Composition)」の欄を足し、式の木を入れ子のリストで出す。match も CLI と同じ構造(`on`・`case`・`default` の行の下に式)の入れ子のリストで出し、`case` の完全名は説明(ツールチップ)に出す。CompositeContainerProcess では、スロットから参照先の Container へ移れる。CompositeContainer の性質欄には「差込口(Slot)」の欄でスロットと参照先の Container を出し、参照される側の Container には、どの CompositeContainer のどのスロットから参照されているかを出す(削除を拒否される理由が分かるように、§7.4)。
 - 表示のために API は足していない。どちらも §8.2 の profile を読むだけ。
 
 ### 8.4 実行時の定義(C7)
@@ -345,7 +485,7 @@ composition:
 | 中間結果 | 見えない(`trace` でログに出す) | 各ノードの出力として見える・他から読める |
 | つなぎ替え | 定義し直し | 実行中にいつでも |
 | 範囲 | 同じ juiz プロセス内 | ブローカー越し・別プロセス・別言語 |
-| 分岐 | 木だけ | 1 つの出力を何本にでも配れる(Topic もある) |
+| 分岐 | 木だけ。`match` で枝ごとに次の式を選べる(§3.5) | 1 つの出力を何本にでも配れる(Topic もある)。`case` で枝ごとに流し先を選べる(conditional-dataflow.md §10) |
 | 部分的な memo | 効かない(毎回全ノードを計算) | 変わっていない段は memo が効く |
 | 再利用 | 型として何度でもインスタンス化できる | 構成は conf ごと |
 
@@ -371,6 +511,12 @@ Composition が向くもの:
 - `BrokerProxy` トレイトの親に `CompositeBrokerProxy` が増える(C7)。juiz_core の外で `BrokerProxy` を実装しているコードは対応が要る(juiz の中の BrokerProxy は対応済み)。
 - 同じく `ContainerProcessFactory` トレイトにも必須の `manifest()` と `body()`(Container を受け取る本体関数 `Fn(ContainerPtr, CapsuleMap)`)が増える(C3)。juiz の中の実装 `ContainerProcessFactoryImpl` / `ContainerProcessFactoryWrapper` は対応済みで、各言語のプラグインの ContainerProcess はそのまま子に使える。
 
+- **match(§3.5、Step 6)で変わるもの**:
+  - conf の `composites:` と API の `composite/create` の定義の形は足すだけ(`match`・`ref`)。match を含まない Composite の定義・manifest・profile は今のまま。
+  - juiz_sdk の `CompositeNode` / `CompositeArgument` は公開の型なので、`CompositeArgument` に match と `ref` の形を足し、`CompositeManifest::body` / `Composition::body` を「ノードか match」の型にする変更は、juiz_sdk の**破壊的な変更**になる(0.x の版上げで出す)。型の名前は Step 6.1 で決める。
+  - 古い CLI・管理画面・pyjuiz は、match を含む Composite の profile の `composition.body` を読めない(式の木を表示できない)。Composite の呼び出し・接続は今のまま使える(公開引数と `output_schema` は今の形のため)。match を使う System の最低版(Step 6.3 で出す版)を公式サイトのガイドに書き、それ以上の手当てはしない。
+  - 子の Factory に新しいメソッドは要らない。
+
 ## 12. Step との対応
 
 | Step | issue | この文書の範囲 |
@@ -382,10 +528,18 @@ Composition が向くもの:
 | C5 表示 | #170 | §8.2 の `composition` と `slots` が HTTP / qmp で読めること、§8.3 の CLI と管理画面の表示。§5.4 の trace のログの確認。テストは `juiz_core/tests/integration/composition/display.rs` と `brokers/qmp_broker/tests/qmp_composite_test.rs` |
 | C7 実行時の定義 | #171 | §8.4 のブローカー API(`composite` / `composite_container`)、`CompositeBrokerProxy`、CLI の `juiz composite`、pyjuiz。テストは `juiz_core/tests/integration/composition/api.rs` と `brokers/qmp_broker/tests/qmp_composite_api_test.rs` |
 | C8 型検査 | #172 | §3.4。ノードの戻り値の型と親の引数の型の定義時検査(#163 Step 4 の `check_connectable`)。juiz_core の `CompositeBody::build`(`check_types`)と juiz_sdk の `build_process_manifest`(`const`・`default`・公開名) |
+| 6.0 match の仕様書 | #719 | この文書の §3.5 と、§3.2・§3.4・§4・§5・§6・§8・§10・§11 の match の項。conditional-dataflow.md §4.8・§10.6 |
+| 6.1 match の SDK と core | #720 | §3.5 の定義の型・読み書き・正規化・公開引数(§4 の 8)・`const` の検査(juiz_sdk)、型の検査・結果の型・評価・エラーの位置・trace(juiz_core)。conf と `composite/create` はそのまま通る。テストは枝 × 当てはまる / 当てはまらない / null / `default`、入れ子、`ref`、型のエラー、外側の接続で値なしになること |
+| 6.2 match の表示 | #721 | §8.3 の CLI の木(`process list --long`・`composite list --long`・`info`)、管理画面の「合成」の欄、`api/types.ts`、pyjuiz で読めること |
+| 6.3 match のサンプルとサイト | #722 | §3.5 の例を Rust と Python のサンプルに、公式サイトのガイド節、最低版(§11)。リリースはここ |
 
 ## 13. 対象外(後の Step か、未定)
 
-- DAG(同じ部分式を 1 回だけ評価して複数の引数に配る)
+- DAG(同じ部分式を 1 回だけ評価して複数の引数に配る)。match の `on` を `ref` で配ること(§3.5.3)だけは扱う
+- match で `ref` からフィールドを取り出すこと(`ref: r.hint`)
+- match の `then`・`default` に `expose` を書くこと、`on` に `const`・`expose`・`ref`・`match` を書くこと
+- レコードの union 以外(`T?`・列挙・基本型)の値での分岐
+- 枝ごとに違う型を返して、match の結果を union にまとめること
 - CompositeContainerProcess の型を子に使う入れ子(スロットの受け渡し)
 - Composite 全体での Container の排他
 - 言語側での定義(pyjuiz の `compose(...)` など)。実行時の定義(C7)は §8.4
