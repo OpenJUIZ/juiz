@@ -846,12 +846,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
-name = "foldhash"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
-
-[[package]]
 name = "form_urlencoded"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1643,9 +1637,9 @@ dependencies = [
 
 [[package]]
 name = "juiz_opm"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8da20d6cc138978f91b834935a038a155db55d69fa6d4d9ccae3b2b933b3daee"
+checksum = "8457ce41fd1c8282e7aaf281c761ec5957263d3f7dd160db3cdcc55c68b36bc1"
 dependencies = [
  "opm_graph",
  "opm_model",
@@ -2145,9 +2139,9 @@ dependencies = [
 
 [[package]]
 name = "opm_graph"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6944f367326b126cde5346531fdd901a982401459c5a84b6d1026bbac35bce01"
+checksum = "57d99452af3939c34d8245208c3b6e6a881cfd8dc0eeac5c4bd9791ae77baf6d"
 dependencies = [
  "flate2",
  "opm_model",
@@ -2156,18 +2150,18 @@ dependencies = [
 
 [[package]]
 name = "opm_model"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "014bf52426dcd3a2f758b90602d54e1e5ed52f032f79337d9170c61d9679816c"
+checksum = "8cc8361913c43a265920305103989b88a6e3c0b6c12a1c907414b59dfd8f546f"
 dependencies = [
  "roxmltree 0.21.2",
 ]
 
 [[package]]
 name = "opm_opl"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "beb50246190589335961015223f221430e7e03d947e7c11a1e4e5d4f5ae1f13b"
+checksum = "0e38131c6b0d81d9ecb26061fd459dfd396dc14194575cfa57c48ff57f592a07"
 dependencies = [
  "opm_model",
 ]
@@ -3016,8 +3010,6 @@ version = "1.0.154"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
 dependencies = [
- "foldhash",
- "indexmap",
  "itoa",
  "memchr",
  "serde",
