@@ -1,6 +1,6 @@
 [package]
 name = "juiz_app"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = "JUIZ utility command-line application package"
 license.workspace = true
