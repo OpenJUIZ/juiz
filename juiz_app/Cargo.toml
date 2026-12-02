@@ -43,6 +43,8 @@ home = {workspace = true}
 juiz_core = { workspace = true, default-features = false }
 juiz_idl = { workspace = true }
 juiz_pkg = { workspace = true }
+# juiz opl (juiz-OPL・図・OPX、https://github.com/OpenJUIZ/juiz_opm の decision 0021)
+juiz_opm = "0.2.1"
 juiz_sdk = { workspace = true }
 pyo3 = { workspace = true, optional = true }
 # juiz pack / juiz run (.juizapp、docs/spec/app-package.md、#285)

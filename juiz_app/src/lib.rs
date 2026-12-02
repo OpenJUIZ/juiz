@@ -312,6 +312,16 @@ enum SubCommands {
         subcommand: import::ImportSubCommands,
     },
 
+    /// OPM models of juiz systems: juiz-OPL, checks, diagrams and OPX (the same as juiz_opm)
+    ///
+    /// `juiz opl --help` lists the commands. See https://github.com/OpenJUIZ/juiz_opm.
+    #[clap(disable_help_flag = true)]
+    Opl {
+        /// the arguments of juiz_opm (from-conf, check, draw, opx, ...)
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 0..)]
+        args: Vec<String>,
+    },
+
     /// Generate schemas and code from juiz IDL (.jidl) files (same as juiz-idl, issue #191)
     Idl {
         #[command(flatten)]
@@ -838,6 +848,10 @@ where
             return e.exit_code();
         }
     };
+    // juiz opl は系を作らないので、設定ファイルを読まずに juiz_opm と同じように動かす (juiz_opm の 0021)
+    if let Some(SubCommands::Opl { args: opl }) = &args.subcommand {
+        return opl_exit_code(juiz_opm::cli::run("juiz opl", opl.clone()));
+    }
     // juiz idl は系を作らないので、設定ファイルを読まずに juiz-idl と同じように動かす
     if let Some(SubCommands::Idl { args: idl }) = &args.subcommand {
         // export-ros2 は .juizapp も読む。--from-system は系を作って型の登録所を読む (下の run で)
@@ -1072,6 +1086,17 @@ fn add_ipc_broker(mut manifest: Value, ipc: Option<&str>) -> JuizResult<Value> {
     Ok(manifest)
 }
 
+/// juiz_opm の終了の状態 (0 は問題なし、1 は誤りあり、2 は使い方か読み書きの誤り) を数にする
+fn opl_exit_code(code: std::process::ExitCode) -> i32 {
+    if code == std::process::ExitCode::SUCCESS {
+        0
+    } else if code == std::process::ExitCode::from(1) {
+        1
+    } else {
+        2
+    }
+}
+
 /// `juiz idl export-ros2 --from-system` と `juiz idl import-ros2 --from-system` (系を作る、ほかの juiz idl は作らない)
 fn is_export_ros2_from_system(c: &SubCommands) -> bool {
     match c {
@@ -1185,6 +1210,7 @@ fn run(mut args: Args) -> JuizResult<()> {
         }
         SubCommands::Anchor { subcommand } => on_anchor(manifest, working_dir, subcommand, args),
         SubCommands::Idl { .. }
+        | SubCommands::Opl { .. }
         | SubCommands::Model { .. }
         | SubCommands::Import { .. }
         | SubCommands::Pkg { .. }

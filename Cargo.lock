@@ -1529,12 +1529,13 @@ dependencies = [
  "home",
  "juiz_core",
  "juiz_idl",
+ "juiz_opm",
  "juiz_pkg",
  "juiz_sdk",
  "predicates",
  "pyo3",
  "reqwest",
- "roxmltree",
+ "roxmltree 0.20.0",
  "semver",
  "sha2",
  "tar",
@@ -1575,7 +1576,7 @@ dependencies = [
  "pyo3",
  "reqwest",
  "rmp-serde",
- "roxmltree",
+ "roxmltree 0.20.0",
  "semver",
  "serde",
  "sha2",
@@ -1632,6 +1633,20 @@ version = "0.1.0"
 dependencies = [
  "juiz_sdk",
  "opencv",
+]
+
+[[package]]
+name = "juiz_opm"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8457ce41fd1c8282e7aaf281c761ec5957263d3f7dd160db3cdcc55c68b36bc1"
+dependencies = [
+ "opm_graph",
+ "opm_model",
+ "opm_opl",
+ "serde_json",
+ "serde_yaml",
+ "ureq",
 ]
 
 [[package]]
@@ -2120,6 +2135,35 @@ dependencies = [
  "portable-atomic",
  "rand 0.9.5",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opm_graph"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57d99452af3939c34d8245208c3b6e6a881cfd8dc0eeac5c4bd9791ae77baf6d"
+dependencies = [
+ "flate2",
+ "opm_model",
+ "opm_opl",
+]
+
+[[package]]
+name = "opm_model"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cc8361913c43a265920305103989b88a6e3c0b6c12a1c907414b59dfd8f546f"
+dependencies = [
+ "roxmltree 0.21.2",
+]
+
+[[package]]
+name = "opm_opl"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e38131c6b0d81d9ecb26061fd459dfd396dc14194575cfa57c48ff57f592a07"
+dependencies = [
+ "opm_model",
 ]
 
 [[package]]
@@ -2753,6 +2797,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2985,6 +3038,19 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "serde_yaml"
+version = "0.9.34+deprecated"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "ryu",
+ "serde",
+ "unsafe-libyaml",
 ]
 
 [[package]]
@@ -3560,10 +3626,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unsafe-libyaml"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
+
+[[package]]
 name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
+name = "ureq"
+version = "2.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02d1a66277ed75f640d608235660df48c8e3c19f3b4edb6a263315626cc3c01d"
+dependencies = [
+ "base64 0.22.1",
+ "log",
+ "once_cell",
+ "serde",
+ "serde_json",
+ "url",
+]
 
 [[package]]
 name = "url"

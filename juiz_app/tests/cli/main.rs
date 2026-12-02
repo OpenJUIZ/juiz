@@ -27,6 +27,7 @@ mod module;
 mod name;
 mod name_target;
 mod namespace;
+mod opl;
 mod package;
 mod peers;
 mod pkg;
