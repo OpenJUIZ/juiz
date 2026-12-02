@@ -21,14 +21,14 @@ use super::shm_delivery::{is_request, Regions, ShmDelivery};
 use super::transport::{self, Listener, RecvStream, Stream};
 use crate::brokers::core_broker::CoreBrokerPtr;
 use crate::brokers::frame::{
-    read_frame, remote_trace_context, FrameLimits, FrameReadError, OutgoingFrame,
+    read_frame_measured, remote_trace_context, write_frame_measured, FrameLimits, FrameReadError, OutgoingFrame,
 };
 use crate::brokers::{
     broker_factory_impl::create_broker_factory_impl, localize_identifier, Broker, BrokerFactory,
     BrokerPtr, CRUDBroker,
 };
 use crate::prelude::*;
-use crate::telemetry::TraceContext;
+use crate::telemetry::{BrokerSide, TraceContext};
 
 /// IPC ブローカーの種類名
 pub const IPC_TYPE_NAME: &str = "ipc";
@@ -158,7 +158,7 @@ fn serve_connection(
     // この接続で対応付けた共有メモリの領域。接続が閉じたら外す (§6.6)
     let mut regions = Regions::new();
     loop {
-        let frame = match read_frame(&mut reader, &limits) {
+        let frame = match read_frame_measured(&mut reader, &limits, IPC_TYPE_NAME, BrokerSide::Server) {
             Ok(f) => f,
             Err(FrameReadError::Closed) => return Ok(()),
             Err(FrameReadError::Broken(e)) => {
@@ -210,7 +210,7 @@ fn serve_connection(
         };
         // 失敗したら必ずエラー応答を返し、接続は保つ
         match result {
-            Ok(response) => response.write_to(&mut writer)?,
+            Ok(response) => write_frame_measured(&response, &mut writer, IPC_TYPE_NAME, BrokerSide::Server)?,
             Err(e) => {
                 log::error!("ipc://{own_name}: {class_name}/{function_name} failed. {e:#}");
                 write_error(&mut writer, id, &class_name, &function_name, &e)?;

@@ -99,7 +99,8 @@ impl ExecutionContext for TimerEC {
                 ));
             }
             Ok(svc_func) => {
-                let _ = svc_func.svc().map_err(|e| -> () {
+                // 予定の開始時刻と周期を渡し、遅れと超過を測る (docs/spec/telemetry.md §6.5・§8.2)
+                let _ = svc_func.svc_scheduled(wakeup, self.period).map_err(|e| -> () {
                     log::error!("Error({e:?}) in Service function in ExecutionContext.");
                 });
             }

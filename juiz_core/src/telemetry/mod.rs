@@ -10,12 +10,17 @@
 //! Step 3 (#713) はブローカーの CLIENT・SERVER の span (§6.6) と、HTTP のヘッダでの文脈の読み書き (§7.2)。
 //! Step 4 (#714) は JZF1 フレームの `trace` (§7.3、読み書きは brokers::frame) と、同じプロセスの中の
 //! messenger ブローカーで文脈を運ぶこと (§7.6)。
+//! Step 5 (#715) はメトリクス (§8、中身は metrics.rs) と EC の周期の span (§6.5、中身は ec.rs)。
 
 #[cfg(not(feature = "otel"))]
 mod noop;
 mod options;
 #[cfg(feature = "otel")]
 mod otel;
+#[cfg(feature = "otel")]
+mod metrics;
+#[cfg(feature = "otel")]
+mod ec;
 #[cfg(test)]
 mod tests;
 
@@ -31,6 +36,10 @@ use otel as imp;
 
 #[cfg(feature = "otel")]
 pub use otel::{install_tracer_provider, uninstall_tracer_provider, SCHEMA_URL};
+#[cfg(feature = "otel")]
+pub use ec::{set_ec_spans, EcSpanProcessor, JuizSampler};
+#[cfg(feature = "otel")]
+pub use metrics::{install_meter_provider, uninstall_meter_provider, DURATION_BOUNDARIES, SIZE_BOUNDARIES};
 /// テストやベンチマークで provider を作るため、使っている版の API と SDK を出しておく
 #[cfg(feature = "otel")]
 pub use {opentelemetry, opentelemetry_sdk};
@@ -41,6 +50,8 @@ pub use imp::{
 };
 
 use crate::prelude::*;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// このビルドに feature `otel` が入っているか
 pub const BUILT_WITH_OTEL: bool = cfg!(feature = "otel");
@@ -215,8 +226,9 @@ pub fn process_span(info: &ProcessSpanInfo, op: ProcessOperation) -> ProcessSpan
     imp::process_span(info, op)
 }
 
-/// EC が Process を動かす間、この値を持っておく。持っている間は、そのスレッドで Process の span を作らない
-/// (docs/spec/telemetry.md §13: EC の span は Step 5 で入れるまで、EC の下は `ec_spans: off` と同じ)
+/// EC が Process を動かす間、この値を持っておく。持っている間は、そのスレッドで Process の span を作らない。
+/// ただし EC の周期の span (§6.5、`ec_spans` が `overrun`・`all`) の中では作る。
+/// メトリクス (§8) はこの値によらず取る
 #[inline]
 pub fn ec_scope() -> EcScope {
     imp::ec_scope()
@@ -246,10 +258,11 @@ pub fn topic_forwarded() {
     imp::topic_forwarded()
 }
 
-/// 今の Topic の span に event を足す (§6.4)。`subscriber` は転送先の System の UUID など
+/// 今の Topic の span に event を足し、メトリクスの回数に足す (§6.4・§8.2)。
+/// `topic_name` はネームスペースを含む Topic の名前、`subscriber` は転送先の System の UUID など
 #[inline]
-pub fn topic_event(event: TopicEvent, subscriber: &dyn std::fmt::Display) {
-    imp::topic_event(event, subscriber)
+pub fn topic_event(event: TopicEvent, topic_name: &str, subscriber: &dyn std::fmt::Display) {
+    imp::topic_event(event, topic_name, subscriber)
 }
 
 /// ブローカーの呼ぶ側 (BrokerProxy) の CLIENT span を始める (§6.6)。戻り値を落とすと閉じる。
@@ -273,6 +286,81 @@ pub fn broker_server_span(
     remote: TraceContext,
 ) -> BrokerSpan {
     imp::broker_server_span(req, known, remote)
+}
+
+/// ブローカーのどちらの側か (§8.2 の `juiz.broker.side`)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrokerSide {
+    /// 呼ぶ側 (BrokerProxy)
+    Client,
+    /// 受ける側 (ブローカーの受け口)
+    Server,
+}
+
+impl BrokerSide {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BrokerSide::Client => "client",
+            BrokerSide::Server => "server",
+        }
+    }
+}
+
+/// フレームの別 (§8.2 の `juiz.frame.kind`)。エラー応答は `response` に数える
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameDirection {
+    Request,
+    Response,
+}
+
+impl FrameDirection {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FrameDirection::Request => "request",
+            FrameDirection::Response => "response",
+        }
+    }
+}
+
+/// JZF1 フレームを 1 つ送った・受けたときに呼ぶ (§8.2 の `juiz.broker.frame.size`)。
+/// `bytes` は先頭の 4 バイトから本体の終わりまで (共有メモリの本体は含めない)
+#[inline]
+pub fn frame_size(broker_type: &str, side: BrokerSide, direction: FrameDirection, bytes: u64) {
+    imp::frame_size(broker_type, side, direction, bytes)
+}
+
+/// 共有メモリで本体を渡したときに呼ぶ (§8.2 の `juiz.broker.shm.bytes`)。送る側で数える
+#[inline]
+pub fn shm_bytes(broker_type: &str, bytes: u64) {
+    imp::shm_bytes(broker_type, bytes)
+}
+
+/// EC の周期の予定 (§6.5・§8.2)。周期を持つ EC (timer_ec) が渡す
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EcSchedule {
+    /// この回の予定の開始時刻
+    pub scheduled: Instant,
+    /// 設定した周期
+    pub period: Duration,
+}
+
+/// EC の 1 周期を囲む口 (§6.5・§8.2)。ホストが `ExecutionContextCore` に置き、`svc` が周期ごとに呼ぶ。
+///
+/// EC のプラグインは自分の juiz_core を持つが、この trait は仮想関数で呼ぶので、プラグインの EC から呼ばれても
+/// ホストのコード (ホストの provider) が動く。形は feature によらない (プラグインとホストで
+/// `ExecutionContextCore` の形がそろうように、#322 のプラグインは feature otel を入れずにビルドする)
+pub trait EcCycleObserver: Send + Sync {
+    /// `body` (その周期の Process の実行) を 1 回呼ぶ。前後で時刻を測り、EC の span を作る
+    fn cycle(&self, schedule: Option<EcSchedule>, body: &mut dyn FnMut());
+}
+
+/// EC ごとに 1 つ作る。feature `otel` が無ければ None (周期の処理に何も足さない)
+pub fn ec_cycle_observer(
+    ec_id: &str,
+    type_name: &str,
+    name: &str,
+) -> Option<Arc<dyn EcCycleObserver>> {
+    imp::ec_cycle_observer(ec_id, type_name, name)
 }
 
 /// Resource の属性 (§5) の元

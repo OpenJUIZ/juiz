@@ -235,7 +235,7 @@ impl TopicPtr {
                         // 失敗が続いたら転送先から外す (issue #301)
                         if r.is_err() {
                             // publish の span に失敗を残す (docs/spec/telemetry.md §6.4)
-                            telemetry::topic_event(TopicEvent::PushFailed, subsystem.uuid());
+                            telemetry::topic_event(TopicEvent::PushFailed, &my_topic_name, subsystem.uuid());
                         }
                         match r {
                             Ok(_) => {
@@ -263,6 +263,7 @@ impl TopicPtr {
                                     );
                                     telemetry::topic_event(
                                         TopicEvent::SubscriberDropped,
+                                        &my_topic_name,
                                         subsystem.uuid(),
                                     );
                                     dropped.push(*subsystem.uuid());
