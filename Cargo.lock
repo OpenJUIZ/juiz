@@ -846,6 +846,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+
+[[package]]
 name = "form_urlencoded"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1529,12 +1535,13 @@ dependencies = [
  "home",
  "juiz_core",
  "juiz_idl",
+ "juiz_opm",
  "juiz_pkg",
  "juiz_sdk",
  "predicates",
  "pyo3",
  "reqwest",
- "roxmltree",
+ "roxmltree 0.20.0",
  "semver",
  "sha2",
  "tar",
@@ -1575,7 +1582,7 @@ dependencies = [
  "pyo3",
  "reqwest",
  "rmp-serde",
- "roxmltree",
+ "roxmltree 0.20.0",
  "semver",
  "serde",
  "sha2",
@@ -1632,6 +1639,20 @@ version = "0.1.0"
 dependencies = [
  "juiz_sdk",
  "opencv",
+]
+
+[[package]]
+name = "juiz_opm"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8da20d6cc138978f91b834935a038a155db55d69fa6d4d9ccae3b2b933b3daee"
+dependencies = [
+ "opm_graph",
+ "opm_model",
+ "opm_opl",
+ "serde_json",
+ "serde_yaml",
+ "ureq",
 ]
 
 [[package]]
@@ -2120,6 +2141,35 @@ dependencies = [
  "portable-atomic",
  "rand 0.9.5",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opm_graph"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6944f367326b126cde5346531fdd901a982401459c5a84b6d1026bbac35bce01"
+dependencies = [
+ "flate2",
+ "opm_model",
+ "opm_opl",
+]
+
+[[package]]
+name = "opm_model"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "014bf52426dcd3a2f758b90602d54e1e5ed52f032f79337d9170c61d9679816c"
+dependencies = [
+ "roxmltree 0.21.2",
+]
+
+[[package]]
+name = "opm_opl"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb50246190589335961015223f221430e7e03d947e7c11a1e4e5d4f5ae1f13b"
+dependencies = [
+ "opm_model",
 ]
 
 [[package]]
@@ -2753,6 +2803,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2957,6 +3016,8 @@ version = "1.0.154"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
@@ -2985,6 +3046,19 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "serde_yaml"
+version = "0.9.34+deprecated"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "ryu",
+ "serde",
+ "unsafe-libyaml",
 ]
 
 [[package]]
@@ -3560,10 +3634,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unsafe-libyaml"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
+
+[[package]]
 name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
+name = "ureq"
+version = "2.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02d1a66277ed75f640d608235660df48c8e3c19f3b4edb6a263315626cc3c01d"
+dependencies = [
+ "base64 0.22.1",
+ "log",
+ "once_cell",
+ "serde",
+ "serde_json",
+ "url",
+]
 
 [[package]]
 name = "url"
