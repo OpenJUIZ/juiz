@@ -1,9 +1,10 @@
 //! feature `otel` が無いときの中身。どれも何もせず、型は大きさ 0 (docs/spec/telemetry.md §3.2)
 
 use super::{
-    BrokerRequest, ConnectionOperation, ProcessMark, ProcessOperation, ResourceInfo,
-    TelemetrySettings, TopicEvent,
+    BrokerRequest, BrokerSide, ConnectionOperation, EcCycleObserver, FrameDirection, ProcessMark,
+    ProcessOperation, ResourceInfo, TelemetrySettings, TopicEvent,
 };
+use std::sync::Arc;
 use crate::prelude::*;
 use juiz_sdk::connections::ConnectionProfile;
 use juiz_sdk::process_identifier::ProcessIdentifier;
@@ -103,7 +104,33 @@ pub(super) fn topic_receive() -> TopicReceive {
 pub(super) fn topic_forwarded() {}
 
 #[inline(always)]
-pub(super) fn topic_event(_event: TopicEvent, _subscriber: &dyn std::fmt::Display) {}
+pub(super) fn topic_event(
+    _event: TopicEvent,
+    _topic_name: &str,
+    _subscriber: &dyn std::fmt::Display,
+) {
+}
+
+#[inline(always)]
+pub(super) fn frame_size(
+    _broker_type: &str,
+    _side: BrokerSide,
+    _direction: FrameDirection,
+    _bytes: u64,
+) {
+}
+
+#[inline(always)]
+pub(super) fn shm_bytes(_broker_type: &str, _bytes: u64) {}
+
+#[inline(always)]
+pub(super) fn ec_cycle_observer(
+    _ec_id: &str,
+    _type_name: &str,
+    _name: &str,
+) -> Option<Arc<dyn EcCycleObserver>> {
+    None
+}
 
 /// スレッドをまたいで運ぶ文脈 (feature が無いので空)
 #[derive(Debug, Clone, Default)]

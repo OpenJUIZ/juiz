@@ -493,7 +493,7 @@ impl System {
     pub fn spin(&mut self) -> () {
         // log::debug!("System::spin() called");
         if self.spin_callback.is_some() {
-            // spin の関数は main_loop_ec が置いたもの。EC の下の Process の span は Step 5 まで作らない (telemetry.md §13)
+            // spin の関数は main_loop_ec が置いたもの。EC の下の Process の span は EC の周期の span の中だけで作る (telemetry.md §6.5)
             let _ec = crate::telemetry::ec_scope();
             let _ = self.spin_callback.as_ref().unwrap()();
         }

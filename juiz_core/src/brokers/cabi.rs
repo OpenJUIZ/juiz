@@ -20,7 +20,7 @@ use juiz_sdk::anyhow::{self, anyhow};
 use juiz_sdk::broker_cabi::host::{Client, PluginReader, PluginSender, RunningServer, ServerHandler};
 use juiz_sdk::broker_cabi::{JuizBrokerEntryFn, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED, JUIZ_OK};
 use crate::brokers::frame::{
-    read_frame, remote_trace_context, set_frame_trace, FrameLimits, FrameReadError, IncomingFrame,
+    read_frame_measured, remote_trace_context, set_frame_trace, FrameLimits, FrameReadError, IncomingFrame,
     OutgoingFrame,
 };
 
@@ -33,7 +33,7 @@ use crate::brokers::cabi_service::CabiServicePort;
 use crate::brokers::cabi_topic::{CabiTopicPort, ImportsWatch};
 use crate::core::CoreWorker;
 use crate::prelude::*;
-use crate::telemetry::{self, BrokerMethod, BrokerRequest, TraceContext};
+use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSide, FrameDirection, TraceContext};
 
 pub use juiz_sdk::broker_cabi::host::{BrokerEntry, BrokerInfo, SUPPORTED_BROKER_ABI_VERSIONS};
 
@@ -464,7 +464,7 @@ impl CabiServerHandler {
                 return (OutgoingFrame::error(0, "", "", m), JUIZ_BROKER_FRAME_ERROR);
             }
         }
-        match read_frame(request, &self.limits) {
+        match read_frame_measured(request, &self.limits, &self.type_name, BrokerSide::Server) {
             Ok(frame) => {
                 let id = frame.id();
                 let param = |name: &str| {
@@ -520,7 +520,7 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 }
 
 /// フレームを送る。書けなければ、そのことを書いたエラー応答を送り直す
-fn send_frame(reply: PluginSender<'_>, frame: &OutgoingFrame) -> Result<(), (i64, Option<String>)> {
+fn send_frame(reply: PluginSender<'_>, frame: &OutgoingFrame, type_name: &str) -> Result<(), (i64, Option<String>)> {
     let fallback;
     let (frame, len) = match frame.encoded_len() {
         Ok(len) => (frame, len),
@@ -530,6 +530,8 @@ fn send_frame(reply: PluginSender<'_>, frame: &OutgoingFrame) -> Result<(), (i64
             (&fallback, len)
         }
     };
+    // 応答の大きさ (docs/spec/telemetry.md §8.2)
+    telemetry::frame_size(type_name, BrokerSide::Server, FrameDirection::Response, len);
     reply.send(len, |w| frame.write_to(w).map_err(|e| format!("{e:#}")))
 }
 
@@ -537,7 +539,7 @@ impl ServerHandler for CabiServerHandler {
     fn handle(&self, peer_addr: &str, request: &mut PluginReader<'_>, reply: PluginSender<'_>) -> i64 {
         let peer = peer_addr.parse::<SocketAddr>().ok();
         let (response, code) = self.respond(request, peer);
-        match send_frame(reply, &response) {
+        match send_frame(reply, &response, &self.type_name) {
             Ok(()) => code,
             Err((c, refused)) => {
                 log::error!(
@@ -648,6 +650,9 @@ impl CabiBrokerProxy {
             ));
         }
         let limits = self.limits;
+        // 要求の大きさ (docs/spec/telemetry.md §8.2)
+        telemetry::frame_size(&self.type_name, BrokerSide::Client, FrameDirection::Request, len);
+        let type_name = self.type_name.as_str();
         let mut response: Option<IncomingFrame> = None;
         blocking(|| {
             self.client.request(
@@ -662,7 +667,7 @@ impl CabiBrokerProxy {
                             ));
                         }
                     }
-                    match read_frame(r, &limits) {
+                    match read_frame_measured(r, &limits, type_name, BrokerSide::Client) {
                         Ok(f) => {
                             response = Some(f);
                             Ok(())

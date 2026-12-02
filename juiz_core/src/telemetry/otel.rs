@@ -1,10 +1,11 @@
-//! feature `otel` のときの中身 (docs/spec/telemetry.md §3〜§6、§10)
+//! feature `otel` のときの中身 (docs/spec/telemetry.md §3〜§6、§10)。
+//! メトリクス (§8) は metrics.rs、EC の周期の span (§6.5) は ec.rs
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use opentelemetry::propagation::{Extractor, Injector, TextMapPropagator};
@@ -14,13 +15,20 @@ use opentelemetry::trace::{
 };
 use opentelemetry::{Context, ContextGuard, InstrumentationScope, KeyValue};
 use opentelemetry_sdk::error::OTelSdkResult;
+use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
-use opentelemetry_sdk::trace::{Sampler, SdkTracer, SdkTracerProvider, SpanData, SpanExporter};
+use opentelemetry_sdk::trace::{
+    BatchSpanProcessor, Sampler, SdkTracer, SdkTracerProvider, SpanData, SpanExporter,
+};
 use opentelemetry_sdk::Resource;
 
+pub(super) use super::ec::ec_cycle_observer;
+use super::ec::{self, CycleMode, EcSpanProcessor, JuizSampler};
+use super::metrics::{self, metering, with_instruments};
+pub(super) use super::metrics::{frame_size, shm_bytes};
 use super::{
-    BrokerRequest, ConnectionOperation, ProcessMark, ProcessOperation, Protocol, ResourceInfo,
-    TelemetrySettings, TopicEvent,
+    BrokerRequest, BrokerSide, ConnectionOperation, ProcessMark, ProcessOperation, Protocol,
+    ResourceInfo, TelemetrySettings, TopicEvent,
 };
 use crate::prelude::*;
 use juiz_sdk::anyhow;
@@ -47,7 +55,8 @@ static TRACER: RwLock<Option<SdkTracer>> = RwLock::new(None);
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
 struct Active {
-    provider: SdkTracerProvider,
+    provider: Option<SdkTracerProvider>,
+    meter_provider: Option<SdkMeterProvider>,
     /// gRPC (tonic)・HTTP (hyper) の exporter は tokio の上で動く。System の runtime とは分けて持つ
     runtime: Option<tokio::runtime::Runtime>,
 }
@@ -64,11 +73,24 @@ thread_local! {
     static TOPIC_RECEIVING: Cell<bool> = const { Cell::new(false) };
     /// 今の Topic の publish の span で、値を渡した受け手の数 (§6.4 の subscription.count)
     static TOPIC_DELIVERIES: Cell<i64> = const { Cell::new(0) };
+    /// EC の周期の span の中か (§6.5)。中なら EC の下でも span を作る
+    pub(super) static EC_CYCLE: Cell<CycleMode> = const { Cell::new(CycleMode::None) };
 }
 
 #[inline]
-fn tracing_here() -> bool {
-    TRACING.load(Ordering::Acquire) && EC_DEPTH.with(|d| d.get()) == 0
+pub(super) fn tracing_on() -> bool {
+    TRACING.load(Ordering::Acquire)
+}
+
+/// このスレッドで今 span を作るか。EC の下では、周期の span の中だけ作る (§6.5)
+#[inline]
+pub(super) fn tracing_here() -> bool {
+    tracing_on()
+        && (EC_DEPTH.with(|d| d.get()) == 0 || EC_CYCLE.with(|c| c.get()) != CycleMode::None)
+}
+
+pub(super) fn current_tracer_for_ec() -> Option<SdkTracer> {
+    current_tracer()
 }
 
 fn current_tracer() -> Option<SdkTracer> {
@@ -164,6 +186,33 @@ fn build_exporter(s: &TelemetrySettings) -> Result<opentelemetry_otlp::SpanExpor
     }
 }
 
+fn build_metric_exporter(
+    s: &TelemetrySettings,
+) -> Result<opentelemetry_otlp::MetricExporter, String> {
+    use opentelemetry_otlp::WithExportConfig;
+    match effective_protocol(s.protocol) {
+        Protocol::Grpc => {
+            let mut b = opentelemetry_otlp::MetricExporter::builder().with_tonic();
+            if let Some(e) = &s.endpoint {
+                b = b.with_endpoint(e.clone());
+            }
+            b.build().map_err(|e| e.to_string())
+        }
+        #[cfg(feature = "otel-http")]
+        Protocol::HttpProtobuf => {
+            let mut b = opentelemetry_otlp::MetricExporter::builder()
+                .with_http()
+                .with_protocol(opentelemetry_otlp::Protocol::HttpBinary);
+            if let Some(e) = &s.endpoint {
+                b = b.with_endpoint(format!("{}/v1/metrics", e.trim_end_matches('/')));
+            }
+            b.build().map_err(|e| e.to_string())
+        }
+        #[cfg(not(feature = "otel-http"))]
+        Protocol::HttpProtobuf => unreachable!(),
+    }
+}
+
 /// feature `otel-http` が無いときの http/protobuf は gRPC にする (§4.4)
 fn effective_protocol(p: Protocol) -> Protocol {
     if p == Protocol::HttpProtobuf && !cfg!(feature = "otel-http") {
@@ -185,9 +234,9 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
         log::warn!("OpenTelemetry is already started in this process. The second System uses the first one.");
         return;
     }
-    if !s.traces {
-        // Step 1 で送るのはトレースだけ。メトリクス (Step 5)・ログ (Step 6) は後から
-        log::info!("option.telemetry.traces is false. No span is sent.");
+    if !s.traces && !s.metrics {
+        // ログ (Step 6) は後から
+        log::info!("option.telemetry.traces and metrics are false. Nothing is sent.");
         return;
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -205,31 +254,62 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
         }
     };
     // tonic の channel は作るときに今の runtime に仕事を置くので、runtime の中で作る
-    let exporter = {
+    let (exporter, metric_exporter) = {
         let _g = runtime.enter();
-        build_exporter(s)
+        (
+            s.traces.then(|| build_exporter(s)),
+            s.metrics.then(|| build_metric_exporter(s)),
+        )
     };
-    let exporter = match exporter {
-        Ok(e) => e,
-        Err(e) => {
+    let (exporter, metric_exporter) = match (exporter.transpose(), metric_exporter.transpose()) {
+        (Ok(e), Ok(m)) => (e, m),
+        (Err(e), _) | (_, Err(e)) => {
             log::warn!("OpenTelemetry is disabled: failed to create the OTLP exporter ({e}).");
             return;
         }
     };
-    let exporter = JuizExporter {
-        inner: exporter,
-        handle: runtime.handle().clone(),
-        last_warned: Mutex::new(None),
-    };
-    let sampler = Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(s.sample_ratio)));
-    let provider = SdkTracerProvider::builder()
-        .with_sampler(sampler)
-        .with_resource(resource(info))
-        .with_batch_exporter(exporter)
-        .build();
-    install_tracer_provider(provider.clone());
+    let resource = resource(info);
+    let provider = exporter.map(|exporter| {
+        let exporter = JuizExporter {
+            inner: exporter,
+            handle: runtime.handle().clone(),
+            last_warned: Mutex::new(None),
+        };
+        let sampler = JuizSampler::new(Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(
+            s.sample_ratio,
+        ))));
+        // EC の周期の span を、周期を超えた回だけ流す箱を Batch の手前に挟む (§6.5)
+        let processor = EcSpanProcessor::new(BatchSpanProcessor::builder(exporter).build());
+        let provider = SdkTracerProvider::builder()
+            .with_sampler(sampler)
+            .with_resource(resource.clone())
+            .with_span_processor(processor)
+            .build();
+        ec::set_ec_spans(s.ec_spans);
+        install_tracer_provider(provider.clone());
+        provider
+    });
+    let meter_provider = metric_exporter.map(|exporter| {
+        let exporter = JuizMetricExporter {
+            inner: exporter,
+            handle: runtime.handle().clone(),
+            last_warned: Mutex::new(None),
+        };
+        // 送る間隔は OTEL_METRIC_EXPORT_INTERVAL (既定 60 秒、§4.3)。PeriodicReader が読む
+        let provider = SdkMeterProvider::builder()
+            .with_resource(resource.clone())
+            .with_reader(PeriodicReader::builder(exporter).build())
+            .build();
+        metrics::install_meter_provider(provider.clone());
+        provider
+    });
     log::info!(
-        "OpenTelemetry traces are sent to {} by {} as service.name={}.",
+        "OpenTelemetry {} sent to {} by {} as service.name={}.",
+        match (provider.is_some(), meter_provider.is_some()) {
+            (true, true) => "traces and metrics are",
+            (true, false) => "traces are",
+            _ => "metrics are",
+        },
         s.endpoint
             .as_deref()
             .unwrap_or("the endpoint of OTEL_EXPORTER_OTLP_* or the default"),
@@ -238,6 +318,7 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
     );
     *active = Some(Active {
         provider,
+        meter_provider,
         runtime: Some(runtime),
     });
 }
@@ -251,9 +332,19 @@ pub(super) fn shutdown() {
         return;
     };
     set_tracer(None);
+    metrics::uninstall_meter_provider();
     let started = Instant::now();
-    if let Err(e) = a.provider.shutdown_with_timeout(SHUTDOWN_TIMEOUT) {
-        log::warn!("OpenTelemetry: some spans may not be sent ({e}).");
+    if let Some(p) = a.provider.take() {
+        if let Err(e) = p.shutdown_with_timeout(SHUTDOWN_TIMEOUT) {
+            log::warn!("OpenTelemetry: some spans may not be sent ({e}).");
+        }
+    }
+    if let Some(p) = a.meter_provider.take() {
+        // flush は合わせて 5 秒まで (§4.6)
+        if let Err(e) = p.shutdown_with_timeout(SHUTDOWN_TIMEOUT.saturating_sub(started.elapsed()))
+        {
+            log::warn!("OpenTelemetry: some metrics may not be sent ({e}).");
+        }
     }
     if let Some(rt) = a.runtime.take() {
         rt.shutdown_timeout(SHUTDOWN_TIMEOUT.saturating_sub(started.elapsed()));
@@ -306,11 +397,55 @@ impl<E: SpanExporter> SpanExporter for JuizExporter<E> {
     }
 }
 
+/// メトリクスの OTLP の exporter を包む ([`JuizExporter`] と同じ。PeriodicReader のスレッドも tokio の外)
+#[derive(Debug)]
+struct JuizMetricExporter<E: opentelemetry_sdk::metrics::exporter::PushMetricExporter> {
+    inner: E,
+    handle: tokio::runtime::Handle,
+    last_warned: Mutex<Option<Instant>>,
+}
+
+impl<E: opentelemetry_sdk::metrics::exporter::PushMetricExporter>
+    opentelemetry_sdk::metrics::exporter::PushMetricExporter for JuizMetricExporter<E>
+{
+    async fn export(
+        &self,
+        metrics: &opentelemetry_sdk::metrics::data::ResourceMetrics,
+    ) -> OTelSdkResult {
+        let r = self.handle.block_on(self.inner.export(metrics));
+        if let Err(e) = &r {
+            let mut last = match self.last_warned.lock() {
+                Ok(g) => g,
+                Err(p) => p.into_inner(),
+            };
+            if !last.is_some_and(|t| t.elapsed() < WARN_INTERVAL) {
+                *last = Some(Instant::now());
+                log::warn!("OpenTelemetry: failed to send metrics ({e}). The same warning is shown at most once a minute.");
+            }
+        }
+        r
+    }
+
+    fn force_flush(&self) -> OTelSdkResult {
+        self.inner.force_flush()
+    }
+
+    fn shutdown_with_timeout(&self, timeout: Duration) -> OTelSdkResult {
+        self.inner.shutdown_with_timeout(timeout)
+    }
+
+    fn temporality(&self) -> opentelemetry_sdk::metrics::Temporality {
+        self.inner.temporality()
+    }
+}
+
 /// Process ごとに 1 度だけ作る span の名前と属性 (§6.2)。呼び出しのたびに文字列を組み立てない
 #[derive(Debug)]
 pub struct ProcessSpanInfo {
     names: [Cow<'static, str>; 5],
     attributes: Vec<KeyValue>,
+    /// `juiz.process.duration` の属性 (§8.2)。入口ごと
+    metric_attributes: [Arc<[KeyValue]>; 5],
     /// Topic の Process のとき (§6.4)
     topic: Option<TopicSpanInfo>,
 }
@@ -321,6 +456,8 @@ struct TopicSpanInfo {
     publish: Cow<'static, str>,
     receive: Cow<'static, str>,
     attributes: Vec<KeyValue>,
+    /// `juiz.topic.publish` の属性 (§8.2)
+    metric_attributes: [KeyValue; 1],
 }
 
 /// messaging の属性 (§6.4)。`messaging.system`・`messaging.destination.name`
@@ -341,6 +478,12 @@ impl ProcessSpanInfo {
         let names = ProcessOperation::ALL
             .map(|op| Cow::Owned(format!("process.{} {display}", op.as_str())));
         let id_str: String = id.clone().into();
+        let metric_attributes = ProcessOperation::ALL.map(|op| {
+            Arc::from(vec![
+                KeyValue::new("juiz.process.id", id_str.clone()),
+                KeyValue::new("juiz.process.operation", op.as_str()),
+            ])
+        });
         let mut attributes = vec![
             KeyValue::new("juiz.process.id", id_str),
             KeyValue::new("juiz.process.type_name", manifest.type_name.clone()),
@@ -365,6 +508,7 @@ impl ProcessSpanInfo {
         ProcessSpanInfo {
             names,
             attributes,
+            metric_attributes,
             topic: None,
         }
     }
@@ -374,10 +518,15 @@ impl ProcessSpanInfo {
         ProcessSpanInfo {
             names: ProcessOperation::ALL.map(|_| Cow::Borrowed("")),
             attributes: Vec::new(),
+            metric_attributes: ProcessOperation::ALL.map(|_| Arc::from(Vec::new())),
             topic: Some(TopicSpanInfo {
                 publish: Cow::Owned(format!("topic.publish {topic_name}")),
                 receive: Cow::Owned(format!("topic.receive {topic_name}")),
                 attributes: messaging_attributes(topic_name),
+                metric_attributes: [KeyValue::new(
+                    "messaging.destination.name",
+                    topic_name.to_owned(),
+                )],
             }),
         }
     }
@@ -388,7 +537,7 @@ impl ProcessSpanInfo {
 
     /// 今このスレッドでこの Process の span を持っていれば、印を足す (§6.2)
     pub fn mark(&self, mark: ProcessMark) {
-        if CURRENT_PROCESS.with(|c| c.get()) != self.key() {
+        if CURRENT_PROCESS.with(|c| c.get()) != self.key() || !tracing_here() {
             return;
         }
         Context::map_current(|cx| {
@@ -400,32 +549,55 @@ impl ProcessSpanInfo {
     }
 }
 
-/// Process の span。落とすと閉じる
+/// Process の span と、`juiz.process.duration` の計測 (§6.2・§8.2)。落とすと閉じる
 pub struct ProcessSpan {
-    active: Option<ActiveSpan>,
+    span: Option<ActiveSpan>,
+    metric: Option<ProcessMetric>,
+    /// CURRENT_PROCESS を書き換えたとき、前の値 (終わったら戻す)
+    prev: Option<usize>,
 }
 
 struct ActiveSpan {
     cx: Context,
-    prev: usize,
     /// Topic の publish の span のとき、外側の受け手の数 (終わったら戻す)
     deliveries_prev: Option<i64>,
     _guard: ContextGuard,
 }
 
+struct ProcessMetric {
+    start: Instant,
+    attributes: Arc<[KeyValue]>,
+    error: RefCell<Option<Cow<'static, str>>>,
+}
+
 impl ProcessSpan {
     fn none() -> Self {
-        ProcessSpan { active: None }
+        ProcessSpan {
+            span: None,
+            metric: None,
+            prev: None,
+        }
     }
 
     #[cfg(test)]
     pub(super) fn is_none_for_test(&self) -> bool {
-        self.active.is_none()
+        self.span.is_none()
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_metric_for_test(&self) -> bool {
+        self.metric.is_some()
     }
 
     /// 失敗を span に書く (§6.1)。成功なら何もしない
     pub fn record<T>(&self, result: &JuizResult<T>) {
-        let (Some(a), Err(e)) = (&self.active, result) else {
+        let Err(e) = result else {
+            return;
+        };
+        if let Some(m) = &self.metric {
+            *m.error.borrow_mut() = Some(error_type(e));
+        }
+        let Some(a) = &self.span else {
             return;
         };
         let s = a.cx.span();
@@ -439,7 +611,7 @@ impl ProcessSpan {
 
 impl Drop for ProcessSpan {
     fn drop(&mut self) {
-        if let Some(a) = &self.active {
+        if let Some(a) = &self.span {
             let s = a.cx.span();
             if let Some(prev) = a.deliveries_prev {
                 let n = TOPIC_DELIVERIES.with(|c| c.replace(prev));
@@ -448,9 +620,22 @@ impl Drop for ProcessSpan {
                 }
             }
             s.end();
-            CURRENT_PROCESS.with(|c| c.set(a.prev));
         }
-        // _guard を落とすと、前の Context に戻る
+        if let Some(m) = &self.metric {
+            let seconds = m.start.elapsed().as_secs_f64();
+            with_instruments(|i| {
+                metrics::record_duration(
+                    &i.process_duration,
+                    seconds,
+                    &m.attributes,
+                    m.error.borrow_mut().take(),
+                )
+            });
+        }
+        if let Some(prev) = self.prev {
+            CURRENT_PROCESS.with(|c| c.set(prev));
+        }
+        // span の _guard を落とすと、前の Context に戻る
     }
 }
 
@@ -469,29 +654,60 @@ pub(super) fn error_type(e: &anyhow::Error) -> Cow<'static, str> {
 }
 
 pub(super) fn process_span(info: &ProcessSpanInfo, op: ProcessOperation) -> ProcessSpan {
-    if !tracing_here() {
+    let tracing = tracing_here();
+    let metering = metering();
+    if !tracing && !metering {
         return ProcessSpan::none();
     }
     let key = info.key();
     let prev = CURRENT_PROCESS.with(|c| c.get());
     if prev == key {
-        // 同じ Process の別の入口の中 (execute → invoke → call など)。外側の span 1 つにする (§6.2)
+        // 同じ Process の別の入口の中 (execute → invoke → call など)。外側の span 1 つにする (§6.2)。
+        // 時間も外側で 1 回だけ数える (§8.2)
         return ProcessSpan::none();
     }
     // Topic の span は push_by だけ (Topic の中の call などは push_by の span に含める)
     if info.topic.is_some() && op != ProcessOperation::PushBy {
         return ProcessSpan::none();
     }
-    let Some(tracer) = current_tracer() else {
-        return ProcessSpan::none();
+    // Topic なら publish か receive か (§6.4)。印は span を作らなくても 1 度で消す
+    let receiving = info.topic.is_some() && TOPIC_RECEIVING.with(|r| r.replace(false));
+    if let (Some(t), false) = (&info.topic, receiving) {
+        with_instruments(|i| i.topic_publish.add(1, &t.metric_attributes));
+    }
+    let span = if tracing {
+        start_process_span(info, op, receiving)
+    } else {
+        None
     };
+    // Process の時間 (§8.2)。Topic の Process は数えない (juiz.topic.publish で数える)
+    let metric = (metering && info.topic.is_none()).then(|| ProcessMetric {
+        start: Instant::now(),
+        attributes: info.metric_attributes[op.index()].clone(),
+        error: RefCell::new(None),
+    });
+    if span.is_none() && metric.is_none() {
+        return ProcessSpan::none();
+    }
+    CURRENT_PROCESS.with(|c| c.set(key));
+    ProcessSpan {
+        span,
+        metric,
+        prev: Some(prev),
+    }
+}
+
+fn start_process_span(
+    info: &ProcessSpanInfo,
+    op: ProcessOperation,
+    receiving: bool,
+) -> Option<ActiveSpan> {
+    let tracer = current_tracer()?;
     let parent = Context::current();
     // (span の名前, 種類, Topic の publish か)
     let (name, kind, publish) = match &info.topic {
         None => (info.names[op.index()].clone(), SpanKind::Internal, false),
-        Some(t) if TOPIC_RECEIVING.with(|r| r.replace(false)) => {
-            (t.receive.clone(), SpanKind::Consumer, false)
-        }
+        Some(t) if receiving => (t.receive.clone(), SpanKind::Consumer, false),
         Some(t) => (t.publish.clone(), SpanKind::Producer, true),
     };
     let mut builder = tracer.span_builder(name).with_kind(kind);
@@ -526,16 +742,12 @@ pub(super) fn process_span(info: &ProcessSpanInfo, op: ProcessOperation) -> Proc
     }
     let cx = parent.with_span(span);
     let guard = cx.clone().attach();
-    CURRENT_PROCESS.with(|c| c.set(key));
     let deliveries_prev = publish.then(|| TOPIC_DELIVERIES.with(|c| c.replace(0)));
-    ProcessSpan {
-        active: Some(ActiveSpan {
-            cx,
-            prev,
-            deliveries_prev,
-            _guard: guard,
-        }),
-    }
+    Some(ActiveSpan {
+        cx,
+        deliveries_prev,
+        _guard: guard,
+    })
 }
 
 /// EC の中の印。落とすと戻る
@@ -775,7 +987,8 @@ impl Drop for TopicReceive {
 }
 
 pub(super) fn topic_receive() -> TopicReceive {
-    let active = tracing_here();
+    // publish の回数 (§8.2) を数えるときも、publish と receive を見分ける
+    let active = tracing_here() || metering();
     if active {
         TOPIC_RECEIVING.with(|r| r.set(true));
     }
@@ -791,7 +1004,8 @@ pub(super) fn topic_forwarded() {
     }
 }
 
-pub(super) fn topic_event(event: TopicEvent, subscriber: &dyn std::fmt::Display) {
+pub(super) fn topic_event(event: TopicEvent, topic_name: &str, subscriber: &dyn std::fmt::Display) {
+    metrics::topic_event(event, topic_name, subscriber);
     if !tracing_here() {
         return;
     }
@@ -896,19 +1110,35 @@ impl<F: FnMut(&str, String)> Injector for FnInjector<F> {
     }
 }
 
-/// ブローカーの CLIENT・SERVER の span (§6.6)。落とすと閉じる
+/// ブローカーの CLIENT・SERVER の span (§6.6) と、`juiz.broker.request.duration` の計測 (§8.2)。落とすと閉じる
 pub struct BrokerSpan {
     active: Option<(Context, ContextGuard)>,
+    metric: Option<BrokerMetric>,
+}
+
+struct BrokerMetric {
+    start: Instant,
+    attributes: Vec<KeyValue>,
+    error: RefCell<Option<Cow<'static, str>>>,
 }
 
 impl BrokerSpan {
     fn none() -> Self {
-        BrokerSpan { active: None }
+        BrokerSpan {
+            active: None,
+            metric: None,
+        }
     }
 
     /// 失敗を span に書く (§6.1)。成功なら何もしない
     pub fn record<T>(&self, result: &JuizResult<T>) {
-        let (Some((cx, _)), Err(e)) = (&self.active, result) else {
+        let Err(e) = result else {
+            return;
+        };
+        if let Some(m) = &self.metric {
+            *m.error.borrow_mut() = Some(error_type(e));
+        }
+        let Some((cx, _)) = &self.active else {
             return;
         };
         let s = cx.span();
@@ -919,10 +1149,25 @@ impl BrokerSpan {
     }
 
     /// この span の文脈を `traceparent`・`tracestate` にして `set(名前, 値)` に渡す (§7.1)。
-    /// サンプルしない文脈でも書く。span が無い (有効にしていない・EC の中) ときは何も渡さない
+    /// サンプルしない文脈でも書く。span が無い (有効にしていない・EC の中) ときは何も渡さない。
+    /// `ec_spans: overrun` の周期の中では、サンプルの印を 0 にして渡す (§6.5)
     pub fn inject(&self, set: impl FnMut(&str, String)) {
         if let Some((cx, _)) = &self.active {
-            TraceContextPropagator::new().inject_context(cx, &mut FnInjector(set));
+            let mut set = set;
+            if EC_CYCLE.with(|c| c.get()) == CycleMode::Overrun {
+                let sc = cx.span().span_context().clone();
+                let unsampled = SpanContext::new(
+                    sc.trace_id(),
+                    sc.span_id(),
+                    sc.trace_flags().with_sampled(false),
+                    false,
+                    sc.trace_state().clone(),
+                );
+                let cx = Context::new().with_remote_span_context(unsampled);
+                TraceContextPropagator::new().inject_context(&cx, &mut FnInjector(&mut set));
+            } else {
+                TraceContextPropagator::new().inject_context(cx, &mut FnInjector(&mut set));
+            }
         }
     }
 }
@@ -931,6 +1176,17 @@ impl Drop for BrokerSpan {
     fn drop(&mut self) {
         if let Some((cx, _)) = &self.active {
             cx.span().end();
+        }
+        if let Some(m) = &self.metric {
+            let seconds = m.start.elapsed().as_secs_f64();
+            with_instruments(|i| {
+                metrics::record_duration(
+                    &i.broker_duration,
+                    seconds,
+                    &m.attributes,
+                    m.error.borrow_mut().take(),
+                )
+            });
         }
         // ContextGuard を落とすと、前の Context に戻る
     }
@@ -956,7 +1212,7 @@ fn start_broker_span(
     kind: SpanKind,
     parent: Context,
     attributes: impl FnOnce() -> Vec<KeyValue>,
-) -> BrokerSpan {
+) -> (Context, ContextGuard) {
     let mut span = tracer.build_with_context(tracer.span_builder(name).with_kind(kind), &parent);
     // 属性はサンプルした span にだけ付ける (§10.1)
     if span.is_recording() {
@@ -964,34 +1220,43 @@ fn start_broker_span(
     }
     let cx = parent.with_span(span);
     let guard = cx.clone().attach();
-    BrokerSpan {
-        active: Some((cx, guard)),
+    (cx, guard)
+}
+
+fn broker_metric(rpc_method: String, broker_type: &str, side: BrokerSide) -> BrokerMetric {
+    BrokerMetric {
+        start: Instant::now(),
+        attributes: metrics::broker_attributes(rpc_method, broker_type, side),
+        error: RefCell::new(None),
     }
 }
 
 pub(super) fn broker_client_span(req: &BrokerRequest, server: Option<(&str, u16)>) -> BrokerSpan {
-    if !tracing_here() {
+    let tracing = tracing_here();
+    let metering = metering();
+    if !tracing && !metering {
         return BrokerSpan::none();
     }
-    let Some(tracer) = current_tracer() else {
-        return BrokerSpan::none();
-    };
     // 呼ぶ側が送る要求の名前は juiz が決めたものなので、そのまま使う
     let method = format!("{}/{}", req.class_name, req.function_name);
-    start_broker_span(
-        &tracer,
-        method.clone(),
-        SpanKind::Client,
-        Context::current(),
-        || {
-            let mut v = broker_attributes(req, method);
-            if let Some((host, port)) = server {
-                v.push(KeyValue::new("server.address", host.to_owned()));
-                v.push(KeyValue::new("server.port", port as i64));
-            }
-            v
-        },
-    )
+    let active = tracing.then(current_tracer).flatten().map(|tracer| {
+        start_broker_span(
+            &tracer,
+            method.clone(),
+            SpanKind::Client,
+            Context::current(),
+            || {
+                let mut v = broker_attributes(req, method.clone());
+                if let Some((host, port)) = server {
+                    v.push(KeyValue::new("server.address", host.to_owned()));
+                    v.push(KeyValue::new("server.port", port as i64));
+                }
+                v
+            },
+        )
+    });
+    let metric = metering.then(|| broker_metric(method, req.broker_type, BrokerSide::Client));
+    BrokerSpan { active, metric }
 }
 
 pub(super) fn broker_server_span(
@@ -999,12 +1264,11 @@ pub(super) fn broker_server_span(
     known: impl FnOnce() -> bool,
     remote: TraceContext,
 ) -> BrokerSpan {
-    if !tracing_here() {
+    let tracing = tracing_here();
+    let metering = metering();
+    if !tracing && !metering {
         return BrokerSpan::none();
     }
-    let Some(tracer) = current_tracer() else {
-        return BrokerSpan::none();
-    };
     let method = format!("{}/{}", req.class_name, req.function_name);
     // 振り分けの表に無い名前は、数が限られないので span の名前・rpc.method に使わない (semconv 1.42.0 の _OTHER)
     let (name, rpc_method, original) = if known() {
@@ -1012,13 +1276,18 @@ pub(super) fn broker_server_span(
     } else {
         ("juiz".to_owned(), "_OTHER".to_owned(), Some(method))
     };
-    // 届いた文脈が無ければ新しい根。受けたスレッドに残っている文脈は使わない
-    let parent = remote.0.unwrap_or_default();
-    start_broker_span(&tracer, name, SpanKind::Server, parent, || {
-        let mut v = broker_attributes(req, rpc_method);
-        if let Some(o) = original {
-            v.push(KeyValue::new("rpc.method_original", o));
-        }
-        v
-    })
+    let metric =
+        metering.then(|| broker_metric(rpc_method.clone(), req.broker_type, BrokerSide::Server));
+    let active = tracing.then(current_tracer).flatten().map(|tracer| {
+        // 届いた文脈が無ければ新しい根。受けたスレッドに残っている文脈は使わない
+        let parent = remote.0.unwrap_or_default();
+        start_broker_span(&tracer, name, SpanKind::Server, parent, || {
+            let mut v = broker_attributes(req, rpc_method);
+            if let Some(o) = original {
+                v.push(KeyValue::new("rpc.method_original", o));
+            }
+            v
+        })
+    });
+    BrokerSpan { active, metric }
 }

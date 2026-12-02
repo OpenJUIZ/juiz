@@ -47,7 +47,7 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 - OTLP/HTTP のクライアントは自分で書かない。opentelemetry-otlp の `hyper-client` で、juiz にある hyper 1 を使って送る。reqwest の 2 つ目の版が入らないことを Step 1 で確かめる。入るなら、`otel-http` のときだけ重複を受け入れ、Step 1 の PR に書く。
 - 版は 2026-11-30 時点の `opentelemetry*` 0.33 系(MSRV 1.75)。1.0 前で API が変わりうるので、版はワークスペースの `Cargo.toml` で 1 か所にそろえる。
 - juiz_app(`juiz` コマンド)・juiz の Python の wheel(juiz-cli)にも同じ名前の feature を通す。
-- 依存は使う Step で足す。Step 1(#711)で入れたのは `opentelemetry`・`opentelemetry_sdk`・`opentelemetry-otlp` の `trace` だけ。`metrics`・`logs` の feature と `opentelemetry-appender-log` は、それを使う Step 5・6 で足す。
+- 依存は使う Step で足す。Step 1(#711)で入れたのは `opentelemetry`・`opentelemetry_sdk`・`opentelemetry-otlp` の `trace` だけ。Step 5(#715)で 3 つに `metrics` の feature を足した(新しいクレートは増えない)。`logs` の feature と `opentelemetry-appender-log` は Step 6 で足す。
 - 増える依存(Step 1、`cargo tree -e normal`): `otel` で 23 クレート(opentelemetry 3 つと opentelemetry-proto、tonic 3 つ、prost 3 つ、rand 0.9 とその仲間、thiserror 2 など)。`otel-http` は、さらに `opentelemetry-http` の 1 つだけ。hyper・h2・tower・tokio は juiz にあるものを使い、reqwest の 2 つ目の版は入らない。
 
 ### 3.2 薄い口 `juiz_core::telemetry`
@@ -65,7 +65,7 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
   | `ProcessSpanInfo::new(&manifest, &id)` | Process ごとに 1 度だけ span の名前と属性を作っておく(呼び出しのたびに文字列を組み立てない) |
   | `process_span(&info, ProcessOperation)` | §6.2 の span を始める。戻り値を落とすと閉じる。`record(&result)` で失敗を書く |
   | `ProcessSpanInfo::mark(ProcessMark)` | `memo_hit`・`skipped`・`output_none` を今の span に足す |
-  | `ec_scope()` | 持っている間、そのスレッドで Process の span を作らない(§13: Step 5 までの EC の下) |
+  | `ec_scope()` | 持っている間、そのスレッドで Process の span を作らない(EC の下。Step 5 からは、EC の周期の span の中では作る。§6.5) |
   | `install_tracer_provider` / `uninstall_tracer_provider` | テスト・ベンチマークで provider を直接渡す口(§4.6、feature `otel` のときだけ) |
 
 - Step 2(#712)で足した口:
@@ -99,6 +99,20 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
   | `brokers::frame::frame_trace(&span)` | 上の中身。`tracestate` が空か 512 文字を超えたら落とす |
   | `brokers::frame::remote_trace_context(&header)` | 届いたフレームの `trace` を読む(§7.3)。要求でない・無い・壊れている・有効にしていないときは空 |
   | `CRUDDispatcher::on_traced_request(type, cm, peer, remote, localize)` | フレームで届いた要求を SERVER span の中で振り分ける(IPC・C ABI の受け口が使う)。`localize`(自分宛ての識別子を直す)の前に span を始め、`juiz.target.id` には届いたままの識別子を書く(HTTP と同じ) |
+
+- Step 5(#715)で足した口:
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `ec_cycle_observer(ec_id, type_name, name)` / `EcCycleObserver` / `EcSchedule` | EC の 1 周期を囲む口(§6.5)。`ExecutionContextHolder` が作って `ExecutionContextCore::set_cycle_observer` で置き、`svc` が周期ごとに `cycle` を呼ぶ。feature が無ければ None で、周期に何も足さない |
+  | `ExecutionContextCore::svc_scheduled(予定の時刻, 周期)` | 周期を持つ EC(timer_ec)が `svc` の代わりに呼ぶ。遅れと超過を測るため。`svc` は予定を持たない EC(main_loop_ec・one_shot_ec)用 |
+  | `frame_size(broker_type, BrokerSide, FrameDirection, bytes)` / `brokers::frame::{read_frame_measured, write_frame_measured}` | JZF1 フレームの大きさ(§8.2)。IPC・C ABI の読み書きの口はこれを使う |
+  | `shm_bytes(broker_type, bytes)` | 共有メモリで渡した本体のバイト数(§8.2)。IPC の BrokerProxy が送るときに数える |
+  | `topic_event(TopicEvent, Topic の名前, 転送先)` | Step 2 の口に Topic の名前を足した(§8.2 の属性に使う) |
+  | `install_meter_provider` / `uninstall_meter_provider` / `set_ec_spans` / `JuizSampler` / `EcSpanProcessor` | テスト・ベンチマークで provider を直接渡す口(feature `otel` のときだけ)。トレースの provider は `JuizSampler` と `EcSpanProcessor` で包むと、§6.5 の `overrun` が本番と同じに動く |
+
+  - `process_span`・`broker_client_span`・`broker_server_span` は、メトリクス(§8.2 の時間)も測る。トレースを作らないとき(`traces: false`、`ec_spans: off` の EC の下)もメトリクスだけは取る。
+  - `ExecutionContextCore` に口のフィールドを 1 つ足したので、EC のプラグイン(ecs/timer_ec など)はこの版の juiz_core でビルドし直す(EC のプラグインは Rust の ABI で型を渡すので、もともと同じ版でビルドする決まり)。口は trait object なので、feature `otel` の無いプラグインでも形は変わらず、プラグインの中から呼んでもホストのコードが動く。
 
 - feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
@@ -192,6 +206,8 @@ OTel の標準の環境変数も効く。優先の順は次のとおり(上が�
 
 - System の起動の初め(ブローカーを立てる前)に provider を作り、OTel の大域の provider に置く。ログの橋(§9)も同じときに付ける。
 - span・ログは BatchSpanProcessor・BatchLogProcessor、メトリクスは PeriodicReader で、別のスレッドからまとめて送る。呼び出しの道筋で送らない。
+  - `traces: false` ならトレースの provider を、`metrics: false` ならメトリクスの provider を作らない。両方 false なら何も作らない(Step 5 で決めた)。
+  - メトリクスの exporter も span と同じく、exporter 用の tokio の runtime の上で送る。送れなかったときの警告も §10.3 のとおり 1 分に 1 回まで。temporality は opentelemetry-otlp の既定(cumulative)。
 - System を止めるとき(Ctrl-C など)は、ブローカーを止めた後に provider を flush して閉じる。flush は合わせて 5 秒で打ち切る。打ち切ったら警告を 1 回出して終わる。
 - 1 つのプロセスに System は 1 つ。同じプロセスで provider を 2 度作らない(テストでは in-memory の provider を直接渡す口を薄い口に用意する)。
 
@@ -320,6 +336,15 @@ Step 2(#712)で決めた細かいところ:
   - 周期の中でブローカー越しに呼んだ先へは、`traceparent` のサンプルの印を 0 にして送る(§7)。超えたかどうかは呼んだ先ではわからないため、`overrun` のトレースはその System の中だけになる。
 - 1 周期の中で、周期の時間を超えた(次の予定の開始を過ぎた)ことを「超過」と呼ぶ。main_loop_ec・one_shot_ec には周期が無いので、`overrun` では超過にならず、送らない(`all` なら送る)。
 
+Step 5(#715)で決めた細かいところ:
+
+- 周期は `ExecutionContextCore::svc` で囲む(§3.2 の `EcCycleObserver`)。EC のプラグイン(timer_ec など)は自分の juiz_core を持つが、口は trait object なので、プラグインから `svc` を呼んでもホストの provider で測る。timer_ec(組み込み・プラグインとも)は予定の開始時刻と周期を `svc_scheduled` で渡す。
+- 周期の span の中では、EC のスレッドの印(`ec_scope`、Step 1)があっても Process・Connection・ブローカーの span を作る。`off` のときは、印の無いスレッドから `svc` を呼んでも、周期の中では作らない。
+- `juiz.ec.rate.target` は周期の予定を持つときだけ、`juiz.ec.lateness` も同じ。`juiz.ec.overrun` は周期の span に必ず付ける(予定が無ければ false)。
+- `overrun` の箱は EC のスレッドごとのスレッドローカルに持つ(EC ごとに周期のスレッドが 1 つなので、EC ごとの箱と同じ)。周期の中でそのスレッドで閉じた span はすべて箱に入る。Topic の受け手の span(§6.4 で新しい根になる)も入り、周期といっしょに流すか捨てるかが決まる。
+- 根を必ずサンプルするのは juiz の sampler(`JuizSampler`、ParentBased + TraceIdRatioBased を包む)。周期の根を作る間だけ印を立てる。
+- 呼んだ先へサンプルしない印で送るのは `BrokerSpan::inject`(§7.3 の `trace`・HTTP のヘッダとも)。`all` のときはそのまま送る。
+
 ### 6.6 ブローカー
 
 ブローカー越しの呼び出しは、呼ぶ側(BrokerProxy)に CLIENT span、受ける側(CRUDBroker の振り分けの入口)に SERVER span を作る。同じプロセスの中のブローカー(core・local)では作らない。
@@ -422,7 +447,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | IPC ブローカーの受け手(`ipc-*` のスレッド)、C ABI ブローカーの `host->handle` | プラグイン・接続ごとのスレッドでフレームを受けて CRUD に回す | フレームの `trace` を読んで、そのスレッドで SERVER span の親にする(§7.3、Step 4 で入れた)。スレッドをまたいで `Context` を運ぶ必要は無い |
 | IPC の共有メモリの配達(`ipc-shm-*` のスレッド) | 接続のスレッドが通知を受け箱に入れ、配達のスレッドが Topic に push する | 通知に、フレームの `trace` から読んだ文脈を入れて運び、配達のスレッドで SERVER span の親にする(§7.3、Step 4 で入れた) |
 | messenger ブローカー(local、同じプロセスの中のブローカー) | 呼ぶ側のスレッドから、チャンネルで `messenger_broker` のスレッドへ要求を渡す | チャンネルで要求(CapsuleMap)と一緒に `TraceContext::current()` を渡し、ブローカーのスレッドで `attach` してから振り分ける(Step 4 で決めた)。CapsuleMap の `param` には入れない(§7.3 と同じ理由)。同じプロセスの中なので CLIENT・SERVER の span は作らず(§6.6)、呼んだ先の Process の span が呼ぶ側の span の子になる |
-| EC のスレッド(holder の周期スレッド・`spawn_blocking`、`System::spin`) | EC ごとのスレッドで Process を動かす | `ec.cycle` の span がトレースの根(§6.5)なので、外から運ぶ文脈は無い。Step 5 まで EC の下は span を作らない |
+| EC のスレッド(holder の周期スレッド・`spawn_blocking`、`System::spin`) | EC ごとのスレッドで Process を動かす | `ec.cycle` の span がトレースの根(§6.5)なので、外から運ぶ文脈は無い。周期の span の中だけ、EC の下でも span を作る(Step 5 で入れた) |
 | transformations・naming の裏のスレッド | 定期の同期・問い合わせ | Process の呼び出しのトレースに含めない。運ばない |
 
 ## 8. メトリクス
@@ -430,7 +455,8 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 ### 8.1 共通の決まり
 
 - 時間は秒(`s`)の histogram、大きさはバイト(`By`)の histogram、回数は counter(単位 `{call}` などの注記)。OTel の単位の書き方に従う。
-- histogram の境界は OTel の SDK の既定を使わず、ロボットの周期に合わせた境界を決める(秒で 0.0001・0.0005・0.001・0.002・0.005・0.01・0.02・0.05・0.1・0.2・0.5・1・2・5・10)。大きさは 1 KiB から 4 倍ずつ 1 GiB まで。View で付ける。
+- histogram の境界は OTel の SDK の既定を使わず、ロボットの周期に合わせた境界を決める(秒で 0.0001・0.0005・0.001・0.002・0.005・0.01・0.02・0.05・0.1・0.2・0.5・1・2・5・10)。大きさは 1 KiB から 4 倍ずつ 1 GiB まで。計器を作るときの助言(`with_boundaries`)で付ける(Step 5 で決めた。View は opentelemetry_sdk 0.33 では unstable の feature が要るため使わない)。collector の側の View で変えてもよい。
+- 計器の InstrumentationScope は tracer と同じ(名前 `juiz`、版は juiz の版、schema_url は §6.1 の 1.42.0)。
 - 属性の数は限る。Process・EC・Topic の ID は System の中で数が限られるので付けてよい。引数の値・接続先のポート番号以外の動く値は付けない。
 - 足し込みは呼び出しの道筋で行うが、固定のバケツへの加算だけにし、割り当てをしない。送るのは PeriodicReader(§4.6)。
 
@@ -452,6 +478,16 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | `juiz.topic.subscriber.dropped` | counter | `{subscriber}` | `messaging.destination.name` | 失敗が続いて外した受け手の数(#301) | 5 |
 
 - EC の数字は周期ごとに送らない。プロセスの中で足し込み、exporter が間隔(§4.3)ごとにまとめて送る。1 kHz の EC でも送る量は変わらない。
+
+Step 5(#715)で決めた細かいところ:
+
+- `juiz.process.duration` は §6.2 と同じく、同じ Process の入口の入れ子(execute → invoke → call)は外側の 1 回だけ数える。Topic の Process は数えない(`juiz.topic.publish` で数える)。EC の下(`ec_spans: off` を含む)でも、トレースを有効にしていなくても取る。
+- `juiz.ec.period`・`juiz.ec.execution.duration` はどの EC でも取る(main_loop_ec の周期も見える)。`juiz.ec.lateness`・`juiz.ec.overrun`・`juiz.ec.rate.target` は周期の予定を持つ EC(timer_ec)だけ。`juiz.ec.id` は EC の ID(`core://core/ExecutionContext/<名前>::<型>`)。
+- `juiz.broker.request.duration` の `rpc.method` は span と同じ(受ける側で振り分けの表に無い名前は `_OTHER`)。`juiz.target.id` は付けない(数が限られないため)。HTTP も数える。同じプロセスの中のブローカー(core・local)は数えない(§6.6 と同じ)。
+- `juiz.broker.frame.size` は IPC と C ABI のブローカー(qmp・zenoh・ros2 など)の、ホストが読み書きするフレーム 1 つごと。エラー応答は `response` に数える。読めなかったフレームは数えない。HTTP は JZF1 を使わないので数えない。
+- `juiz.broker.shm.bytes` は送る側(IPC の BrokerProxy が共有メモリの通知を送ったとき)で数える。受ける側では数えない(1 回を 2 度数えないため)。
+- `juiz.topic.publish` は publish(この System の Process・System の外の口から push された値)だけを数える。ほかの System・juiz の外から届いた値(§6.4 の `topic.receive`)は数えない。
+- `juiz.topic.push.failures` の `juiz.topic.subscriber.id` は転送先の System の UUID。
 - `metrics: true` でも `traces: false` は許す(逆も)。EC の数字はトレースの有無と関係なく取る。
 
 ## 9. ログ
@@ -489,7 +525,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | 2 | Connection の push・pull の親子、Topic の publish と受け手の link、スレッドをまたいでも親子が切れない(Step 2 で入れた: `telemetry::tests::otel_spans` の push・pull・Topic の publish・receive・入れ子の Topic・`TraceContext`・EC の下) | juiz_core の単体テスト |
 | 3 | 2 つの System を HTTP でつなぎ、呼んだ側と呼ばれた側が 1 本のトレースになる | juiz_core の統合テスト(`tests/integration`) |
 | 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`・長すぎる `tracestate`・応答の `trace` を読まないこと(Step 4 で入れた: juiz_sdk の `frame::tests::trace_key_in_the_header`、`telemetry::tests::otel_spans::frame_trace_*`)。IPC と local の伝播(統合テスト `brokers::ipc_telemetry`)。broker_suite に伝播の確かめ(feature `otel` の `telemetry::check_trace_propagation`・`remote::trace_propagates`)を足し、tcp_test_broker(feature `otel`)で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本(juiz の rev を上げるときに足す) | juiz_sdk・juiz_core・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
-| 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方 | juiz_core の単体テスト |
+| 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方(Step 5 で入れた: `telemetry::tests::otel_spans` の `process_duration_*`・`ec_metrics_*`・`ec_holder_with_timer_ec_records_metrics`・`ec_spans_*`・`remote_call_in_overrun_cycle_is_not_sampled`・`broker_metrics_*`・`frame_size_*`・`topic_publish_and_push_failures_are_counted`)。1 kHz の EC の周期への影響はベンチマーク `bench::telemetry::bench_telemetry_ec_1khz` で測り、PR に書く | juiz_core の単体テスト |
 | 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない | juiz_core の単体テスト |
 
 collector を立てたテスト(docker)は CI に入れない。Step 7 で手で確かめ、画面の写しを残す。
@@ -517,7 +553,7 @@ collector を立てたテスト(docker)は CI に入れない。Step 7 で手で
 
 Step 1〜4 でトレースが一通りそろい、4 の後で一度区切って版を出す(Q1)。5・6 は 1 の後ならどの順でもよい。
 
-EC の span(§6.5)は周期の数字と同じ場所を触るので Step 5 で入れる。Step 1〜4 の間は、EC から動く Process の span は `ec_spans: off` と同じく作らない。
+EC の span(§6.5)は周期の数字と同じ場所を触るので Step 5 で入れる。Step 1〜4 の間は、EC から動く Process の span は `ec_spans: off` と同じく作らない。Step 5(#715)で入れた。
 
 ## 14. 対象外
 

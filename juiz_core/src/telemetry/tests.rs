@@ -967,7 +967,8 @@ mod otel_spans {
             let remote = remote_trace_context(&h);
             header = Some(h);
             std::thread::spawn(move || {
-                let s = broker_server_span(&request("process", "call", "o15target"), || true, remote);
+                let s =
+                    broker_server_span(&request("process", "call", "o15target"), || true, remote);
                 p.lock().unwrap().call(one()).unwrap();
                 drop(s);
             })
@@ -978,8 +979,14 @@ mod otel_spans {
         assert!(trace.traceparent.starts_with("00-"));
         assert_eq!(trace.tracestate, None);
         let broker = by_target(&spans, "o15target");
-        let client = broker.iter().find(|s| s.span_kind == SpanKind::Client).unwrap();
-        let server = broker.iter().find(|s| s.span_kind == SpanKind::Server).unwrap();
+        let client = broker
+            .iter()
+            .find(|s| s.span_kind == SpanKind::Client)
+            .unwrap();
+        let server = broker
+            .iter()
+            .find(|s| s.span_kind == SpanKind::Server)
+            .unwrap();
         is_child(server, client);
         assert!(server.parent_span_is_remote);
         is_child(find(&spans, "process.call o15srv"), server);
@@ -1003,7 +1010,8 @@ mod otel_spans {
         let mut traces = Vec::new();
         collect_all(Sampler::AlwaysOn, || {
             for state in ["vendor=abc", long.as_str()] {
-                let s = broker_server_span(&request("process", "call", "o16"), || true, with(state));
+                let s =
+                    broker_server_span(&request("process", "call", "o16"), || true, with(state));
                 let c = broker_client_span(&request("process", "call", "o16next"), None);
                 let mut frame = request_frame();
                 set_frame_trace(&mut frame, &c);
@@ -1039,11 +1047,16 @@ mod otel_spans {
             });
             assert!(!remote_trace_context(&h).is_empty_for_test());
         });
-        assert_eq!(traces[0].as_ref().unwrap().tracestate.as_deref(), Some("vendor=abc"));
+        assert_eq!(
+            traces[0].as_ref().unwrap().tracestate.as_deref(),
+            Some("vendor=abc")
+        );
         // 上限を超えた tracestate は落とす。traceparent は送る
         let t = traces[1].as_ref().unwrap();
         assert_eq!(t.tracestate, None);
-        assert!(t.traceparent.starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-"));
+        assert!(t
+            .traceparent
+            .starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-"));
 
         // provider を置いていなければ書かない
         let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
@@ -1051,5 +1064,703 @@ mod otel_spans {
         let mut frame = request_frame();
         set_frame_trace(&mut frame, &none);
         assert_eq!(sent(&frame).trace, None);
+    }
+
+    // ---- Step 5 (#715): メトリクス (§8) と EC の周期の span (§6.5) ----
+
+    use crate::brokers::frame::{read_frame_measured, write_frame_measured};
+    use crate::ExecutionContextCore;
+    use opentelemetry::KeyValue;
+    use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData, ResourceMetrics};
+    use opentelemetry_sdk::metrics::exporter::PushMetricExporter;
+    use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider, Temporality};
+    use opentelemetry_sdk::trace::SimpleSpanProcessor;
+    use std::time::{Duration, Instant};
+
+    /// 集めたメトリクスの 1 点
+    #[derive(Debug, Clone)]
+    struct Point {
+        name: String,
+        unit: String,
+        kind: &'static str,
+        attributes: HashMap<String, String>,
+        /// histogram の回数 (sum・gauge は 1)
+        count: u64,
+        /// histogram の合計、sum・gauge の値
+        value: f64,
+        min: f64,
+        bounds: Vec<f64>,
+    }
+
+    #[derive(Debug, Clone, Default)]
+    struct MetricCollector(Arc<Mutex<Vec<Point>>>);
+
+    fn points_of<T: Copy + Into<f64>>(
+        name: &str,
+        unit: &str,
+        data: &MetricData<T>,
+        out: &mut Vec<Point>,
+    ) {
+        let attrs = |it: &mut dyn Iterator<Item = &KeyValue>| {
+            it.map(|kv| (kv.key.as_str().to_owned(), kv.value.as_str().into_owned()))
+                .collect::<HashMap<_, _>>()
+        };
+        match data {
+            MetricData::Histogram(h) => {
+                for p in h.data_points() {
+                    out.push(Point {
+                        name: name.to_owned(),
+                        unit: unit.to_owned(),
+                        kind: "histogram",
+                        attributes: attrs(&mut p.attributes()),
+                        count: p.count(),
+                        value: p.sum().into(),
+                        min: p.min().map(Into::into).unwrap_or(f64::NAN),
+                        bounds: p.bounds().collect(),
+                    })
+                }
+            }
+            MetricData::Sum(sm) => {
+                for p in sm.data_points() {
+                    out.push(Point {
+                        name: name.to_owned(),
+                        unit: unit.to_owned(),
+                        kind: "sum",
+                        attributes: attrs(&mut p.attributes()),
+                        count: 1,
+                        value: p.value().into(),
+                        min: f64::NAN,
+                        bounds: Vec::new(),
+                    })
+                }
+            }
+            MetricData::Gauge(g) => {
+                for p in g.data_points() {
+                    out.push(Point {
+                        name: name.to_owned(),
+                        unit: unit.to_owned(),
+                        kind: "gauge",
+                        attributes: attrs(&mut p.attributes()),
+                        count: 1,
+                        value: p.value().into(),
+                        min: f64::NAN,
+                        bounds: Vec::new(),
+                    })
+                }
+            }
+            MetricData::ExponentialHistogram(_) => {}
+        }
+    }
+
+    impl PushMetricExporter for MetricCollector {
+        async fn export(&self, metrics: &ResourceMetrics) -> OTelSdkResult {
+            // 累積なので、最後に送られたものだけを残す
+            let mut out = Vec::new();
+            for sm in metrics.scope_metrics() {
+                for m in sm.metrics() {
+                    match m.data() {
+                        AggregatedMetrics::F64(d) => points_of(m.name(), m.unit(), d, &mut out),
+                        AggregatedMetrics::U64(d) => return_u64(m.name(), m.unit(), d, &mut out),
+                        AggregatedMetrics::I64(_) => {}
+                    }
+                }
+            }
+            *self.0.lock().unwrap() = out;
+            Ok(())
+        }
+
+        fn force_flush(&self) -> OTelSdkResult {
+            Ok(())
+        }
+
+        fn shutdown_with_timeout(&self, _timeout: Duration) -> OTelSdkResult {
+            Ok(())
+        }
+
+        fn temporality(&self) -> Temporality {
+            Temporality::Cumulative
+        }
+    }
+
+    /// u64 の計器の点 (f64 にして持つ)
+    fn return_u64(name: &str, unit: &str, data: &MetricData<u64>, out: &mut Vec<Point>) {
+        let attrs = |it: &mut dyn Iterator<Item = &KeyValue>| {
+            it.map(|kv| (kv.key.as_str().to_owned(), kv.value.as_str().into_owned()))
+                .collect::<HashMap<_, _>>()
+        };
+        match data {
+            MetricData::Histogram(h) => {
+                for p in h.data_points() {
+                    out.push(Point {
+                        name: name.to_owned(),
+                        unit: unit.to_owned(),
+                        kind: "histogram",
+                        attributes: attrs(&mut p.attributes()),
+                        count: p.count(),
+                        value: p.sum() as f64,
+                        min: p.min().map(|v| v as f64).unwrap_or(f64::NAN),
+                        bounds: p.bounds().collect(),
+                    })
+                }
+            }
+            MetricData::Sum(sm) => {
+                for p in sm.data_points() {
+                    out.push(Point {
+                        name: name.to_owned(),
+                        unit: unit.to_owned(),
+                        kind: "sum",
+                        attributes: attrs(&mut p.attributes()),
+                        count: 1,
+                        value: p.value() as f64,
+                        min: f64::NAN,
+                        bounds: Vec::new(),
+                    })
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// メトリクスの provider を置いて f を動かし、集めた点を返す (トレースの provider は置かない)
+    fn metrics_of(f: impl FnOnce()) -> Vec<Point> {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        metrics_with(f)
+    }
+
+    /// SERIAL を持ったまま呼ぶ
+    fn metrics_with(f: impl FnOnce()) -> Vec<Point> {
+        let c = MetricCollector::default();
+        let provider = SdkMeterProvider::builder()
+            .with_reader(
+                PeriodicReader::builder(c.clone())
+                    .with_interval(Duration::from_secs(3600))
+                    .build(),
+            )
+            .build();
+        install_meter_provider(provider.clone());
+        f();
+        uninstall_meter_provider();
+        provider.force_flush().unwrap();
+        let _ = provider.shutdown();
+        let points = c.0.lock().unwrap().clone();
+        points
+    }
+
+    fn points<'a>(ps: &'a [Point], name: &str, key: &str, value: &str) -> Vec<&'a Point> {
+        ps.iter()
+            .filter(|p| p.name == name && p.attributes.get(key).map(String::as_str) == Some(value))
+            .collect()
+    }
+
+    fn single<'a>(ps: &'a [Point], name: &str, key: &str, value: &str) -> &'a Point {
+        let v = points(ps, name, key, value);
+        assert_eq!(v.len(), 1, "{name} {key}={value}: {ps:#?}");
+        v[0]
+    }
+
+    #[test]
+    fn process_duration_is_recorded_once_per_entry() {
+        let p = new_inc("o5dur0");
+        let id = p.identifier().to_string();
+        let ps = metrics_of(|| {
+            p.lock().unwrap().call(one_arg()).unwrap();
+            // execute → invoke → call は外側の 1 回だけ数える (§6.2 と同じ)
+            p.lock().unwrap().execute().unwrap();
+            p.lock().unwrap().execute().unwrap();
+            // EC の下でも、トレースの provider が無くても取る (§6.5 の off)
+            let _ec = ec_scope();
+            p.lock().unwrap().call(one_arg()).unwrap();
+        });
+        let mine = points(&ps, "juiz.process.duration", "juiz.process.id", &id);
+        assert_eq!(mine.len(), 2, "{mine:#?}");
+        let call = mine
+            .iter()
+            .find(|p| p.attributes["juiz.process.operation"] == "call")
+            .unwrap();
+        assert_eq!(call.count, 2);
+        assert_eq!(call.unit, "s");
+        assert_eq!(call.kind, "histogram");
+        assert_eq!(call.bounds, super::super::DURATION_BOUNDARIES.to_vec());
+        assert!(!call.attributes.contains_key("error.type"));
+        let execute = mine
+            .iter()
+            .find(|p| p.attributes["juiz.process.operation"] == "execute")
+            .unwrap();
+        assert_eq!(execute.count, 2);
+    }
+
+    fn one_arg() -> CapsuleMap {
+        one()
+    }
+
+    #[test]
+    fn process_duration_has_error_type_on_failure() {
+        fn fail(_: CapsuleMap) -> JuizResult<Capsule> {
+            Err(anyhow::Error::from(JuizError::InvalidValueError {
+                message: "bad".to_owned(),
+            }))
+        }
+        let m = ProcessManifest::new("otel_fail").name("o5fail0");
+        let p = ProcessPtr::new(process_new(m, fail).unwrap());
+        let id = p.identifier().to_string();
+        let ps = metrics_of(|| {
+            let _ = p.lock().unwrap().call(CapsuleMap::new());
+        });
+        let pt = single(&ps, "juiz.process.duration", "juiz.process.id", &id);
+        assert_eq!(pt.attributes["error.type"], "InvalidValueError");
+    }
+
+    #[test]
+    fn no_metrics_without_provider() {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        assert!(!super::super::metrics::metering());
+        let p = new_inc("o5none0");
+        let span = process_span(
+            &ProcessSpanInfo::new(&ProcessManifest::new("x").name("x"), &p.identifier()),
+            ProcessOperation::Call,
+        );
+        assert!(span.is_none_for_test());
+        assert!(!span.has_metric_for_test());
+    }
+
+    /// EC の core を作り、Process を 1 つ結び付ける
+    fn ec_core(name: &str, p: &ProcessPtr) -> Arc<Mutex<ExecutionContextCore>> {
+        let core = ExecutionContextCore::new();
+        {
+            let mut c = core.lock().unwrap();
+            c.set_cycle_observer(ec_cycle_observer(
+                &format!("core://core/ExecutionContext/{name}::TimerEC"),
+                "TimerEC",
+                name,
+            ));
+            c.bind(p.clone()).unwrap();
+        }
+        core
+    }
+
+    #[test]
+    fn ec_metrics_period_lateness_and_overrun() {
+        let p = new_inc("o5ec0p");
+        let core = ec_core("o5ec0", &p);
+        let ec_id = "core://core/ExecutionContext/o5ec0::TimerEC";
+        let ps = metrics_of(|| {
+            let c = core.lock().unwrap();
+            // 予定どおりに始まり、周期 (10 秒) に収まる回
+            c.svc_scheduled(Instant::now(), Duration::from_secs(10))
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+            // 予定より 20ms 遅れて始まり、周期 (1ms) を超えた回
+            c.svc_scheduled(
+                Instant::now() - Duration::from_millis(20),
+                Duration::from_millis(1),
+            )
+            .unwrap();
+            // 予定を持たない EC (main_loop_ec など) の回
+            c.svc().unwrap();
+        });
+        let period = single(&ps, "juiz.ec.period", "juiz.ec.id", ec_id);
+        // 周期は前の回の開始から。3 回なので 2 つ
+        assert_eq!(period.count, 2);
+        // 1 回目と 2 回目の間は 2ms 以上空けた
+        assert!(period.value >= 0.002, "{period:?}");
+        assert_eq!(
+            single(&ps, "juiz.ec.execution.duration", "juiz.ec.id", ec_id).count,
+            3
+        );
+        let lateness = single(&ps, "juiz.ec.lateness", "juiz.ec.id", ec_id);
+        assert_eq!(lateness.count, 2);
+        assert!(lateness.value >= 0.020, "{lateness:?}");
+        let overrun = single(&ps, "juiz.ec.overrun", "juiz.ec.id", ec_id);
+        assert_eq!(
+            (overrun.kind, overrun.value, overrun.unit.as_str()),
+            ("sum", 1.0, "{cycle}")
+        );
+        let rate = single(&ps, "juiz.ec.rate.target", "juiz.ec.id", ec_id);
+        assert_eq!(
+            (rate.kind, rate.value, rate.unit.as_str()),
+            ("gauge", 1000.0, "Hz")
+        );
+        // EC の Process の時間も取る
+        assert_eq!(
+            single(
+                &ps,
+                "juiz.process.duration",
+                "juiz.process.id",
+                &p.identifier().to_string()
+            )
+            .count,
+            3
+        );
+    }
+
+    #[test]
+    fn ec_holder_with_timer_ec_records_metrics() {
+        use crate::ecs::execution_context_function::ExecutionContextFunction;
+        use crate::ecs::execution_context_holder::ExecutionContextHolder;
+        use crate::ecs::timer_ec::TimerEC;
+        let p = new_inc("o5holder0p");
+        let holder = ExecutionContextHolder::new(
+            "TimerEC",
+            TimerEC::new("o5holder0", 1000.0).unwrap(),
+            false,
+            "",
+        )
+        .unwrap();
+        let ec_id = holder.lock().unwrap().identifier().clone();
+        holder.lock().unwrap().bind(p.clone()).unwrap();
+        let ps = metrics_of(|| {
+            holder.lock().unwrap().start().unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            holder.lock().unwrap().stop().unwrap();
+        });
+        // 1 kHz で 100ms なので、周期は数十回は取れている
+        let period = single(&ps, "juiz.ec.period", "juiz.ec.id", &ec_id);
+        assert!(period.count >= 20, "{period:?}");
+        assert_eq!(
+            single(&ps, "juiz.ec.rate.target", "juiz.ec.id", &ec_id).value,
+            1000.0
+        );
+        assert!(single(&ps, "juiz.ec.lateness", "juiz.ec.id", &ec_id).count >= 20);
+    }
+
+    /// EC の周期の span を集める。`ec_spans` を決め、juiz の sampler と箱を挟んだ provider で
+    fn ec_spans_of(mode: EcSpans, ratio: f64, f: impl FnOnce()) -> Vec<SpanData> {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let c = Collector::default();
+        let provider = SdkTracerProvider::builder()
+            .with_sampler(JuizSampler::new(Sampler::ParentBased(Box::new(
+                Sampler::TraceIdRatioBased(ratio),
+            ))))
+            .with_span_processor(EcSpanProcessor::new(SimpleSpanProcessor::new(c.clone())))
+            .build();
+        set_ec_spans(mode);
+        install_tracer_provider(provider.clone());
+        f();
+        uninstall_tracer_provider();
+        set_ec_spans(EcSpans::Overrun);
+        let _ = provider.shutdown();
+        let spans = c.0.lock().unwrap().clone();
+        spans
+    }
+
+    /// 周期に収まる回と、超えた回を 1 回ずつ
+    fn two_cycles(core: &Arc<Mutex<ExecutionContextCore>>) {
+        // holder の周期のスレッドと同じく、EC の印を持って動かす
+        let _ec = ec_scope();
+        let c = core.lock().unwrap();
+        c.svc_scheduled(Instant::now(), Duration::from_secs(10))
+            .unwrap();
+        c.svc_scheduled(
+            Instant::now() - Duration::from_millis(5),
+            Duration::from_millis(1),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn ec_spans_all_makes_a_root_per_cycle() {
+        let p = new_inc("o5all0p");
+        let core = ec_core("o5all0", &p);
+        let spans = ec_spans_of(EcSpans::All, 1.0, || two_cycles(&core));
+        let roots: Vec<&SpanData> = spans
+            .iter()
+            .filter(|s| s.name == "ec.cycle o5all0")
+            .collect();
+        assert_eq!(roots.len(), 2, "{:?}", names_of(&spans));
+        for r in roots.iter() {
+            assert_eq!(r.parent_span_id, SpanId::INVALID);
+            assert_eq!(
+                attr(r, "juiz.ec.id").unwrap().as_str(),
+                "core://core/ExecutionContext/o5all0::TimerEC"
+            );
+            assert_eq!(attr(r, "juiz.ec.type_name").unwrap().as_str(), "TimerEC");
+            assert_eq!(attr(r, "juiz.ec.rate.target").is_some(), true);
+            assert!(attr(r, "juiz.ec.lateness").is_some());
+        }
+        let overrun: Vec<bool> = roots
+            .iter()
+            .map(|r| attr(r, "juiz.ec.overrun") == Some(&opentelemetry::Value::Bool(true)))
+            .collect();
+        assert_eq!(overrun, vec![false, true]);
+        // EC が動かす Process の span は周期の span の子
+        let execs: Vec<&SpanData> = spans
+            .iter()
+            .filter(|s| s.name == "process.execute o5all0p")
+            .collect();
+        assert_eq!(execs.len(), 2);
+        is_child(execs[0], roots[0]);
+        is_child(execs[1], roots[1]);
+    }
+
+    #[test]
+    fn ec_spans_overrun_sends_only_overrun_cycles() {
+        let p = new_inc("o5ovr0p");
+        let core = ec_core("o5ovr0", &p);
+        // sample_ratio 0 でも、超えた回は送る (§6.5)
+        let spans = ec_spans_of(EcSpans::Overrun, 0.0, || two_cycles(&core));
+        let mine: Vec<&SpanData> = spans.iter().filter(|s| s.name.contains("o5ovr0")).collect();
+        assert_eq!(mine.len(), 2, "{:?}", names_of(&spans));
+        let root = find(&spans, "ec.cycle o5ovr0");
+        assert_eq!(
+            attr(root, "juiz.ec.overrun"),
+            Some(&opentelemetry::Value::Bool(true))
+        );
+        assert!(attr(root, "juiz.ec.dropped_spans").is_none());
+        is_child(find(&spans, "process.execute o5ovr0p"), root);
+    }
+
+    #[test]
+    fn ec_spans_overrun_drops_spans_over_the_limit() {
+        static CHILD: std::sync::OnceLock<ProcessPtr> = std::sync::OnceLock::new();
+        fn many(_: CapsuleMap) -> JuizResult<Capsule> {
+            let c = CHILD.get().unwrap();
+            for _ in 0..1100 {
+                c.lock().unwrap().call(one()).unwrap();
+            }
+            Ok(jvalue!(0).into())
+        }
+        let _ = CHILD.set(new_inc("o5many0c"));
+        let m = ProcessManifest::new("otel_many").name("o5many0p");
+        let p = ProcessPtr::new(process_new(m, many).unwrap());
+        let core = ec_core("o5many0", &p);
+        let spans = ec_spans_of(EcSpans::Overrun, 1.0, || {
+            let _ec = ec_scope();
+            let c = core.lock().unwrap();
+            c.svc_scheduled(
+                Instant::now() - Duration::from_millis(5),
+                Duration::from_millis(1),
+            )
+            .unwrap();
+        });
+        let root = find(&spans, "ec.cycle o5many0");
+        // 1100 回の call + 1 回の execute のうち、1024 個まで溜める
+        let calls = spans
+            .iter()
+            .filter(|s| s.name == "process.call o5many0c")
+            .count();
+        let exec = spans
+            .iter()
+            .filter(|s| s.name == "process.execute o5many0p")
+            .count();
+        assert_eq!(calls + exec, 1024);
+        assert_eq!(
+            attr(root, "juiz.ec.dropped_spans"),
+            Some(&opentelemetry::Value::I64(1101 - 1024))
+        );
+    }
+
+    #[test]
+    fn ec_spans_off_makes_no_span() {
+        let p = new_inc("o5off0p");
+        let core = ec_core("o5off0", &p);
+        let spans = ec_spans_of(EcSpans::Off, 1.0, || {
+            // EC の印が無くても、周期の中では span を作らない
+            let c = core.lock().unwrap();
+            c.svc_scheduled(
+                Instant::now() - Duration::from_millis(5),
+                Duration::from_millis(1),
+            )
+            .unwrap();
+        });
+        assert!(
+            !spans.iter().any(|s| s.name.contains("o5off0")),
+            "{:?}",
+            names_of(&spans)
+        );
+    }
+
+    #[test]
+    fn remote_call_in_overrun_cycle_is_not_sampled() {
+        static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        fn calls_remote(_: CapsuleMap) -> JuizResult<Capsule> {
+            let span = broker_client_span(&request("process", "call", "o5remote"), None);
+            span.inject(|k, v| {
+                if k == "traceparent" {
+                    SEEN.lock().unwrap().push(v)
+                }
+            });
+            Ok(jvalue!(0).into())
+        }
+        let m = ProcessManifest::new("otel_remote").name("o5rem0p");
+        let p = ProcessPtr::new(process_new(m, calls_remote).unwrap());
+        let core = ec_core("o5rem0", &p);
+        let _ = ec_spans_of(EcSpans::Overrun, 1.0, || two_cycles(&core));
+        let seen = SEEN.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2);
+        // 超えたかは呼んだ先ではわからないので、サンプルしない印で送る
+        assert!(seen.iter().all(|t| t.ends_with("-00")), "{seen:?}");
+        // all のときは sample_ratio に従う
+        SEEN.lock().unwrap().clear();
+        let _ = ec_spans_of(EcSpans::All, 1.0, || two_cycles(&core));
+        let seen = SEEN.lock().unwrap().clone();
+        assert!(seen.iter().all(|t| t.ends_with("-01")), "{seen:?}");
+    }
+
+    #[test]
+    fn broker_metrics_have_method_side_and_error() {
+        let ps = metrics_of(|| {
+            let ok = broker_client_span(&request("process", "o5ok", "o5b0"), Some(("h", 1)));
+            ok.record(&Ok::<(), anyhow::Error>(()));
+            drop(ok);
+            let ng = broker_client_span(&request("process", "o5fail", "o5b1"), None);
+            ng.record(&Err::<(), _>(anyhow::Error::from(
+                JuizError::InvalidValueError {
+                    message: "x".to_owned(),
+                },
+            )));
+            drop(ng);
+            let server = broker_server_span(
+                &request("process", "o5unknown", "o5b2"),
+                || false,
+                TraceContext::default(),
+            );
+            drop(server);
+        });
+        let client = single(
+            &ps,
+            "juiz.broker.request.duration",
+            "rpc.method",
+            "process/o5ok",
+        );
+        assert_eq!(client.attributes["juiz.broker.side"], "client");
+        assert_eq!(client.attributes["juiz.broker.type"], "http");
+        assert!(!client.attributes.contains_key("juiz.target.id"));
+        let failed = single(
+            &ps,
+            "juiz.broker.request.duration",
+            "rpc.method",
+            "process/o5fail",
+        );
+        assert_eq!(failed.attributes["error.type"], "InvalidValueError");
+        // 受ける側の知らない名前は _OTHER (span と同じ)
+        let server = single(&ps, "juiz.broker.request.duration", "rpc.method", "_OTHER");
+        assert_eq!(server.attributes["juiz.broker.side"], "server");
+    }
+
+    #[test]
+    fn frame_size_is_measured_on_both_sides() {
+        let mut buf = Vec::new();
+        let ps = metrics_of(|| {
+            let frame = request_frame();
+            write_frame_measured(&frame, &mut buf, "o5frame", BrokerSide::Client).unwrap();
+            read_frame_measured(
+                &mut buf.as_slice(),
+                &Default::default(),
+                "o5frame",
+                BrokerSide::Server,
+            )
+            .unwrap();
+            frame_size("o5frame", BrokerSide::Server, FrameDirection::Response, 100);
+            shm_bytes("o5frame", 4096);
+            shm_bytes("o5frame", 4096);
+        });
+        let sizes = points(&ps, "juiz.broker.frame.size", "juiz.broker.type", "o5frame");
+        assert_eq!(sizes.len(), 3, "{sizes:#?}");
+        let get = |side: &str, kind: &str| {
+            sizes
+                .iter()
+                .find(|p| {
+                    p.attributes["juiz.broker.side"] == side
+                        && p.attributes["juiz.frame.kind"] == kind
+                })
+                .unwrap()
+        };
+        assert_eq!(get("client", "request").value, buf.len() as f64);
+        assert_eq!(get("server", "request").value, buf.len() as f64);
+        assert_eq!(get("server", "response").value, 100.0);
+        assert_eq!(get("client", "request").unit, "By");
+        assert_eq!(
+            get("client", "request").bounds,
+            super::super::SIZE_BOUNDARIES.to_vec()
+        );
+        let shm = single(&ps, "juiz.broker.shm.bytes", "juiz.broker.type", "o5frame");
+        assert_eq!(shm.value, 8192.0);
+    }
+
+    #[test]
+    fn topic_publish_and_push_failures_are_counted() {
+        let topic = TopicPtr::new("o5ns/topic", uuid::Uuid::new_v4());
+        let tp = topic.process_ptr();
+        let p = new_inc("o5tpub");
+        let s1 = new_inc("o5tsub");
+        link(&p, &tp, "input", ConnectionType::Push);
+        link(&tp, &s1, "v", ConnectionType::Push);
+        let ps = metrics_of(|| {
+            p.lock().unwrap().execute().unwrap();
+            // ほかの System から届いた値は publish に数えない
+            topic
+                .push(jvalue!(3).into(), Some(uuid::Uuid::new_v4()))
+                .unwrap();
+            topic_event(TopicEvent::PushFailed, "o5ns/topic", &"sub-a");
+            topic_event(TopicEvent::PushFailed, "o5ns/topic", &"sub-a");
+            topic_event(TopicEvent::SubscriberDropped, "o5ns/topic", &"sub-a");
+        });
+        let publish = single(
+            &ps,
+            "juiz.topic.publish",
+            "messaging.destination.name",
+            "o5ns/topic",
+        );
+        assert_eq!((publish.value, publish.unit.as_str()), (1.0, "{message}"));
+        let failures = single(
+            &ps,
+            "juiz.topic.push.failures",
+            "messaging.destination.name",
+            "o5ns/topic",
+        );
+        assert_eq!(failures.value, 2.0);
+        assert_eq!(failures.attributes["juiz.topic.subscriber.id"], "sub-a");
+        let dropped = single(
+            &ps,
+            "juiz.topic.subscriber.dropped",
+            "messaging.destination.name",
+            "o5ns/topic",
+        );
+        assert_eq!(dropped.value, 1.0);
+        // Topic の Process 自体の時間は数えない。受け手は 2 回 (publish と届いた値)
+        assert!(points(
+            &ps,
+            "juiz.process.duration",
+            "juiz.process.id",
+            &tp.identifier().to_string()
+        )
+        .is_empty());
+        assert_eq!(
+            single(
+                &ps,
+                "juiz.process.duration",
+                "juiz.process.id",
+                &s1.identifier().to_string()
+            )
+            .count,
+            2
+        );
+    }
+
+    #[test]
+    fn metrics_and_traces_work_together() {
+        let p = new_inc("o5both0");
+        let id = p.identifier().to_string();
+        let mut spans = Vec::new();
+        let ps = {
+            let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+            let c = Collector::default();
+            let provider = SdkTracerProvider::builder()
+                .with_simple_exporter(c.clone())
+                .build();
+            install_tracer_provider(provider.clone());
+            let ps = metrics_with(|| {
+                p.lock().unwrap().call(one()).unwrap();
+            });
+            uninstall_tracer_provider();
+            let _ = provider.shutdown();
+            spans.extend(c.0.lock().unwrap().iter().cloned());
+            ps
+        };
+        assert_eq!(
+            single(&ps, "juiz.process.duration", "juiz.process.id", &id).count,
+            1
+        );
+        assert!(spans.iter().any(|s| s.name == "process.call o5both0"));
     }
 }

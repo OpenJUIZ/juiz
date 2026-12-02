@@ -43,9 +43,16 @@ impl ExecutionContextHolder {
             namespace,
             name.as_str(),
         )?);
+        let core = ExecutionContextCore::new();
+        // 周期ごとの計測と EC の span (docs/spec/telemetry.md §6.5・§8.2)
+        juiz_lock(&core)?.set_cycle_observer(crate::telemetry::ec_cycle_observer(
+            &object_core.identifier(),
+            type_name,
+            name.as_str(),
+        ));
         Ok(Arc::new(Mutex::new(ExecutionContextHolder {
             object_core,
-            core: ExecutionContextCore::new(),
+            core,
             execution_context: ec.clone(),
             tokio_runtime: runtime::Builder::new_multi_thread()
                 .thread_name("execution_context_holder")
@@ -112,7 +119,7 @@ impl ExecutionContextHolder {
         self.thread_handle = Some(
             self.tokio_runtime
                 .spawn_blocking(move || -> JuizResult<()> {
-                    // EC の下の Process の span は Step 5 まで作らない (docs/spec/telemetry.md §13)。
+                    // EC の下の Process の span は、EC の周期の span の中だけで作る (docs/spec/telemetry.md §6.5)。
                     // EC のプラグインは自分の juiz_core を持つので、ホストのこのスレッドで印を付ける
                     let _ec = crate::telemetry::ec_scope();
                     juiz_borrow_mut(&mut ec)?.on_starting(&core)?;

@@ -14,13 +14,13 @@ use juiz_sdk::anyhow::anyhow;
 use super::ipc_broker::{ipc_broker_name, IPC_TYPE_NAME};
 use super::transport::{self, Stream};
 use crate::brokers::frame::{
-    read_frame, set_frame_trace, FrameKind, FrameLimits, FrameReadError, OutgoingFrame,
+    read_frame_measured, set_frame_trace, write_frame_measured, FrameKind, FrameLimits, FrameReadError, OutgoingFrame,
 };
 use crate::brokers::{
     create_broker_proxy_factory_impl, BrokerProxy, BrokerProxyFactory, CRUDBrokerProxy,
     CRUDBrokerProxyHolder,
 };
-use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan};
+use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSide, BrokerSpan};
 use crate::{core::CoreWorker, prelude::*};
 
 /// 応答の待ち時間の既定値
@@ -106,7 +106,7 @@ impl IpcBrokerProxy {
                 state.connection = Some(Connection::open(&self.name, self.timeout)?);
             }
             let conn = state.connection.as_mut().unwrap();
-            match frame.write_to(&mut conn.writer) {
+            match write_frame_measured(&frame, &mut conn.writer, IPC_TYPE_NAME, BrokerSide::Client) {
                 Ok(()) => break,
                 Err(e) => {
                     state.connection = None;
@@ -121,7 +121,7 @@ impl IpcBrokerProxy {
 
         // 書き終わった後の失敗は、サーバーで処理が済んだかわからないので送り直さない。接続は捨てる
         let conn = state.connection.as_mut().unwrap();
-        let response = match read_frame(&mut conn.reader, &self.limits) {
+        let response = match read_frame_measured(&mut conn.reader, &self.limits, IPC_TYPE_NAME, BrokerSide::Client) {
             Ok(f) => f,
             Err(e) => {
                 state.connection = None;
@@ -155,7 +155,7 @@ impl IpcBrokerProxy {
             .connection
             .as_mut()
             .ok_or_else(|| anyhow!("ipc://{}: not connected", self.name))?;
-        let response = match read_frame(&mut conn.reader, &self.limits) {
+        let response = match read_frame_measured(&mut conn.reader, &self.limits, IPC_TYPE_NAME, BrokerSide::Client) {
             Ok(f) => f,
             Err(e) => {
                 state.connection = None;
@@ -250,9 +250,13 @@ impl IpcBrokerProxy {
         let mut frame = OutgoingFrame::shared_request(id, param, "input", push.desc.clone());
         set_frame_trace(&mut frame, span);
         let conn = state.connection.as_mut().unwrap();
-        if let Err(e) = frame.write_to(&mut conn.writer) {
+        if let Err(e) = write_frame_measured(&frame, &mut conn.writer, IPC_TYPE_NAME, BrokerSide::Client) {
             state.connection = None;
             return Err(e.context(format!("sending a topic push to ipc://{} failed", self.name)));
+        }
+        // 本体は共有メモリで渡した (docs/spec/telemetry.md §8.2 の juiz.broker.shm.bytes)
+        if let Ok(n) = push.desc.body_len() {
+            telemetry::shm_bytes(IPC_TYPE_NAME, n);
         }
         self.read_response(&mut state, id).map(|_| ())
     }
