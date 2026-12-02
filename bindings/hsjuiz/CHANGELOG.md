@@ -3,6 +3,10 @@
 hsjuiz の版は juiz(crates.io の juiz_app、PyPI の pyjuiz / juiz-cli)と同じ番号にそろえています。
 使う libjuiz_sdk も同じ版にしてください。
 
+## 0.8.1
+
+- hsjuiz の API は 0.8.0 から変えていない(OpenTelemetry のトレースを JZF1 フレームでつなぐ #714 の公開に版をそろえた)。
+
 ## 0.8.0
 
 - hsjuiz の API は 0.7.0 から変えていない(Composite の match ノード #650 の公開に版をそろえた)。
