@@ -17,7 +17,7 @@ crate-type = ["cdylib"]
 [features]
 # LAN の自動発見 (DNS-SD / mDNS、docs/spec/naming.md §11.6、#621)。公開する wheel では常に入れる
 naming-mdns = ["juiz_app/naming-mdns"]
-# OpenTelemetry (docs/spec/telemetry.md §3)。配布物に入れるかは Step 7 (#717) で決める
+# OpenTelemetry (docs/spec/telemetry.md §3)。公開する wheel では常に入れる (§3.3、#717)。otel-http は入れない
 otel = ["juiz_app/otel"]
 otel-http = ["juiz_app/otel-http"]
 

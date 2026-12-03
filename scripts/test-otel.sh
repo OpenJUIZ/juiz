@@ -2,9 +2,11 @@
 # OpenTelemetry (juiz_core / juiz_app の feature otel・otel-http、docs/spec/telemetry.md) のテストを、
 # 手元と CI で同じ手順で実行する。
 #
-# feature は既定オフなので scripts/test.sh では扱わない (feature が無いときのテストは scripts/test.sh の juiz_core の単体テストに入る)。
+# juiz_app は既定で feature otel を入れる (telemetry.md §3.3、issue #717) ので、ワークスペースをまとめてビルドする
+# scripts/test.sh では juiz_core にも otel が入る。feature が無いときのテスト (何もしない版) はここの 0. で回す。
 # CI では test-linux.yml の otel ジョブがこれを実行する (issue #711)。collector は立てない (telemetry.md §11)。
 #
+#   0. juiz_core だけ (feature otel なし) の単体テストのうち telemetry:: (何もしない版の型の大きさ・conf の読み方、issue #717)
 #   1. juiz_core (feature otel) の単体テストのうち telemetry:: (in-memory の exporter で Process・Connection・Topic の span、
 #      EC の周期の span とメトリクス (issue #715)、ログの trace_id・span_id (issue #716) を確かめる)
 #   2. juiz_core (feature otel) の統合テストのうち brokers::http_telemetry (2 つの System を HTTP でつなぐ、issue #713)
@@ -23,6 +25,9 @@ cd "$repo_root"
 step() {
     printf '\n==> %s\n' "$*"
 }
+
+step "juiz_core (feature otel なし) の telemetry:: のテスト"
+cargo test "$@" -p juiz_core --lib -- telemetry::
 
 step "juiz_core (feature otel) の telemetry:: のテスト"
 cargo test "$@" -p juiz_core --features otel --lib -- telemetry::

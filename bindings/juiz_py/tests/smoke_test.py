@@ -9,6 +9,7 @@ Ctrl+C(Windows では CTRL_BREAK_EVENT)で止まることを確かめる。
 埋め込んだ管理画面が /ui/ で配信されることも確かめる(issue #117、wheel のビルド前に webui をビルドしておくこと)。
 IPC ブローカー(--ipc)で起動し、ipc:// 経由でも呼び出せることを確かめる(issue #237)。
 wheel に LAN の自動発見(feature naming-mdns)が入っていることも確かめる(docs/spec/naming.md §11.6、issue #621)。
+wheel に OpenTelemetry(feature otel)が入っていることも、--otel で起動して確かめる(docs/spec/telemetry.md §3.3、issue #717)。
 juiz_examples_python のディレクトリを渡すと、そのサンプル(Process と Container)も同じように動かす。
 """
 
@@ -24,6 +25,8 @@ import urllib.request
 
 PORT = 18080
 IPC_NAME = "juiz_py_smoke_test"
+# OpenTelemetry の確かめ(check_otel)は、前の juiz の TIME_WAIT を待たないよう別のポートで起動する
+OTEL_PORT = 18081
 
 PROCESS = '''\
 from juiz import juiz_process
@@ -88,11 +91,12 @@ def check_webui(port: int) -> bool:
 
 
 def run_case(juiz: str, cwd: str, conf: str, port: int, calls: list, webui: bool = False,
-             server_args: list = ()) -> bool:
+             server_args: list = (), env: dict = None, stderr=None) -> bool:
     """cwd で juiz -f conf -d を起動し、calls の各コマンドの出力に期待する文字列が含まれるか確かめてから止める。
 
     calls は (juiz のサブコマンドと引数のリスト, 出力に含まれるべき文字列) のリスト。
     webui が True なら管理画面の配信も確かめる。server_args は juiz の起動に足す引数。
+    env は juiz の起動に足す環境変数、stderr は juiz の標準エラーの行き先(開いたファイル)。
     """
     print(f"--- {conf}")
     # 直前の juiz(別の Python の版で続けて動かしたときを含む)のソケットが TIME_WAIT に残ると
@@ -101,7 +105,9 @@ def run_case(juiz: str, cwd: str, conf: str, port: int, calls: list, webui: bool
     kwargs = {}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    server = subprocess.Popen([juiz, "-f", conf, "-d", *server_args], cwd=cwd, **kwargs)
+    if env is not None:
+        kwargs["env"] = {**os.environ, **env}
+    server = subprocess.Popen([juiz, "-f", conf, "-d", *server_args], cwd=cwd, stderr=stderr, **kwargs)
     try:
         wait_for_port(port, 60)
         if webui and not check_webui(port):
@@ -154,6 +160,28 @@ def check_naming_mdns(juiz: str) -> bool:
     return True
 
 
+def check_otel(juiz: str, work: str) -> bool:
+    """--otel で起動すると OTLP の exporter を作ること(wheel に feature otel が入っていること)。
+
+    collector は立てない。送れない警告は出てよい。止めるときの flush は 5 秒までで止まる(telemetry.md §4.6)。
+    """
+    with open(os.path.join(work, "otel.conf"), "w", encoding="utf-8") as f:
+        f.write(CONF.replace(f"port: {PORT}", f"port: {OTEL_PORT}"))
+    log_path = os.path.join(work, "otel.log")
+    url = f"http://127.0.0.1:{OTEL_PORT}/process/increment0::increment_process_python"
+    with open(log_path, "w", encoding="utf-8") as log:
+        ok = run_case(juiz, work, "otel.conf", OTEL_PORT, [(["process", "call", url, '{"arg1": 3}', "-p"], "Value(4)")],
+                      server_args=["--otel", "--otel-endpoint", "http://127.0.0.1:4317"],
+                      env={"RUST_LOG": "info"}, stderr=log)
+    with open(log_path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    if not ok or "built without the feature otel" in text or "OpenTelemetry traces" not in text:
+        print(f"juiz --otel did not start OpenTelemetry:\n{text[-2000:]}", file=sys.stderr)
+        return False
+    print("otel: OK")
+    return True
+
+
 def main() -> int:
     juiz = shutil.which("juiz")
     if juiz is None:
@@ -177,6 +205,8 @@ def main() -> int:
             (["-s", f"ipc://{IPC_NAME}", "process", "call", ipc_url, '{"arg1": 3}', "-p"], "Value(4)"),
         ]
         if not run_case(juiz, work, "smoke.conf", PORT, calls, webui=True, server_args=["--ipc", IPC_NAME]):
+            return 1
+        if not check_otel(juiz, work):
             return 1
 
     if len(sys.argv) > 1 and not run_examples(juiz, sys.argv[1]):

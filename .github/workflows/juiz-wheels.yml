@@ -21,6 +21,10 @@ name: juiz wheels
 #
 # LAN の自動発見(juiz_py の feature naming-mdns、docs/spec/naming.md §11.6、issue #621)は、
 # 依存が小さい(純 Rust の mdns-sd)ので PR でも常に組み込み、スモークテストで feature が入っていることを確かめる。
+#
+# OpenTelemetry(juiz_py の feature otel、docs/spec/telemetry.md §3.3、issue #717)も常に組み込む。
+# conf か --otel で有効にするまで何も送らない。スモークテストで --otel で起動し、送る準備ができたことを確かめる。
+# otel-http は入れない(必要な人はソースからビルドする)。
 on:
   workflow_call:
     inputs:
@@ -97,7 +101,7 @@ jobs:
           working-directory: bindings/juiz_py
           target: ${{ env.TARGET }}
           manylinux: auto
-          args: --release --out dist --features naming-mdns
+          args: --release --out dist --features naming-mdns,otel
           sccache: "true"
 
       # Python の版ごとに venv を作って wheel を入れ、その venv の python と juiz でスモークテストする
