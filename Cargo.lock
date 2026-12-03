@@ -1571,6 +1571,7 @@ dependencies = [
  "libloading",
  "mdns-sd",
  "opentelemetry",
+ "opentelemetry-appender-log",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "pyo3",
@@ -2071,6 +2072,16 @@ dependencies = [
  "js-sys",
  "pin-project-lite",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opentelemetry-appender-log"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d9474deaad8fa3a1e1dcd4d7338e0cabd32abf2a06ccdb7c4b6e7fd104470c7"
+dependencies = [
+ "log",
+ "opentelemetry",
 ]
 
 [[package]]

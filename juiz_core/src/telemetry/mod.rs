@@ -11,6 +11,7 @@
 //! Step 4 (#714) は JZF1 フレームの `trace` (§7.3、読み書きは brokers::frame) と、同じプロセスの中の
 //! messenger ブローカーで文脈を運ぶこと (§7.6)。
 //! Step 5 (#715) はメトリクス (§8、中身は metrics.rs) と EC の周期の span (§6.5、中身は ec.rs)。
+//! Step 6 (#716) はログ (§9): 大域のロガー [`JuizLogger`] が env_logger と OTel の橋 (logs.rs) の両方へ配る。
 
 #[cfg(not(feature = "otel"))]
 mod noop;
@@ -21,6 +22,8 @@ mod otel;
 mod metrics;
 #[cfg(feature = "otel")]
 mod ec;
+#[cfg(feature = "otel")]
+mod logs;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +41,8 @@ use otel as imp;
 pub use otel::{install_tracer_provider, uninstall_tracer_provider, SCHEMA_URL};
 #[cfg(feature = "otel")]
 pub use ec::{set_ec_spans, EcSpanProcessor, JuizSampler};
+#[cfg(feature = "otel")]
+pub use logs::{install_logger_provider, logging_on, uninstall_logger_provider};
 #[cfg(feature = "otel")]
 pub use metrics::{install_meter_provider, uninstall_meter_provider, DURATION_BOUNDARIES, SIZE_BOUNDARIES};
 /// テストやベンチマークで provider を作るため、使っている版の API と SDK を出しておく
@@ -361,6 +366,57 @@ pub fn ec_cycle_observer(
     name: &str,
 ) -> Option<Arc<dyn EcCycleObserver>> {
     imp::ec_cycle_observer(ec_id, type_name, name)
+}
+
+/// juiz の大域のロガー (§9)。env_logger (標準エラー) に書き、OTel のログを流しているときは OTel にも流す。
+///
+/// `log` の大域のロガーは 1 つなので、両方へ配るこのロガーを置く。OTel に流す段階は env_logger と同じ (`RUST_LOG`)。
+/// OTel に流すのは `option.telemetry.logs: true` で [`init`] したときだけ (feature `otel` が無ければ流さない)
+pub struct JuizLogger {
+    inner: env_logger::Logger,
+}
+
+impl JuizLogger {
+    /// env_logger の既定 (`RUST_LOG`・`RUST_LOG_STYLE`) で作る
+    pub fn from_env() -> Self {
+        Self::new(env_logger::Builder::from_default_env().build())
+    }
+
+    pub fn new(inner: env_logger::Logger) -> Self {
+        JuizLogger { inner }
+    }
+
+    /// このロガーの最大の段階 (`log::set_max_level` に渡す)
+    pub fn filter(&self) -> log::LevelFilter {
+        self.inner.filter()
+    }
+}
+
+impl log::Log for JuizLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        self.inner.enabled(metadata)
+    }
+
+    fn log(&self, record: &log::Record) {
+        if !self.inner.matches(record) {
+            return;
+        }
+        self.inner.log(record);
+        imp::forward_log(record);
+    }
+
+    fn flush(&self) {
+        self.inner.flush();
+    }
+}
+
+/// [`JuizLogger`] を大域のロガーに置く (`env_logger::try_init` の代わり)。すでに置かれていればエラー
+pub fn init_logger() -> Result<(), log::SetLoggerError> {
+    let logger = JuizLogger::from_env();
+    let max = logger.filter();
+    log::set_boxed_logger(Box::new(logger))?;
+    log::set_max_level(max);
+    Ok(())
 }
 
 /// Resource の属性 (§5) の元

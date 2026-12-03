@@ -1,5 +1,5 @@
 //! feature `otel` のときの中身 (docs/spec/telemetry.md §3〜§6、§10)。
-//! メトリクス (§8) は metrics.rs、EC の周期の span (§6.5) は ec.rs
+//! メトリクス (§8) は metrics.rs、EC の周期の span (§6.5) は ec.rs、ログ (§9) は logs.rs
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -15,6 +15,7 @@ use opentelemetry::trace::{
 };
 use opentelemetry::{Context, ContextGuard, InstrumentationScope, KeyValue};
 use opentelemetry_sdk::error::OTelSdkResult;
+use opentelemetry_sdk::logs::{BatchLogProcessor, LogBatch, LogExporter, SdkLoggerProvider};
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{
@@ -25,6 +26,8 @@ use opentelemetry_sdk::Resource;
 pub(super) use super::ec::ec_cycle_observer;
 use super::ec::{self, CycleMode, EcSpanProcessor, JuizSampler};
 use super::metrics::{self, metering, with_instruments};
+pub(super) use super::logs::forward as forward_log;
+use super::logs;
 pub(super) use super::metrics::{frame_size, shm_bytes};
 use super::{
     BrokerRequest, BrokerSide, ConnectionOperation, ProcessMark, ProcessOperation, Protocol,
@@ -57,6 +60,7 @@ static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 struct Active {
     provider: Option<SdkTracerProvider>,
     meter_provider: Option<SdkMeterProvider>,
+    logger_provider: Option<SdkLoggerProvider>,
     /// gRPC (tonic)・HTTP (hyper) の exporter は tokio の上で動く。System の runtime とは分けて持つ
     runtime: Option<tokio::runtime::Runtime>,
 }
@@ -213,6 +217,31 @@ fn build_metric_exporter(
     }
 }
 
+fn build_log_exporter(s: &TelemetrySettings) -> Result<opentelemetry_otlp::LogExporter, String> {
+    use opentelemetry_otlp::WithExportConfig;
+    match effective_protocol(s.protocol) {
+        Protocol::Grpc => {
+            let mut b = opentelemetry_otlp::LogExporter::builder().with_tonic();
+            if let Some(e) = &s.endpoint {
+                b = b.with_endpoint(e.clone());
+            }
+            b.build().map_err(|e| e.to_string())
+        }
+        #[cfg(feature = "otel-http")]
+        Protocol::HttpProtobuf => {
+            let mut b = opentelemetry_otlp::LogExporter::builder()
+                .with_http()
+                .with_protocol(opentelemetry_otlp::Protocol::HttpBinary);
+            if let Some(e) = &s.endpoint {
+                b = b.with_endpoint(format!("{}/v1/logs", e.trim_end_matches('/')));
+            }
+            b.build().map_err(|e| e.to_string())
+        }
+        #[cfg(not(feature = "otel-http"))]
+        Protocol::HttpProtobuf => unreachable!(),
+    }
+}
+
 /// feature `otel-http` が無いときの http/protobuf は gRPC にする (§4.4)
 fn effective_protocol(p: Protocol) -> Protocol {
     if p == Protocol::HttpProtobuf && !cfg!(feature = "otel-http") {
@@ -234,14 +263,15 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
         log::warn!("OpenTelemetry is already started in this process. The second System uses the first one.");
         return;
     }
-    if !s.traces && !s.metrics {
-        // ログ (Step 6) は後から
-        log::info!("option.telemetry.traces and metrics are false. Nothing is sent.");
+    if !s.traces && !s.metrics && !s.logs {
+        log::info!("option.telemetry.traces, metrics and logs are false. Nothing is sent.");
         return;
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .thread_name("juiz_otel")
+        // exporter (tonic・hyper) が出すログを OTel に流さない (§9)
+        .on_thread_start(logs::suppress_this_thread)
         .enable_all()
         .build()
     {
@@ -254,16 +284,21 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
         }
     };
     // tonic の channel は作るときに今の runtime に仕事を置くので、runtime の中で作る
-    let (exporter, metric_exporter) = {
+    let (exporter, metric_exporter, log_exporter) = {
         let _g = runtime.enter();
         (
             s.traces.then(|| build_exporter(s)),
             s.metrics.then(|| build_metric_exporter(s)),
+            s.logs.then(|| build_log_exporter(s)),
         )
     };
-    let (exporter, metric_exporter) = match (exporter.transpose(), metric_exporter.transpose()) {
-        (Ok(e), Ok(m)) => (e, m),
-        (Err(e), _) | (_, Err(e)) => {
+    let (exporter, metric_exporter, log_exporter) = match (
+        exporter.transpose(),
+        metric_exporter.transpose(),
+        log_exporter.transpose(),
+    ) {
+        (Ok(e), Ok(m), Ok(l)) => (e, m, l),
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
             log::warn!("OpenTelemetry is disabled: failed to create the OTLP exporter ({e}).");
             return;
         }
@@ -303,13 +338,30 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
         metrics::install_meter_provider(provider.clone());
         provider
     });
+    let logger_provider = log_exporter.map(|exporter| {
+        let exporter = JuizLogExporter {
+            inner: exporter,
+            handle: runtime.handle().clone(),
+            last_warned: Mutex::new(None),
+        };
+        let provider = SdkLoggerProvider::builder()
+            .with_resource(resource.clone())
+            .with_log_processor(BatchLogProcessor::builder(exporter).build())
+            .build();
+        logs::install_logger_provider(&provider);
+        provider
+    });
+    let signals: Vec<&str> = [
+        (provider.is_some(), "traces"),
+        (meter_provider.is_some(), "metrics"),
+        (logger_provider.is_some(), "logs"),
+    ]
+    .into_iter()
+    .filter_map(|(on, name)| on.then_some(name))
+    .collect();
     log::info!(
         "OpenTelemetry {} sent to {} by {} as service.name={}.",
-        match (provider.is_some(), meter_provider.is_some()) {
-            (true, true) => "traces and metrics are",
-            (true, false) => "traces are",
-            _ => "metrics are",
-        },
+        signals.join(", "),
         s.endpoint
             .as_deref()
             .unwrap_or("the endpoint of OTEL_EXPORTER_OTLP_* or the default"),
@@ -319,6 +371,7 @@ pub(super) fn start(s: &TelemetrySettings, info: &ResourceInfo) {
     *active = Some(Active {
         provider,
         meter_provider,
+        logger_provider,
         runtime: Some(runtime),
     });
 }
@@ -333,6 +386,7 @@ pub(super) fn shutdown() {
     };
     set_tracer(None);
     metrics::uninstall_meter_provider();
+    logs::uninstall_logger_provider();
     let started = Instant::now();
     if let Some(p) = a.provider.take() {
         if let Err(e) = p.shutdown_with_timeout(SHUTDOWN_TIMEOUT) {
@@ -344,6 +398,12 @@ pub(super) fn shutdown() {
         if let Err(e) = p.shutdown_with_timeout(SHUTDOWN_TIMEOUT.saturating_sub(started.elapsed()))
         {
             log::warn!("OpenTelemetry: some metrics may not be sent ({e}).");
+        }
+    }
+    if let Some(p) = a.logger_provider.take() {
+        if let Err(e) = p.shutdown_with_timeout(SHUTDOWN_TIMEOUT.saturating_sub(started.elapsed()))
+        {
+            log::warn!("OpenTelemetry: some logs may not be sent ({e}).");
         }
     }
     if let Some(rt) = a.runtime.take() {
@@ -436,6 +496,40 @@ impl<E: opentelemetry_sdk::metrics::exporter::PushMetricExporter>
 
     fn temporality(&self) -> opentelemetry_sdk::metrics::Temporality {
         self.inner.temporality()
+    }
+}
+
+/// ログの OTLP の exporter を包む ([`JuizExporter`] と同じ。BatchLogProcessor のスレッドも tokio の外)。
+/// 送れなかった警告は target が juiz_core::telemetry なので OTel には流さない (§9)
+#[derive(Debug)]
+struct JuizLogExporter<E: LogExporter> {
+    inner: E,
+    handle: tokio::runtime::Handle,
+    last_warned: Mutex<Option<Instant>>,
+}
+
+impl<E: LogExporter> LogExporter for JuizLogExporter<E> {
+    async fn export(&self, batch: LogBatch<'_>) -> OTelSdkResult {
+        let r = self.handle.block_on(self.inner.export(batch));
+        if let Err(e) = &r {
+            let mut last = match self.last_warned.lock() {
+                Ok(g) => g,
+                Err(p) => p.into_inner(),
+            };
+            if !last.is_some_and(|t| t.elapsed() < WARN_INTERVAL) {
+                *last = Some(Instant::now());
+                log::warn!("OpenTelemetry: failed to send logs ({e}). The same warning is shown at most once a minute.");
+            }
+        }
+        r
+    }
+
+    fn shutdown_with_timeout(&self, timeout: Duration) -> OTelSdkResult {
+        self.inner.shutdown_with_timeout(timeout)
+    }
+
+    fn set_resource(&mut self, resource: &Resource) {
+        self.inner.set_resource(resource)
     }
 }
 

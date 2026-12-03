@@ -21,6 +21,10 @@ pub(super) fn start(_s: &TelemetrySettings, _info: &ResourceInfo) {
 #[inline(always)]
 pub(super) fn shutdown() {}
 
+/// ログを OTel に流す (feature が無いので何もしない、§9)
+#[inline(always)]
+pub(super) fn forward_log(_record: &log::Record) {}
+
 /// Process ごとの span の名前と属性 (feature が無いので空)
 #[derive(Debug)]
 pub struct ProcessSpanInfo;

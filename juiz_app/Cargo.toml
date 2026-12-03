@@ -31,7 +31,7 @@ ipc-broker = ["juiz_core/ipc-broker"]
 # Python から juiz を起動する入口(juiz_app::python)。pip で入る juiz コマンドが使う(issue #88)。
 # libpython へのリンクは embed-python か juiz_core/extension-module で別に選ぶ。
 python-entry = ["juiz_core/python", "dep:pyo3"]
-# OpenTelemetry のトレースを OTLP/gRPC で送る (docs/spec/telemetry.md §3)。--otel か option.telemetry.enable: true で有効
+# OpenTelemetry のトレース・メトリクス・ログを OTLP/gRPC で送る (docs/spec/telemetry.md §3)。--otel か option.telemetry.enable: true で有効
 otel = ["juiz_core/otel"]
 # otel に加えて OTLP/HTTP (protobuf) でも送る (option.telemetry.protocol: http/protobuf)
 otel-http = ["juiz_core/otel-http"]

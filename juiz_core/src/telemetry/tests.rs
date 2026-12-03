@@ -201,6 +201,31 @@ fn resource_info_defaults() {
     assert_eq!(r.package_version.as_deref(), Some("1.2.0"));
 }
 
+#[test]
+fn juiz_logger_follows_the_level_of_env_logger() {
+    // OTel の有無によらず、段階は env_logger (RUST_LOG) のもの (§9)
+    let l = JuizLogger::new(
+        crate::env_logger::Builder::new()
+            .filter_level(log::LevelFilter::Warn)
+            .is_test(true)
+            .build(),
+    );
+    assert_eq!(l.filter(), log::LevelFilter::Warn);
+    let meta = |level| log::Metadata::builder().level(level).target("t").build();
+    assert!(log::Log::enabled(&l, &meta(log::Level::Warn)));
+    assert!(!log::Log::enabled(&l, &meta(log::Level::Info)));
+    // 橋が無くても落ちない
+    log::Log::log(
+        &l,
+        &log::Record::builder()
+            .level(log::Level::Warn)
+            .target("t")
+            .args(format_args!("w"))
+            .build(),
+    );
+    log::Log::flush(&l);
+}
+
 #[cfg(not(feature = "otel"))]
 #[test]
 fn noop_types_are_zero_sized() {
@@ -1762,5 +1787,180 @@ mod otel_spans {
             1
         );
         assert!(spans.iter().any(|s| s.name == "process.call o5both0"));
+    }
+
+    // ---- ログ (§9、Step 6 #716) ----
+
+    /// in-memory のログの exporter。本文・target・trace_id・span_id を溜める
+    #[derive(Debug, Clone, Default)]
+    struct LogCollector(Arc<Mutex<Vec<LogSeen>>>);
+
+    #[derive(Debug, Clone)]
+    struct LogSeen {
+        body: String,
+        target: String,
+        severity: Option<opentelemetry::logs::Severity>,
+        trace: Option<(opentelemetry::trace::TraceId, SpanId)>,
+    }
+
+    impl opentelemetry_sdk::logs::LogExporter for LogCollector {
+        async fn export(&self, batch: opentelemetry_sdk::logs::LogBatch<'_>) -> OTelSdkResult {
+            let mut v = self.0.lock().unwrap();
+            for (r, _) in batch.iter() {
+                v.push(LogSeen {
+                    body: match r.body() {
+                        Some(opentelemetry::logs::AnyValue::String(s)) => s.to_string(),
+                        other => format!("{other:?}"),
+                    },
+                    target: r.target().map(|t| t.to_string()).unwrap_or_default(),
+                    severity: r.severity_number(),
+                    trace: r.trace_context().map(|t| (t.trace_id, t.span_id)),
+                });
+            }
+            Ok(())
+        }
+    }
+
+    /// env_logger の段階を `level` にした JuizLogger
+    fn juiz_logger(level: log::LevelFilter) -> JuizLogger {
+        JuizLogger::new(
+            crate::env_logger::Builder::new()
+                .filter_level(level)
+                .is_test(true)
+                .build(),
+        )
+    }
+
+    fn emit(logger: &JuizLogger, target: &str, level: log::Level, msg: &str) {
+        log::Log::log(
+            logger,
+            &log::Record::builder()
+                .target(target)
+                .level(level)
+                .args(format_args!("{msg}"))
+                .build(),
+        );
+    }
+
+    /// ログの provider を置いて f を動かし、OTel に流れたログを返す
+    fn collect_logs(f: impl FnOnce()) -> Vec<LogSeen> {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let c = LogCollector::default();
+        let provider = opentelemetry_sdk::logs::SdkLoggerProvider::builder()
+            .with_simple_exporter(c.clone())
+            .build();
+        install_logger_provider(&provider);
+        f();
+        uninstall_logger_provider();
+        let _ = provider.shutdown();
+        let logs = c.0.lock().unwrap().clone();
+        logs
+    }
+
+    #[test]
+    fn log_in_a_process_span_has_its_trace_id_and_span_id() {
+        let logger = juiz_logger(log::LevelFilter::Info);
+        let p = new_inc("o6log0");
+        let mut spans = Vec::new();
+        let logs = collect_logs(|| {
+            let c = Collector::default();
+            let provider = SdkTracerProvider::builder()
+                .with_simple_exporter(c.clone())
+                .build();
+            install_tracer_provider(provider.clone());
+            {
+                let info = ProcessSpanInfo::new(
+                    &ProcessManifest::new("otel_inc").name("o6log0"),
+                    &p.identifier(),
+                );
+                let _span = process_span(&info, ProcessOperation::Call);
+                emit(&logger, "o6log_test", log::Level::Info, "inside");
+            }
+            emit(&logger, "o6log_test", log::Level::Info, "outside");
+            uninstall_tracer_provider();
+            let _ = provider.shutdown();
+            spans.extend(c.0.lock().unwrap().iter().cloned());
+        });
+        let span = spans
+            .iter()
+            .find(|s| s.name == "process.call o6log0")
+            .expect("process span");
+        let inside = logs.iter().find(|l| l.body == "inside").expect("inside");
+        assert_eq!(
+            inside.trace,
+            Some((span.span_context.trace_id(), span.span_context.span_id()))
+        );
+        assert_eq!(inside.target, "o6log_test");
+        assert_eq!(inside.severity, Some(opentelemetry::logs::Severity::Info));
+        // span の外のログには付けない
+        let outside = logs.iter().find(|l| l.body == "outside").expect("outside");
+        assert_eq!(outside.trace, None);
+    }
+
+    #[test]
+    fn log_follows_the_level_of_env_logger() {
+        // OTel に流す段階は env_logger (RUST_LOG) と同じ (§9)
+        let logger = juiz_logger(log::LevelFilter::Warn);
+        let logs = collect_logs(|| {
+            emit(&logger, "o6level_test", log::Level::Warn, "warn");
+            emit(&logger, "o6level_test", log::Level::Info, "info");
+            emit(&logger, "o6level_test", log::Level::Debug, "debug");
+        });
+        let bodies: Vec<&str> = logs.iter().map(|l| l.body.as_str()).collect();
+        assert_eq!(bodies, ["warn"]);
+    }
+
+    #[test]
+    fn logs_of_opentelemetry_itself_are_not_forwarded() {
+        // OTel の SDK・exporter・juiz の telemetry のログは流さない (§9)
+        let logger = juiz_logger(log::LevelFilter::Trace);
+        let logs = collect_logs(|| {
+            for t in [
+                "opentelemetry_sdk::logs",
+                "opentelemetry_otlp",
+                "juiz_core::telemetry::otel",
+                "tonic::transport",
+                "h2::codec",
+                "hyper_util::client",
+                "o6excl_test",
+            ] {
+                emit(&logger, t, log::Level::Warn, t);
+            }
+        });
+        let bodies: Vec<&str> = logs.iter().map(|l| l.body.as_str()).collect();
+        assert_eq!(bodies, ["o6excl_test"]);
+        assert!(!super::super::logs::is_excluded("h2o"));
+        assert!(!super::super::logs::is_excluded("juiz_core::processes"));
+    }
+
+    #[test]
+    fn no_logs_are_forwarded_without_the_provider() {
+        let logger = juiz_logger(log::LevelFilter::Info);
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        assert!(!logging_on());
+        // 橋が無ければ env_logger にだけ書く (落ちない)
+        emit(&logger, "o6none_test", log::Level::Info, "x");
+    }
+
+    #[test]
+    fn logs_option_decides_whether_the_bridge_is_installed() {
+        let _s = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let conf = |logs: bool| {
+            jvalue!({"option": {"telemetry": {
+                "enable": true, "traces": false, "metrics": false, "logs": logs,
+                "endpoint": "http://127.0.0.1:9"
+            }}})
+        };
+        // logs: false (既定) なら橋を付けない
+        let s = init(&conf(false), "u6").unwrap().unwrap();
+        assert!(s.enable && !s.logs);
+        assert!(!logging_on());
+        shutdown();
+        // logs: true なら付け、shutdown で外す
+        let s = init(&conf(true), "u6").unwrap().unwrap();
+        assert!(s.logs);
+        assert!(logging_on());
+        shutdown();
+        assert!(!logging_on());
     }
 }
