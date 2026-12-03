@@ -1266,7 +1266,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_app"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -1291,7 +1291,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1305,6 +1305,7 @@ dependencies = [
  "libloading",
  "mdns-sd",
  "opentelemetry",
+ "opentelemetry-appender-log",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "pyo3",
@@ -1327,7 +1328,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_idl"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -1339,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_macro"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "litrs",
@@ -1365,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_pkg"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "clap",
  "juiz_idl",
@@ -1377,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_py"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "juiz_app",
  "juiz_core",
@@ -1386,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_sdk"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1405,7 +1406,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_std_types"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "juiz_idl",
  "juiz_sdk",
@@ -1413,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_types"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.22.1",
  "regex",
@@ -1425,7 +1426,7 @@ dependencies = [
 
 [[package]]
 name = "juiz_webui"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "rust-embed",
 ]
@@ -1667,6 +1668,16 @@ dependencies = [
  "js-sys",
  "pin-project-lite",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opentelemetry-appender-log"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d9474deaad8fa3a1e1dcd4d7338e0cabd32abf2a06ccdb7c4b6e7fd104470c7"
+dependencies = [
+ "log",
+ "opentelemetry",
 ]
 
 [[package]]
