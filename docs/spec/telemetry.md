@@ -47,7 +47,7 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 - OTLP/HTTP のクライアントは自分で書かない。opentelemetry-otlp の `hyper-client` で、juiz にある hyper 1 を使って送る。reqwest の 2 つ目の版が入らないことを Step 1 で確かめる。入るなら、`otel-http` のときだけ重複を受け入れ、Step 1 の PR に書く。
 - 版は 2026-11-30 時点の `opentelemetry*` 0.33 系(MSRV 1.75)。1.0 前で API が変わりうるので、版はワークスペースの `Cargo.toml` で 1 か所にそろえる。
 - juiz_app(`juiz` コマンド)・juiz の Python の wheel(juiz-cli)にも同じ名前の feature を通す。
-- 依存は使う Step で足す。Step 1(#711)で入れたのは `opentelemetry`・`opentelemetry_sdk`・`opentelemetry-otlp` の `trace` だけ。Step 5(#715)で 3 つに `metrics` の feature を足した(新しいクレートは増えない)。`logs` の feature と `opentelemetry-appender-log` は Step 6 で足す。
+- 依存は使う Step で足す。Step 1(#711)で入れたのは `opentelemetry`・`opentelemetry_sdk`・`opentelemetry-otlp` の `trace` だけ。Step 5(#715)で 3 つに `metrics` の feature を足した(新しいクレートは増えない)。Step 6(#716)で 3 つに `logs` の feature を足し、`opentelemetry-appender-log`(`default-features = false`)を足した(増えたクレートはこの 1 つだけ)。
 - 増える依存(Step 1、`cargo tree -e normal`): `otel` で 23 クレート(opentelemetry 3 つと opentelemetry-proto、tonic 3 つ、prost 3 つ、rand 0.9 とその仲間、thiserror 2 など)。`otel-http` は、さらに `opentelemetry-http` の 1 つだけ。hyper・h2・tower・tokio は juiz にあるものを使い、reqwest の 2 つ目の版は入らない。
 
 ### 3.2 薄い口 `juiz_core::telemetry`
@@ -113,6 +113,13 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 
   - `process_span`・`broker_client_span`・`broker_server_span` は、メトリクス(§8.2 の時間)も測る。トレースを作らないとき(`traces: false`、`ec_spans: off` の EC の下)もメトリクスだけは取る。
   - `ExecutionContextCore` に口のフィールドを 1 つ足したので、EC のプラグイン(ecs/timer_ec など)はこの版の juiz_core でビルドし直す(EC のプラグインは Rust の ABI で型を渡すので、もともと同じ版でビルドする決まり)。口は trait object なので、feature `otel` の無いプラグインでも形は変わらず、プラグインの中から呼んでもホストのコードが動く。
+
+- Step 6(#716)で足した口:
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `JuizLogger` / `init_logger()` | juiz の大域のロガー(§9)。env_logger に書き、ログを流しているときは OTel にも流す。juiz_app は `env_logger::try_init` の代わりに `init_logger` を呼ぶ。feature によらずある |
+  | `install_logger_provider(&provider)` / `uninstall_logger_provider()` / `logging_on()` | テストで provider を直接渡す口と、今流しているか(feature `otel` のときだけ) |
 
 - feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
@@ -206,7 +213,7 @@ OTel の標準の環境変数も効く。優先の順は次のとおり(上が�
 
 - System の起動の初め(ブローカーを立てる前)に provider を作り、OTel の大域の provider に置く。ログの橋(§9)も同じときに付ける。
 - span・ログは BatchSpanProcessor・BatchLogProcessor、メトリクスは PeriodicReader で、別のスレッドからまとめて送る。呼び出しの道筋で送らない。
-  - `traces: false` ならトレースの provider を、`metrics: false` ならメトリクスの provider を作らない。両方 false なら何も作らない(Step 5 で決めた)。
+  - `traces: false` ならトレースの provider を、`metrics: false` ならメトリクスの provider を、`logs: false` ならログの provider を作らない。3 つとも false なら何も作らない(Step 5・6 で決めた)。
   - メトリクスの exporter も span と同じく、exporter 用の tokio の runtime の上で送る。送れなかったときの警告も §10.3 のとおり 1 分に 1 回まで。temporality は opentelemetry-otlp の既定(cumulative)。
 - System を止めるとき(Ctrl-C など)は、ブローカーを止めた後に provider を flush して閉じる。flush は合わせて 5 秒で打ち切る。打ち切ったら警告を 1 回出して終わる。
 - 1 つのプロセスに System は 1 つ。同じプロセスで provider を 2 度作らない(テストでは in-memory の provider を直接渡す口を薄い口に用意する)。
@@ -499,6 +506,16 @@ Step 5(#715)で決めた細かいところ:
 - juiz_app の `try_init`(`juiz_app/src/lib.rs`)の前後で env_logger と橋を 1 つのロガーにまとめる。`log` は大域のロガーが 1 つなので、両方へ配るロガーを juiz が持つ。
 - OTel の SDK そのものが出すログ(exporter の失敗など)を OTel のログに流してはならない(送れないときに回り続けるため)。
 
+Step 6(#716)で決めた細かいところ:
+
+- 大域のロガーは juiz_core の `telemetry::JuizLogger`(§3.2)。env_logger の `Logger` を中に持ち、env_logger の段階(`RUST_LOG`)を通ったログだけを、env_logger に書いた後で OTel の橋にも渡す。橋は `option.telemetry.logs: true` で初期化(§4.6)したときに付け、終了で外す。橋が無いときは atomic な bool 1 つを見て戻る。
+- ロガーは起動の初め(conf を読む前)に置くが、OTel に流すのは橋を付けた後(System の起動の初め)からのログだけ。その前のログは env_logger にだけ出る。
+- trace_id・span_id は OTel の SDK が流すときの `Context::current()` から付ける。Process・Connection・Topic・ブローカーの span は持っている間そのスレッドの文脈になる(§6・§7.6)ので、その中のログに付く。サンプルしなかった span の中のログにも付く(flags は `sampled` でない)。span の外のログには付けない。
+- 流さないもの: target が `opentelemetry`・`juiz_core::telemetry`・`tonic`・`h2`・`hyper`・`tower`・`reqwest` で始まるログ(OTel の SDK・exporter・その下の通信と、juiz の telemetry の警告。exporter の送れなかった警告もここ)、exporter の runtime のスレッド(`juiz_otel`)のログ、橋に渡している最中に出たログ。
+- 送り方は span と同じ: BatchLogProcessor(間隔・上限は `OTEL_BLRP_*`)、exporter の tokio の runtime の上で送り、送れなかった警告は 1 分に 1 回まで(§10.3)。OTLP/HTTP の道は `/v1/logs`。
+- ログの属性: severity は `log` の段階(Error・Warn・Info・Debug・Trace)、本文はメッセージ、target は `log` の target。instrumentation scope の名前は `opentelemetry-appender-log` の既定(空)。ファイル名・行番号は付けない(appender の `experimental_metadata_attributes` は入れない)。
+- 範囲外: プラグイン(Rust の cdylib・C++・Zig)と言語の SDK(Python・Haskell)の中のログ。プラグインは自分の `log` の大域のロガー(env_logger)を持ち、ホストのロガーを通らないため。
+
 ## 10. 失敗とコスト
 
 ### 10.1 呼び出しの道筋のコスト
@@ -526,7 +543,7 @@ Step 5(#715)で決めた細かいところ:
 | 3 | 2 つの System を HTTP でつなぎ、呼んだ側と呼ばれた側が 1 本のトレースになる | juiz_core の統合テスト(`tests/integration`) |
 | 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`・長すぎる `tracestate`・応答の `trace` を読まないこと(Step 4 で入れた: juiz_sdk の `frame::tests::trace_key_in_the_header`、`telemetry::tests::otel_spans::frame_trace_*`)。IPC と local の伝播(統合テスト `brokers::ipc_telemetry`)。broker_suite に伝播の確かめ(feature `otel` の `telemetry::check_trace_propagation`・`remote::trace_propagates`)を足し、tcp_test_broker(feature `otel`)で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本(juiz の rev を上げるときに足す) | juiz_sdk・juiz_core・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
 | 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方(Step 5 で入れた: `telemetry::tests::otel_spans` の `process_duration_*`・`ec_metrics_*`・`ec_holder_with_timer_ec_records_metrics`・`ec_spans_*`・`remote_call_in_overrun_cycle_is_not_sampled`・`broker_metrics_*`・`frame_size_*`・`topic_publish_and_push_failures_are_counted`)。1 kHz の EC の周期への影響はベンチマーク `bench::telemetry::bench_telemetry_ec_1khz` で測り、PR に書く | juiz_core の単体テスト |
-| 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない | juiz_core の単体テスト |
+| 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない(Step 6 で入れた: `telemetry::tests::juiz_logger_follows_the_level_of_env_logger`、`telemetry::tests::otel_spans` の `log_in_a_process_span_has_its_trace_id_and_span_id`・`log_follows_the_level_of_env_logger`・`logs_of_opentelemetry_itself_are_not_forwarded`・`no_logs_are_forwarded_without_the_provider`・`logs_option_decides_whether_the_bridge_is_installed`) | juiz_core の単体テスト |
 
 collector を立てたテスト(docker)は CI に入れない。Step 7 で手で確かめ、画面の写しを残す。
 

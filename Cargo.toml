@@ -49,9 +49,10 @@ litrs = "0.4.1"
 log = "0.4.20"
 mopa = "0.2.2"
 # OpenTelemetry (docs/spec/telemetry.md §3、juiz_core の feature otel / otel-http)。1.0 前なので版はここ 1 か所でそろえる
-opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
-opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
-opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "grpc-tonic"] }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs", "grpc-tonic"] }
+opentelemetry-appender-log = { version = "0.33.1", default-features = false }
 
 
 

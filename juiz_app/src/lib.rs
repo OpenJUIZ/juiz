@@ -43,7 +43,7 @@ use crate::transformations::{on_anchor, on_transform, AnchorSubCommands, Transfo
 use crate::types::{on_type, TypeSubCommands};
 use juiz_core::prelude::*;
 use juiz_core::utils::yaml_conf_load;
-use juiz_core::{env_logger, log};
+use juiz_core::log;
 use std::ffi::OsString;
 
 use clap::{Parser, Subcommand};
@@ -840,7 +840,8 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let _ = env_logger::try_init();
+    // env_logger に加えて、option.telemetry.logs: true のときは OpenTelemetry にも流す (docs/spec/telemetry.md §9)
+    let _ = juiz_core::telemetry::init_logger();
     let args = match Args::try_parse_from(args) {
         Ok(args) => args,
         Err(e) => {

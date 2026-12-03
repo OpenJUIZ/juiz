@@ -6,7 +6,7 @@
 # CI では test-linux.yml の otel ジョブがこれを実行する (issue #711)。collector は立てない (telemetry.md §11)。
 #
 #   1. juiz_core (feature otel) の単体テストのうち telemetry:: (in-memory の exporter で Process・Connection・Topic の span、
-#      EC の周期の span とメトリクスを確かめる、issue #715)
+#      EC の周期の span とメトリクス (issue #715)、ログの trace_id・span_id (issue #716) を確かめる)
 #   2. juiz_core (feature otel) の統合テストのうち brokers::http_telemetry (2 つの System を HTTP でつなぐ、issue #713)
 #      と brokers::ipc_telemetry (IPC の JZF1 フレームの trace と local ブローカー、issue #714)
 #   3. C ABI のブローカー (tcp_test_broker、feature otel) でフレームの trace が届くこと (juiz_broker_suite::telemetry、issue #714)
