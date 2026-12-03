@@ -15,7 +15,7 @@ name = "juiz"
 path = "src/bin/juiz/main.rs"
 
 [features]
-default = ["embed-python", "swagger-ui", "webui", "ipc-broker"]
+default = ["embed-python", "swagger-ui", "webui", "ipc-broker", "otel"]
 # Python の Process などを読み込む。Python を使わないなら
 # cargo install juiz_app --no-default-features で libpython なしのバイナリになる。
 embed-python = ["juiz_core/embed-python"]
@@ -31,7 +31,8 @@ ipc-broker = ["juiz_core/ipc-broker"]
 # Python から juiz を起動する入口(juiz_app::python)。pip で入る juiz コマンドが使う(issue #88)。
 # libpython へのリンクは embed-python か juiz_core/extension-module で別に選ぶ。
 python-entry = ["juiz_core/python", "dep:pyo3"]
-# OpenTelemetry のトレース・メトリクス・ログを OTLP/gRPC で送る (docs/spec/telemetry.md §3)。--otel か option.telemetry.enable: true で有効
+# OpenTelemetry のトレース・メトリクス・ログを OTLP/gRPC で送る (docs/spec/telemetry.md §3)。--otel か option.telemetry.enable: true で有効。
+# cargo install juiz_app で入る juiz にも入れる (§3.3、issue #717)。有効にするまで何も送らない
 otel = ["juiz_core/otel"]
 # otel に加えて OTLP/HTTP (protobuf) でも送る (option.telemetry.protocol: http/protobuf)
 otel-http = ["juiz_core/otel-http"]

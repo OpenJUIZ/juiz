@@ -129,6 +129,15 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 - `otel-http` は配布物に入れない(必要な人はソースからビルドする)。Step 1 で測った大きさの増え方を見て、Step 7 で見直してよい。
 - feature を入れたことによるバイナリの大きさ・ビルド時間・`process call` 1 回あたりの増え方(有効・無効、サンプルする・しない)は Step 1 で測り、その PR に書く。
 
+Step 7(#717)で決めたこと:
+
+- `cargo install juiz_app` で入る `juiz` を「リリースのバイナリ」とみなし、juiz_app の既定の feature に `otel` を足した。外すときは `--no-default-features` で他の feature を並べる。
+- pip の juiz-cli は、`juiz-wheels.yml` の maturin に `--features naming-mdns,otel` を渡す。スモークテスト(`bindings/juiz_py/tests/smoke_test.py` の `check_otel`)で `--otel` で起動し、exporter を作ったログ(`OpenTelemetry traces, metrics sent to ...`)が出ること、feature が無い警告が出ないことを確かめる。collector は立てない。
+- `otel-http` は Step 1 の測定(増えるクレートは `opentelemetry-http` 1 つ)を見ても入れない。OTLP/HTTP しか受けない collector は少なく、gRPC で足りるため。必要な人はソースからビルドする。
+- ワークスペースをまとめてビルドすると(`scripts/test.sh`)feature の統合で juiz_core にも `otel` が入る。feature が無いときのテストは `scripts/test-otel.sh` の初めに `-p juiz_core` だけで回す。
+- 大きさ・ビルド時間は Step 1 の測定のまま(`juiz` が +1.8 MB・+4%、ビルド時間は差が見えない)。
+- 公式サイトの手順は openjuiz.github.io の「OpenTelemetry で見る」(guides/opentelemetry)。docker compose で OTel Collector・Jaeger・Prometheus を立てる例を載せた(collector・Jaeger は同梱しない、§14)。手で確かめた画面の写しは PR に付けた。
+
 ## 4. 有効にする方法
 
 ### 4.1 conf
@@ -545,7 +554,7 @@ Step 6(#716)で決めた細かいところ:
 | 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方(Step 5 で入れた: `telemetry::tests::otel_spans` の `process_duration_*`・`ec_metrics_*`・`ec_holder_with_timer_ec_records_metrics`・`ec_spans_*`・`remote_call_in_overrun_cycle_is_not_sampled`・`broker_metrics_*`・`frame_size_*`・`topic_publish_and_push_failures_are_counted`)。1 kHz の EC の周期への影響はベンチマーク `bench::telemetry::bench_telemetry_ec_1khz` で測り、PR に書く | juiz_core の単体テスト |
 | 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない(Step 6 で入れた: `telemetry::tests::juiz_logger_follows_the_level_of_env_logger`、`telemetry::tests::otel_spans` の `log_in_a_process_span_has_its_trace_id_and_span_id`・`log_follows_the_level_of_env_logger`・`logs_of_opentelemetry_itself_are_not_forwarded`・`no_logs_are_forwarded_without_the_provider`・`logs_option_decides_whether_the_bridge_is_installed`) | juiz_core の単体テスト |
 
-collector を立てたテスト(docker)は CI に入れない。Step 7 で手で確かめ、画面の写しを残す。
+collector を立てたテスト(docker)は CI に入れない。Step 7 で手で確かめ、画面の写しを残した(#717 の PR)。配布物に `otel` が入っていることは wheel のスモークテストで確かめる(§3.3)。
 
 ## 12. 互換性
 
