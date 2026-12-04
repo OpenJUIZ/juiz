@@ -481,7 +481,9 @@ impl System {
             log::info!("ブローカ({type_name:})を停止します。");
             let _ = broker.lock_mut()?.stop()?;
         }
-        // ブローカーを止めた後に、送り残しの span を flush して閉じる (docs/spec/telemetry.md §4.6)
+        // ブローカーを止めた後に、送り残しの span を flush して閉じる (docs/spec/telemetry.md §4.6)。
+        // Python の Process の中の span (opentelemetry-python) も送らせる (§6.7、#718)
+        crate::plugin::flush_python_telemetry();
         crate::telemetry::shutdown();
         Ok(())
     }

@@ -1155,6 +1155,18 @@ impl TraceContext {
         }
     }
 
+    /// この文脈の span を `traceparent`・`tracestate` にして `set(名前, 値)` に渡す (§7.1)。
+    /// 言語の SDK の中へ文脈を渡すときに使う (§6.7、Step 8)。
+    /// 空・span が無い (EC の下で span を作らないときなど) ときは何も渡さない。
+    /// サンプルしない文脈でも書く。`ec_spans: overrun` の周期の中では、サンプルの印を 0 にして渡す (§6.5)
+    pub fn inject(&self, set: impl FnMut(&str, String)) {
+        if let Some(cx) = &self.0 {
+            if cx.span().span_context().is_valid() {
+                inject_context(cx, set);
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn is_empty_for_test(&self) -> bool {
         self.0.is_none()
@@ -1247,22 +1259,27 @@ impl BrokerSpan {
     /// `ec_spans: overrun` の周期の中では、サンプルの印を 0 にして渡す (§6.5)
     pub fn inject(&self, set: impl FnMut(&str, String)) {
         if let Some((cx, _)) = &self.active {
-            let mut set = set;
-            if EC_CYCLE.with(|c| c.get()) == CycleMode::Overrun {
-                let sc = cx.span().span_context().clone();
-                let unsampled = SpanContext::new(
-                    sc.trace_id(),
-                    sc.span_id(),
-                    sc.trace_flags().with_sampled(false),
-                    false,
-                    sc.trace_state().clone(),
-                );
-                let cx = Context::new().with_remote_span_context(unsampled);
-                TraceContextPropagator::new().inject_context(&cx, &mut FnInjector(&mut set));
-            } else {
-                TraceContextPropagator::new().inject_context(cx, &mut FnInjector(&mut set));
-            }
+            inject_context(cx, set);
         }
+    }
+}
+
+/// `cx` の span の文脈を `traceparent`・`tracestate` にして `set(名前, 値)` に渡す。
+/// span が無効なら何も渡さない。`ec_spans: overrun` の周期の中では、サンプルの印を 0 にする (§6.5)
+fn inject_context(cx: &Context, mut set: impl FnMut(&str, String)) {
+    if EC_CYCLE.with(|c| c.get()) == CycleMode::Overrun {
+        let sc = cx.span().span_context().clone();
+        let unsampled = SpanContext::new(
+            sc.trace_id(),
+            sc.span_id(),
+            sc.trace_flags().with_sampled(false),
+            false,
+            sc.trace_state().clone(),
+        );
+        let cx = Context::new().with_remote_span_context(unsampled);
+        TraceContextPropagator::new().inject_context(&cx, &mut FnInjector(&mut set));
+    } else {
+        TraceContextPropagator::new().inject_context(cx, &mut FnInjector(&mut set));
     }
 }
 

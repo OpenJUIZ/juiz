@@ -7,7 +7,7 @@ mod http_concurrency;
 mod http_image;
 mod http_router;
 #[cfg(feature = "otel")]
-mod http_telemetry;
+pub(crate) mod http_telemetry;
 #[cfg(feature = "otel")]
 mod ipc_telemetry;
 #[cfg(feature = "ipc-broker")]
