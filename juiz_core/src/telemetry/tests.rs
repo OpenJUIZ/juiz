@@ -738,6 +738,44 @@ mod otel_spans {
         assert_eq!(children[1].parent_span_id, SpanId::INVALID);
     }
 
+    /// 言語の SDK へ渡す文脈 (§6.7、Step 8 #718): Process の中では今の span を、外では何も書かない
+    #[test]
+    fn trace_context_injects_the_current_span() {
+        static SEEN: Mutex<Vec<HashMap<String, String>>> = Mutex::new(Vec::new());
+        fn body(_: CapsuleMap) -> JuizResult<Capsule> {
+            let mut h = HashMap::new();
+            TraceContext::current().inject(|k, v| {
+                h.insert(k.to_owned(), v);
+            });
+            SEEN.lock().unwrap().push(h);
+            Ok(jvalue!(0).into())
+        }
+        let m = ProcessManifest::new("otel_inject").name("o5inject").use_memo(false);
+        let p = ProcessPtr::new(process_new(m, body).unwrap());
+        let spans = collect(Sampler::AlwaysOn, "o5inject", || {
+            p.lock().unwrap().call(CapsuleMap::new()).unwrap();
+            // 外 (span が無い) では書かない
+            let mut outside = HashMap::new();
+            TraceContext::current().inject(|k, v| {
+                outside.insert(k.to_owned(), v);
+            });
+            assert!(outside.is_empty(), "{outside:?}");
+        });
+        let s = find(&spans, "process.call o5inject");
+        let seen = SEEN.lock().unwrap().pop().expect("body is called");
+        assert_eq!(
+            seen.get("traceparent").map(String::as_str),
+            Some(
+                format!(
+                    "00-{}-{}-01",
+                    s.span_context.trace_id(),
+                    s.span_context.span_id()
+                )
+                .as_str()
+            )
+        );
+    }
+
     #[test]
     fn no_connection_span_inside_ec_scope() {
         let a = new_inc("o6eca");

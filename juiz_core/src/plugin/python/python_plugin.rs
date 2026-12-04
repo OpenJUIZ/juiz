@@ -851,7 +851,8 @@ pub fn python_process_call(
     pytuple: pyo3::Bound<PyTuple>,
 ) -> JuizResult<Capsule> {
     log::trace!("【呼出】python_process_call()");
-    match entry_point.call1(py, pytuple) {
+    // 呼ぶ間だけ juiz の Process の span を opentelemetry-python の文脈にする (docs/spec/telemetry.md §6.7、#718)
+    match super::telemetry::with_trace_context(py, || entry_point.call1(py, pytuple)) {
         Ok(v) => Ok(pyany_to_capsule(v.bind(py))?),
         Err(e) => {
             let trace_str = e

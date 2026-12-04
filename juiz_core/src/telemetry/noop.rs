@@ -155,6 +155,9 @@ impl TraceContext {
     pub fn attach(self) -> TraceContextGuard {
         TraceContextGuard
     }
+
+    #[inline(always)]
+    pub fn inject(&self, _set: impl FnMut(&str, String)) {}
 }
 
 /// [`TraceContext::attach`] の戻り値 (feature が無いので空)

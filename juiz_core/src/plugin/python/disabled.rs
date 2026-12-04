@@ -71,3 +71,6 @@ impl PythonPlugin {
         Err(python_disabled_error(&self.path))
     }
 }
+
+/// Python が無いので何もしない (python/telemetry.rs の flush と同じ口)
+pub fn flush_telemetry() {}

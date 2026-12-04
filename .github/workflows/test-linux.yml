@@ -237,6 +237,10 @@ jobs:
           key: otel-python${{ steps.setup-python.outputs.python-version }}
           save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') }}
 
+      # Python の Process の中の span のテスト(plugins::python::telemetry、issue #718)で使う。pillow は pyjuiz が読み込む
+      - name: Install opentelemetry-python
+        run: python -m pip install pillow opentelemetry-api opentelemetry-sdk
+
       - name: Build & test
         run: scripts/test-otel.sh --verbose
 

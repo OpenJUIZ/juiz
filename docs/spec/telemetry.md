@@ -121,6 +121,13 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
   | `JuizLogger` / `init_logger()` | juiz の大域のロガー(§9)。env_logger に書き、ログを流しているときは OTel にも流す。juiz_app は `env_logger::try_init` の代わりに `init_logger` を呼ぶ。feature によらずある |
   | `install_logger_provider(&provider)` / `uninstall_logger_provider()` / `logging_on()` | テストで provider を直接渡す口と、今流しているか(feature `otel` のときだけ) |
 
+- Step 8(#718)で足した口:
+
+  | 口 | 中身 |
+  | --- | --- |
+  | `TraceContext::inject(\|名前, 値\|)` | 文脈の span を `traceparent`・`tracestate` にして渡す(§7.1)。言語の SDK の中へ渡すとき(§6.7)に使う。空・span が無いときは何も渡さない。`ec_spans: overrun` の周期の中ではサンプルしない印にする。feature が無ければ何もしない |
+  | `plugin::python` の `with_trace_context` / `flush_python_telemetry` | Python の関数を呼ぶ間だけ文脈を opentelemetry-python に attach する / 止めるときに Python の provider を flush する(§6.7)。juiz_core の中だけで使う |
+
 - feature があって有効にしていないときは、OTel の provider を見に行く前に、juiz の持つ印(atomic な bool 1 つ)で戻る。§10.1 の「測ってわからない程度」をこれで満たす。
 
 ### 3.3 配布
@@ -390,6 +397,23 @@ Step 5(#715)で決めた細かいところ:
 - `server.address`・`server.port` は HTTP のときだけ付ける。IPC は住所とポートを持たず(名前だけ)、C ABI のブローカー(qmp・zenoh・ros2 など)は名前の形をプラグインが決める(ros2 は `<instance>:<domain_id>`)ので、ホストは付けない(Step 4 で決めた)。
 - IPC の `create` / `shm` / `attach`(共有メモリの領域を渡す要求、large-data.md §6.6)は振り分けに回さないので、SERVER span を作らない。
 
+### 6.7 言語の SDK の中の span(Python)
+
+Python の Process の中で opentelemetry-python の API で作った span を、juiz の Process の span(§6.2)の子にする(Step 8、#718)。
+
+```text
+process.call detect0      (juiz が作る。juiz の exporter で送る)
+  └ yolo.infer            (Python の中で opentelemetry-python が作る。Python の SDK の exporter で送る)
+```
+
+- juiz は Python の関数(Process・ContainerProcess の本体)を呼ぶ間だけ、今の文脈(§7.6 の `Context::current()`、ふつうは §6.2 の Process の span)を `traceparent`・`tracestate`(§7.1)にして、opentelemetry-python の文脈(`opentelemetry.context`、contextvars)に attach する。関数から戻ったら detach する。読むのは W3C Trace Context の propagator(`TraceContextTextMapPropagator`)で、利用者が大域の propagator を変えていても使わない。
+- 中で作った span は remote の親を持つ子になり、同じ trace_id になる。サンプルするかは、Python の SDK が ParentBased(既定)なら juiz の印に従う。`ec_spans: overrun` の周期の中では、ほかの System へ運ぶとき(§6.5)と同じく、サンプルしない印で渡す。
+- Python の中の span を送るのは Python の SDK。juiz は Python の TracerProvider・exporter を作らない。利用者が Process のファイル(読み込まれるときに 1 度動く)などで opentelemetry-sdk の TracerProvider を作り、送り先と `service.name` を決める。juiz と同じ collector に送れば、Jaeger などで 1 本のトレースに見える。
+- 渡すのは、OTel を有効にしていて(§4)今の文脈に span があるときだけ。feature `otel` が無い・有効にしていない・EC の下で span を作らない(§6.5 `off`)ときは、Python のモジュールを探しにも行かない。
+- Python に opentelemetry-api が入っていなければ、最初の 1 回に info のログを出して、あとは何もしない(結果を覚える。途中で入れたら juiz を起動し直す)。attach に失敗したら debug のログを出して、文脈を渡さずに呼ぶ。どちらも Process の呼び出しは失敗にしない。
+- juiz_app(Python を埋め込む、feature `embed-python`)は、終わるときに Python の atexit が動かないので、System を止めるとき(§4.6 の flush の前)に、opentelemetry-python の大域の TracerProvider の `force_flush(timeout_millis=5000)` を呼ぶ。Python に文脈を渡したことが無ければ呼ばない。pip の juiz(extension-module)は Python が終わるときに opentelemetry-python が自分で flush するので呼ばない。大域の provider を使わず自分で作った provider は、利用者が flush する。
+- 範囲外: Python の Container の作成(factory)の中の span、Python の Process の中から juiz の別の Process を呼ぶとき(プロキシ・ブローカー越し)に Python の span を親にすること(juiz の側は呼んだ Process の span の文脈のまま続く)、Python 以外の言語の SDK(§14)。
+
 ## 7. 文脈の運び方
 
 ### 7.1 形式
@@ -553,6 +577,7 @@ Step 6(#716)で決めた細かいところ:
 | 4 | `trace` キーの読み書き、古いヘッダ(`trace` 無し)・壊れた `traceparent`・長すぎる `tracestate`・応答の `trace` を読まないこと(Step 4 で入れた: juiz_sdk の `frame::tests::trace_key_in_the_header`、`telemetry::tests::otel_spans::frame_trace_*`)。IPC と local の伝播(統合テスト `brokers::ipc_telemetry`)。broker_suite に伝播の確かめ(feature `otel` の `telemetry::check_trace_propagation`・`remote::trace_propagates`)を足し、tcp_test_broker(feature `otel`)で回す。qmp・zenoh はそれぞれのリポジトリの CI で 1 本(juiz の rev を上げるときに足す) | juiz_sdk・juiz_core・`brokers/broker_suite`・juiz_qmp_broker・juiz_zenoh_broker |
 | 5 | in-memory の metric reader で §8.2 の名前・単位・属性。EC の超過の数え方(Step 5 で入れた: `telemetry::tests::otel_spans` の `process_duration_*`・`ec_metrics_*`・`ec_holder_with_timer_ec_records_metrics`・`ec_spans_*`・`remote_call_in_overrun_cycle_is_not_sampled`・`broker_metrics_*`・`frame_size_*`・`topic_publish_and_push_failures_are_counted`)。1 kHz の EC の周期への影響はベンチマーク `bench::telemetry::bench_telemetry_ec_1khz` で測り、PR に書く | juiz_core の単体テスト |
 | 6 | ログに trace_id・span_id が付く。`logs: false` で橋が付かない(Step 6 で入れた: `telemetry::tests::juiz_logger_follows_the_level_of_env_logger`、`telemetry::tests::otel_spans` の `log_in_a_process_span_has_its_trace_id_and_span_id`・`log_follows_the_level_of_env_logger`・`logs_of_opentelemetry_itself_are_not_forwarded`・`no_logs_are_forwarded_without_the_provider`・`logs_option_decides_whether_the_bridge_is_installed`) | juiz_core の単体テスト |
+| 8 | Python の Process の中で opentelemetry-sdk が作った span の親が juiz の Process の span で、同じ trace_id。外の span の中から呼んでも同じトレースに続く。OTel を使っていないときは渡さない(Step 8 で入れた: 統合テスト `plugins::python::telemetry`、`telemetry::tests::otel_spans::trace_context_injects_the_current_span`)。Python に opentelemetry-sdk が無ければ統合テストは飛ばす(`scripts/test-otel.sh` は `JUIZ_TEST_OTEL_PYTHON=1` で、飛ばさず失敗にする) | juiz_core の単体テスト・統合テスト |
 
 collector を立てたテスト(docker)は CI に入れない。Step 7 で手で確かめ、画面の写しを残した(#717 の PR)。配布物に `otel` が入っていることは wheel のスモークテストで確かめる(§3.3)。
 
@@ -575,7 +600,7 @@ collector を立てたテスト(docker)は CI に入れない。Step 7 で手で
 | 5 | #715 | メトリクス、EC の span(`ec_spans`) | §6.5・§8 |
 | 6 | #716 | ログ | §9 |
 | 7 | #717 | 配布(リリース・pip に `otel`)と公式サイトの手順(docker compose で collector + Jaeger) | §3.3 |
-| 8(任意) | #718 | 言語の SDK: Python の Process の中の span を juiz の span の子にする | §14 |
+| 8(任意) | #718 | 言語の SDK: Python の Process の中の span を juiz の span の子にする | §6.7 |
 
 Step 1〜4 でトレースが一通りそろい、4 の後で一度区切って版を出す(Q1)。5・6 は 1 の後ならどの順でもよい。
 
@@ -588,5 +613,5 @@ EC の span(§6.5)は周期の数字と同じ場所を触るので Step 5 で入
 - `log` から `tracing` への乗り換え。
 - baggage の伝播。
 - ROS 2 の topic・service の先への伝播、ROS 2 の中のトレース(ros2_tracing)との結合(§7.5)。
-- 言語の SDK(Python・C++・Haskell・Zig)の中や、Rust プラグインの中で作った span を juiz の span につなぐこと。Python は Step 8(任意)で、ほかは要望が出てから。
+- 言語の SDK(C++・Haskell・Zig)の中や、Rust プラグインの中で作った span を juiz の span につなぐこと。要望が出てから。Python は Step 8(#718)で入れた(§6.7)。
 - 引数・戻り値の中身を span やログに記録すること。
