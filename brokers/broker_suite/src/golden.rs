@@ -143,7 +143,9 @@ pub fn capsule_json(c: &CapsulePtr) -> Value {
     }
     if c.is_image().unwrap_or(false) {
         return c
-            .lock_as_image(|i| jvalue!({"__capsule__": "image", "width": i.width(), "height": i.height()}))
+            .lock_as_image(
+                |i| jvalue!({"__capsule__": "image", "width": i.width(), "height": i.height()}),
+            )
             .unwrap_or(Value::Null);
     }
     jvalue!({"__capsule__": "other"})
@@ -170,7 +172,9 @@ impl CRUDBrokerProxy for Recorder {
         param: HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
         let p = payload.clone();
-        let r = self.inner.create(class_name, function_name, payload, param.clone());
+        let r = self
+            .inner
+            .create(class_name, function_name, payload, param.clone());
         self.record("create", class_name, function_name, &param, Some(p), &r);
         r
     }
@@ -205,7 +209,9 @@ impl CRUDBrokerProxy for Recorder {
         param: HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
         let p = capsule_map_json(&payload);
-        let r = self.inner.update(class_name, function_name, payload, param.clone());
+        let r = self
+            .inner
+            .update(class_name, function_name, payload, param.clone());
         self.record("update", class_name, function_name, &param, Some(p), &r);
         r
     }
@@ -229,7 +235,10 @@ impl Normalizer {
         let mut replace = vec![
             (format!("{broker_type_name}://"), "<broker>://".to_owned()),
             (format!("::{broker_type_name}"), "::<broker>".to_owned()),
-            (format!("/broker_factory/{broker_type_name}::"), "/broker_factory/<broker>::".to_owned()),
+            (
+                format!("/broker_factory/{broker_type_name}::"),
+                "/broker_factory/<broker>::".to_owned(),
+            ),
             (format!("127.0.0.1:{port}"), "<addr>".to_owned()),
             (format!("localhost:{port}"), "<addr>".to_owned()),
             (target.to_string_lossy().into_owned(), "<target>".to_owned()),
@@ -343,7 +352,9 @@ fn plugin_stem(s: &str) -> Option<String> {
     }
     let file = s.rsplit(['/', '\\']).next()?;
     let file = file.strip_suffix(suffix)?;
-    let file = file.strip_prefix(std::env::consts::DLL_PREFIX).unwrap_or(file);
+    let file = file
+        .strip_prefix(std::env::consts::DLL_PREFIX)
+        .unwrap_or(file);
     Some(file.to_owned())
 }
 
@@ -362,7 +373,8 @@ fn is_uuid(b: &[u8]) -> bool {
 fn canonical(v: &Value) -> Value {
     match v {
         Value::Object(m) => {
-            let sorted: BTreeMap<&String, Value> = m.iter().map(|(k, x)| (k, canonical(x))).collect();
+            let sorted: BTreeMap<&String, Value> =
+                m.iter().map(|(k, x)| (k, canonical(x))).collect();
             let mut out = serde_json::Map::new();
             for (k, x) in sorted {
                 out.insert(k.clone(), x);
@@ -399,7 +411,11 @@ pub fn compare_with_golden(label: &str, records: &[Value]) -> JuizResult<()> {
     let _ = std::fs::write(&out, &text);
     let e = expected.as_array().cloned().unwrap_or_default();
     let a = actual.as_array().cloned().unwrap_or_default();
-    let i = e.iter().zip(a.iter()).position(|(x, y)| x != y).unwrap_or(e.len().min(a.len()));
+    let i = e
+        .iter()
+        .zip(a.iter())
+        .position(|(x, y)| x != y)
+        .unwrap_or(e.len().min(a.len()));
     let show = |v: Option<&Value>| {
         v.map(|v| serde_json::to_string_pretty(v).unwrap())
             .unwrap_or_else(|| "(none)".to_owned())
@@ -606,7 +622,11 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     let ec_ids: Vec<String> = bp
         .ec_list(false)?
         .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
     ignore(bp.ec_list(true));
     let timer0 = ec_ids
@@ -630,7 +650,8 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
         })
     })?;
     ignore(bp.ec_get_state(&timer0));
-    let created = bp.ec_create(&jvalue!({"type_name": "TimerEC", "name": "timer1", "rate": 100.0}))?;
+    let created =
+        bp.ec_create(&jvalue!({"type_name": "TimerEC", "name": "timer1", "rate": 100.0}))?;
     ignore(bp.ec_create(&jvalue!({"type_name": "NoSuchEC", "name": "x"})));
     let timer1 = bp
         .ec_list(false)?
@@ -658,13 +679,16 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     ignore(bp.topic_push(topic, jvalue!(1).into(), Some(fixed_uuid)));
 
     // Connection
-    for ty in [ConnectionType::Pull, ConnectionType::Push, ConnectionType::Apply] {
+    for ty in [
+        ConnectionType::Pull,
+        ConnectionType::Push,
+        ConnectionType::Apply,
+    ] {
         let cm = ConnectionManifest::new(ty, inc0.clone(), "arg1".to_owned(), inc1.clone());
         ignore(bp.connection_create(&cm));
-        let con: Option<ConnectionIdentifier> = bp
-            .connection_list(false)?
-            .into_iter()
-            .find(|c| c.source_identifier.name == "inc0" && c.destination_identifier.name == "inc1");
+        let con: Option<ConnectionIdentifier> = bp.connection_list(false)?.into_iter().find(|c| {
+            c.source_identifier.name == "inc0" && c.destination_identifier.name == "inc1"
+        });
         ignore(bp.connection_list(true));
         if let Some(con) = con {
             ignore(bp.connection_profile(&con));
@@ -675,9 +699,19 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
             ignore(bp.connection_profile(&con));
         }
     }
-    let cm = ConnectionManifest::new(ConnectionType::Unknown, inc0.clone(), "arg1".to_owned(), inc1.clone());
+    let cm = ConnectionManifest::new(
+        ConnectionType::Unknown,
+        inc0.clone(),
+        "arg1".to_owned(),
+        inc1.clone(),
+    );
     ignore(bp.connection_create(&cm));
-    let cm = ConnectionManifest::new(ConnectionType::Pull, unknown.clone(), "arg1".to_owned(), inc1.clone());
+    let cm = ConnectionManifest::new(
+        ConnectionType::Pull,
+        unknown.clone(),
+        "arg1".to_owned(),
+        inc1.clone(),
+    );
     ignore(bp.process_try_connect_to(&cm));
 
     // Composite
@@ -727,18 +761,24 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
         &ContainerManifest::new("periodic_anchor").name("map"),
         CapsuleMap::new(),
     )?;
-    ignore(bp.transform_create(
-        &TransformManifest::new("map", "base0")
-            .translation(Vector3::new(1.0, 0.0, 0.0))
-            .rotation(z90),
-    ));
+    ignore(
+        bp.transform_create(
+            &TransformManifest::new("map", "base0")
+                .translation(Vector3::new(1.0, 0.0, 0.0))
+                .rotation(z90),
+        ),
+    );
     ignore(bp.transform_create(
         &TransformManifest::new("base0", "camera0").translation(Vector3::new(0.1, 0.0, 0.3)),
     ));
     ignore(bp.transform_list());
     ignore(bp.anchor_list());
     ignore(bp.container_pose("camera0", "map"));
-    ignore(bp.container_pose_from_system("camera0", "map", Some("00000000-0000-4000-8000-000000000002")));
+    ignore(bp.container_pose_from_system(
+        "camera0",
+        "map",
+        Some("00000000-0000-4000-8000-000000000002"),
+    ));
     let query: PoseStateQuery = serde_json::from_value(jvalue!({"identifier": "camera0"}))?;
     ignore(bp.container_pose_state(&query));
     ignore(bp.container_set_pose(
@@ -754,7 +794,10 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     ignore(bp.anchor_update("map"));
     ignore(bp.transformations_tree("map"));
     let listener = bp.pose_listener_create(&PoseListenerManifest::new("camera0", "rec0"))?;
-    let lid = listener["identifier"].as_str().unwrap_or_default().to_owned();
+    let lid = listener["identifier"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
     ignore(bp.pose_listener_list());
     ignore(bp.pose_listener_profile(&lid));
     ignore(bp.pose_listener_destroy(&lid));
@@ -773,7 +816,11 @@ fn without_error_text(v: &Value) -> Value {
         Value::Object(m) => {
             let mut out = serde_json::Map::new();
             for (k, x) in m.iter() {
-                let x = if k == "error" { jvalue!("<error>") } else { without_error_text(x) };
+                let x = if k == "error" {
+                    jvalue!("<error>")
+                } else {
+                    without_error_text(x)
+                };
                 out.insert(k.clone(), x);
             }
             Value::Object(out)

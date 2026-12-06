@@ -11,9 +11,15 @@ use juiz_core::prelude::*;
 fn cabi_wire_format_matches_golden() -> JuizResult<()> {
     let _ = juiz_core::env_logger::try_init();
     let port = TCPTEST.port(5027);
-    let manifest = TCPTEST.server_manifest("tcptest_wire_format_test", port, TCPTEST.port(8042), true);
+    let manifest =
+        TCPTEST.server_manifest("tcptest_wire_format_test", port, TCPTEST.port(8042), true);
     let broker_name = (TCPTEST.address)("localhost", port);
-    golden::check_wire_format("tcptest", manifest, TCPTEST.type_name, port, &broker_name, &|| {
-        (TCPTEST.new_crud_proxy)(&jvalue!({ "name": (TCPTEST.address)("localhost", port) }))
-    })
+    golden::check_wire_format(
+        "tcptest",
+        manifest,
+        TCPTEST.type_name,
+        port,
+        &broker_name,
+        &|| (TCPTEST.new_crud_proxy)(&jvalue!({ "name": (TCPTEST.address)("localhost", port) })),
+    )
 }

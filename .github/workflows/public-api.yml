@@ -1,0 +1,62 @@
+name: Public API
+
+# Rust クレート(juiz_core・juiz_sdk・juiz_macro・juiz_types)の公開 API が docs/public-api/*.txt の一覧と
+# 合っているかを確かめる(issue #743、リファクタリングの安全網)。違えば差分をログに出して失敗する。
+# 公開 API を変える PR では scripts/public-api.sh で一覧を作り直し、差分を PR に含める。
+# 一覧の形が変わらないよう、nightly と cargo-public-api の版は scripts/public-api.sh と同じに固定する。
+on:
+  push:
+    branches: [main, "release/**"]
+    paths: &public-api-paths
+      - "juiz_core/**"
+      - "juiz_sdk/**"
+      - "juiz_macro/**"
+      - "juiz_types/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "docs/public-api/**"
+      - "scripts/public-api.sh"
+      - ".github/workflows/public-api.yml"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: *public-api-paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  PYO3_PYTHON: python3
+  # scripts/public-api.sh の既定と同じにする
+  JUIZ_PUBLIC_API_TOOLCHAIN: nightly-2026-12-06
+
+jobs:
+  public-api:
+    name: Public API list
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.JUIZ_PUBLIC_API_TOOLCHAIN }}
+
+      # cargo-public-api は stable でビルドする(nightly は rustdoc の JSON を作るのにだけ使う)
+      - uses: dtolnay/rust-toolchain@stable
+
+      # ビルドしたバイナリをキャッシュする(毎回のビルドに数分かかるため)
+      - uses: taiki-e/cache-cargo-install-action@v2
+        with:
+          tool: cargo-public-api@0.53.0
+
+      # キャッシュの保存は main と release/* だけ(#520。PR は main のキャッシュを読むだけ)
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: public-api
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') }}
+
+      - name: Check docs/public-api
+        run: scripts/public-api.sh --check
