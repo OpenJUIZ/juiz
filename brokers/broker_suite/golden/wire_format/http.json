@@ -1,0 +1,5699 @@
+[
+  {
+    "class": "system",
+    "function": "profile",
+    "op": "read",
+    "param": {},
+    "response": {
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "broker_proxy",
+      "core_store": {
+        "broker_factories": {
+          "<broker>": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "broker_factory",
+            "identifier": "core://core/broker_factory/<broker>::<broker>",
+            "name": "<broker>",
+            "type_name": "<broker>"
+          }
+        },
+        "broker_proxies": [],
+        "brokers": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "<addr>",
+            "type_name": "<broker>"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "local",
+            "type_name": "local"
+          }
+        ],
+        "container_factories": [
+          {
+            "__class__": "ContainerFactoryWrapper",
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "container_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument initial_value"
+                  },
+                  "name": "initial_value",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_factory",
+              "identifier": "core://core/container_factory/example_container::example_container",
+              "language": "rust",
+              "model": null,
+              "name": "example_container",
+              "type_name": "example_container"
+            },
+            "identifier": "core://core/container_factory/example_container::example_container",
+            "language": "rust",
+            "name": "example_container",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container>"
+            },
+            "type_name": "example_container"
+          },
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "identifier": "core://core/container_factory/part::part",
+            "language": "rust",
+            "model": null,
+            "name": "part",
+            "type_name": "part"
+          }
+        ],
+        "container_process_factories": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+              "language": "rust",
+              "name": "example_container_get",
+              "type_name": "example_container_get"
+            },
+            "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+            "language": "rust",
+            "name": "example_container_get",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_get>"
+            },
+            "type_name": "example_container_get"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [
+                {
+                  "default": 1,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+              "language": "rust",
+              "name": "example_container_increment",
+              "type_name": "example_container_increment"
+            },
+            "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+            "language": "rust",
+            "name": "example_container_increment",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_increment>"
+            },
+            "type_name": "example_container_increment"
+          }
+        ],
+        "container_processes": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Default description of Process(example_container_get)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0get::example_container_get:c0",
+            "language": "rust",
+            "name": "c0get",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_get",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 1,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Container Process for example_container. This process will add given value to container."
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+            "language": "rust",
+            "name": "c0inc",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_increment",
+            "use_memo": false
+          }
+        ],
+        "containers": [
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/base0::part",
+            "language": "rust",
+            "model": null,
+            "name": "base0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/camera0::part",
+            "language": "rust",
+            "model": null,
+            "name": "camera0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument initial_value"
+                },
+                "name": "initial_value",
+                "type_name": "Int"
+              }
+            ],
+            "class_name": "container",
+            "description": {
+              "text": "Default description of Container(example_container)"
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/c0::example_container",
+            "language": "rust",
+            "model": null,
+            "name": "c0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [
+              {
+                "arguments": [],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Default description of Process(example_container_get)"
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0get::example_container_get:c0",
+                "language": "rust",
+                "name": "c0get",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_get",
+                "use_memo": false
+              },
+              {
+                "arguments": [
+                  {
+                    "default": 1,
+                    "description": {
+                      "text": "Default description for argument arg1"
+                    },
+                    "name": "arg1",
+                    "type_name": "Int"
+                  }
+                ],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Container Process for example_container. This process will add given value to container."
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+                "language": "rust",
+                "name": "c0inc",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_increment",
+                "use_memo": false
+              }
+            ],
+            "type_name": "example_container"
+          }
+        ],
+        "ec_factories": {
+          "TimerEC": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/TimerEC::TimerEC",
+            "name": "TimerEC",
+            "type_name": "TimerEC"
+          },
+          "main_loop_ec": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/main_loop_ec::main_loop_ec",
+            "name": "main_loop_ec",
+            "type_name": "main_loop_ec"
+          }
+        },
+        "ecs": {
+          "core://core/execution_context/timer0::TimerEC": {
+            "auto_start": false,
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context",
+            "identifier": "core://core/execution_context/timer0::TimerEC",
+            "name": "timer0",
+            "namespace": "",
+            "rate": 100.0,
+            "state": "STOPPED",
+            "targets": [],
+            "type_name": "TimerEC"
+          }
+        },
+        "process_factories": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/make_twist::make_twist",
+            "language": "rust",
+            "name": "make_twist",
+            "type_name": "make_twist"
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/record::record",
+            "language": "rust",
+            "name": "record",
+            "type_name": "record"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "given_process_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "process_factory",
+              "identifier": "core://core/process_factory/increment_process::increment_process",
+              "language": "rust",
+              "name": "increment_process",
+              "type_name": "increment_process"
+            },
+            "identifier": "core://core/process_factory/increment_process::increment_process",
+            "language": "rust",
+            "name": "increment_process",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:increment_process>"
+            },
+            "type_name": "increment_process"
+          }
+        ],
+        "processes": [
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc0::increment_process",
+            "language": "rust",
+            "name": "inc0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc1::increment_process",
+            "language": "rust",
+            "name": "inc1",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": ""
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/rec0::record",
+            "language": "rust",
+            "name": "rec0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "record",
+            "use_memo": false
+          }
+        ],
+        "topics": []
+      },
+      "identifier": "core://core/broker_proxy/core::core",
+      "mastersystem": [],
+      "name": "core",
+      "subsystems": [],
+      "system_store": {
+        "broker_factories": [
+          "<broker>"
+        ],
+        "broker_proxies": [],
+        "brokers": [
+          "<broker>",
+          "local"
+        ],
+        "uuid": "<uuid:0>"
+      },
+      "type_name": "core"
+    }
+  },
+  {
+    "class": "system",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": {
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "broker_proxy",
+      "connections": [],
+      "core_store": {
+        "broker_factories": {
+          "<broker>": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "broker_factory",
+            "identifier": "core://core/broker_factory/<broker>::<broker>",
+            "name": "<broker>",
+            "type_name": "<broker>"
+          }
+        },
+        "broker_proxies": [],
+        "brokers": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "<addr>",
+            "type_name": "<broker>"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "local",
+            "type_name": "local"
+          }
+        ],
+        "container_factories": [
+          {
+            "__class__": "ContainerFactoryWrapper",
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "container_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument initial_value"
+                  },
+                  "name": "initial_value",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_factory",
+              "identifier": "core://core/container_factory/example_container::example_container",
+              "language": "rust",
+              "model": null,
+              "name": "example_container",
+              "type_name": "example_container"
+            },
+            "identifier": "core://core/container_factory/example_container::example_container",
+            "language": "rust",
+            "name": "example_container",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container>"
+            },
+            "type_name": "example_container"
+          },
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "identifier": "core://core/container_factory/part::part",
+            "language": "rust",
+            "model": null,
+            "name": "part",
+            "type_name": "part"
+          }
+        ],
+        "container_process_factories": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+              "language": "rust",
+              "name": "example_container_get",
+              "type_name": "example_container_get"
+            },
+            "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+            "language": "rust",
+            "name": "example_container_get",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_get>"
+            },
+            "type_name": "example_container_get"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [
+                {
+                  "default": 1,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+              "language": "rust",
+              "name": "example_container_increment",
+              "type_name": "example_container_increment"
+            },
+            "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+            "language": "rust",
+            "name": "example_container_increment",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_increment>"
+            },
+            "type_name": "example_container_increment"
+          }
+        ],
+        "container_processes": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Default description of Process(example_container_get)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0get::example_container_get:c0",
+            "language": "rust",
+            "name": "c0get",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_get",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 1,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Container Process for example_container. This process will add given value to container."
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+            "language": "rust",
+            "name": "c0inc",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_increment",
+            "use_memo": false
+          }
+        ],
+        "containers": [
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/base0::part",
+            "language": "rust",
+            "model": null,
+            "name": "base0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/camera0::part",
+            "language": "rust",
+            "model": null,
+            "name": "camera0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument initial_value"
+                },
+                "name": "initial_value",
+                "type_name": "Int"
+              }
+            ],
+            "class_name": "container",
+            "description": {
+              "text": "Default description of Container(example_container)"
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/c0::example_container",
+            "language": "rust",
+            "model": null,
+            "name": "c0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [
+              {
+                "arguments": [],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Default description of Process(example_container_get)"
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0get::example_container_get:c0",
+                "language": "rust",
+                "name": "c0get",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_get",
+                "use_memo": false
+              },
+              {
+                "arguments": [
+                  {
+                    "default": 1,
+                    "description": {
+                      "text": "Default description for argument arg1"
+                    },
+                    "name": "arg1",
+                    "type_name": "Int"
+                  }
+                ],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Container Process for example_container. This process will add given value to container."
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+                "language": "rust",
+                "name": "c0inc",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_increment",
+                "use_memo": false
+              }
+            ],
+            "type_name": "example_container"
+          }
+        ],
+        "ec_factories": {
+          "TimerEC": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/TimerEC::TimerEC",
+            "name": "TimerEC",
+            "type_name": "TimerEC"
+          },
+          "main_loop_ec": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/main_loop_ec::main_loop_ec",
+            "name": "main_loop_ec",
+            "type_name": "main_loop_ec"
+          }
+        },
+        "ecs": {
+          "core://core/execution_context/timer0::TimerEC": {
+            "auto_start": false,
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context",
+            "identifier": "core://core/execution_context/timer0::TimerEC",
+            "name": "timer0",
+            "namespace": "",
+            "rate": 100.0,
+            "state": "STOPPED",
+            "targets": [],
+            "type_name": "TimerEC"
+          }
+        },
+        "process_factories": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/make_twist::make_twist",
+            "language": "rust",
+            "name": "make_twist",
+            "type_name": "make_twist"
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/record::record",
+            "language": "rust",
+            "name": "record",
+            "type_name": "record"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "given_process_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "process_factory",
+              "identifier": "core://core/process_factory/increment_process::increment_process",
+              "language": "rust",
+              "name": "increment_process",
+              "type_name": "increment_process"
+            },
+            "identifier": "core://core/process_factory/increment_process::increment_process",
+            "language": "rust",
+            "name": "increment_process",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:increment_process>"
+            },
+            "type_name": "increment_process"
+          }
+        ],
+        "processes": [
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc0::increment_process",
+            "language": "rust",
+            "name": "inc0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc1::increment_process",
+            "language": "rust",
+            "name": "inc1",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": ""
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/rec0::record",
+            "language": "rust",
+            "name": "rec0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "record",
+            "use_memo": false
+          }
+        ],
+        "topics": []
+      },
+      "identifier": "core://core/broker_proxy/core::core",
+      "mastersystem": [],
+      "name": "core",
+      "subsystems": [],
+      "system_store": {
+        "broker_factories": [
+          "<broker>"
+        ],
+        "broker_proxies": [],
+        "brokers": [
+          "<broker>",
+          "local"
+        ],
+        "uuid": "<uuid:0>"
+      },
+      "type_name": "core"
+    }
+  },
+  {
+    "class": "system",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "recursive": "true",
+      "via": "<uuid:1>"
+    },
+    "response": {
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "broker_proxy",
+      "connections": [],
+      "core_store": {
+        "broker_factories": {
+          "<broker>": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "broker_factory",
+            "identifier": "core://core/broker_factory/<broker>::<broker>",
+            "name": "<broker>",
+            "type_name": "<broker>"
+          }
+        },
+        "broker_proxies": [],
+        "brokers": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "<addr>",
+            "type_name": "<broker>"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "local",
+            "type_name": "local"
+          }
+        ],
+        "container_factories": [
+          {
+            "__class__": "ContainerFactoryWrapper",
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "container_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument initial_value"
+                  },
+                  "name": "initial_value",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_factory",
+              "identifier": "core://core/container_factory/example_container::example_container",
+              "language": "rust",
+              "model": null,
+              "name": "example_container",
+              "type_name": "example_container"
+            },
+            "identifier": "core://core/container_factory/example_container::example_container",
+            "language": "rust",
+            "name": "example_container",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container>"
+            },
+            "type_name": "example_container"
+          },
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "identifier": "core://core/container_factory/part::part",
+            "language": "rust",
+            "model": null,
+            "name": "part",
+            "type_name": "part"
+          }
+        ],
+        "container_process_factories": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+              "language": "rust",
+              "name": "example_container_get",
+              "type_name": "example_container_get"
+            },
+            "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+            "language": "rust",
+            "name": "example_container_get",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_get>"
+            },
+            "type_name": "example_container_get"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [
+                {
+                  "default": 1,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+              "language": "rust",
+              "name": "example_container_increment",
+              "type_name": "example_container_increment"
+            },
+            "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+            "language": "rust",
+            "name": "example_container_increment",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_increment>"
+            },
+            "type_name": "example_container_increment"
+          }
+        ],
+        "container_processes": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Default description of Process(example_container_get)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0get::example_container_get:c0",
+            "language": "rust",
+            "name": "c0get",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_get",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 1,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Container Process for example_container. This process will add given value to container."
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+            "language": "rust",
+            "name": "c0inc",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_increment",
+            "use_memo": false
+          }
+        ],
+        "containers": [
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/base0::part",
+            "language": "rust",
+            "model": null,
+            "name": "base0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/camera0::part",
+            "language": "rust",
+            "model": null,
+            "name": "camera0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument initial_value"
+                },
+                "name": "initial_value",
+                "type_name": "Int"
+              }
+            ],
+            "class_name": "container",
+            "description": {
+              "text": "Default description of Container(example_container)"
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/c0::example_container",
+            "language": "rust",
+            "model": null,
+            "name": "c0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [
+              {
+                "arguments": [],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Default description of Process(example_container_get)"
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0get::example_container_get:c0",
+                "language": "rust",
+                "name": "c0get",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_get",
+                "use_memo": false
+              },
+              {
+                "arguments": [
+                  {
+                    "default": 1,
+                    "description": {
+                      "text": "Default description for argument arg1"
+                    },
+                    "name": "arg1",
+                    "type_name": "Int"
+                  }
+                ],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Container Process for example_container. This process will add given value to container."
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+                "language": "rust",
+                "name": "c0inc",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_increment",
+                "use_memo": false
+              }
+            ],
+            "type_name": "example_container"
+          }
+        ],
+        "ec_factories": {
+          "TimerEC": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/TimerEC::TimerEC",
+            "name": "TimerEC",
+            "type_name": "TimerEC"
+          },
+          "main_loop_ec": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/main_loop_ec::main_loop_ec",
+            "name": "main_loop_ec",
+            "type_name": "main_loop_ec"
+          }
+        },
+        "ecs": {
+          "core://core/execution_context/timer0::TimerEC": {
+            "auto_start": false,
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context",
+            "identifier": "core://core/execution_context/timer0::TimerEC",
+            "name": "timer0",
+            "namespace": "",
+            "rate": 100.0,
+            "state": "STOPPED",
+            "targets": [],
+            "type_name": "TimerEC"
+          }
+        },
+        "process_factories": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/make_twist::make_twist",
+            "language": "rust",
+            "name": "make_twist",
+            "type_name": "make_twist"
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/record::record",
+            "language": "rust",
+            "name": "record",
+            "type_name": "record"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "given_process_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "process_factory",
+              "identifier": "core://core/process_factory/increment_process::increment_process",
+              "language": "rust",
+              "name": "increment_process",
+              "type_name": "increment_process"
+            },
+            "identifier": "core://core/process_factory/increment_process::increment_process",
+            "language": "rust",
+            "name": "increment_process",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:increment_process>"
+            },
+            "type_name": "increment_process"
+          }
+        ],
+        "processes": [
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc0::increment_process",
+            "language": "rust",
+            "name": "inc0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc1::increment_process",
+            "language": "rust",
+            "name": "inc1",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": ""
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/rec0::record",
+            "language": "rust",
+            "name": "rec0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "record",
+            "use_memo": false
+          }
+        ],
+        "topics": []
+      },
+      "identifier": "core://core/broker_proxy/core::core",
+      "mastersystem": [],
+      "name": "core",
+      "subsystems": [],
+      "system_store": {
+        "broker_factories": [
+          "<broker>"
+        ],
+        "broker_proxies": [],
+        "brokers": [
+          "<broker>",
+          "local"
+        ],
+        "uuid": "<uuid:0>"
+      },
+      "type_name": "core"
+    }
+  },
+  {
+    "class": "system",
+    "function": "walk",
+    "op": "read",
+    "param": {},
+    "response": {
+      "children": [],
+      "uuid": "<uuid:0>"
+    }
+  },
+  {
+    "class": "system",
+    "function": "uuid",
+    "op": "read",
+    "param": {},
+    "response": "<uuid:0>"
+  },
+  {
+    "class": "system",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "path": "golden_dir"
+    },
+    "response": {
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "broker_proxy",
+      "core_store": {
+        "broker_factories": {
+          "<broker>": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "broker_factory",
+            "identifier": "core://core/broker_factory/<broker>::<broker>",
+            "name": "<broker>",
+            "type_name": "<broker>"
+          }
+        },
+        "broker_proxies": [],
+        "brokers": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "<addr>",
+            "type_name": "<broker>"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "description": {
+              "text": ""
+            },
+            "name": "local",
+            "type_name": "local"
+          }
+        ],
+        "container_factories": [
+          {
+            "__class__": "ContainerFactoryWrapper",
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "container_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument initial_value"
+                  },
+                  "name": "initial_value",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_factory",
+              "identifier": "core://core/container_factory/example_container::example_container",
+              "language": "rust",
+              "model": null,
+              "name": "example_container",
+              "type_name": "example_container"
+            },
+            "identifier": "core://core/container_factory/example_container::example_container",
+            "language": "rust",
+            "name": "example_container",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container>"
+            },
+            "type_name": "example_container"
+          },
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_factory",
+            "identifier": "core://core/container_factory/part::part",
+            "language": "rust",
+            "model": null,
+            "name": "part",
+            "type_name": "part"
+          }
+        ],
+        "container_process_factories": [
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+              "language": "rust",
+              "name": "example_container_get",
+              "type_name": "example_container_get"
+            },
+            "identifier": "core://core/container_process_factory/example_container_get::example_container_get",
+            "language": "rust",
+            "name": "example_container_get",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_get>"
+            },
+            "type_name": "example_container_get"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process_factory",
+            "container_process_factory": {
+              "arguments": [
+                {
+                  "default": 1,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "container_process_factory",
+              "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+              "language": "rust",
+              "name": "example_container_increment",
+              "type_name": "example_container_increment"
+            },
+            "identifier": "core://core/container_process_factory/example_container_increment::example_container_increment",
+            "language": "rust",
+            "name": "example_container_increment",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:example_container_increment>"
+            },
+            "type_name": "example_container_increment"
+          }
+        ],
+        "container_processes": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Default description of Process(example_container_get)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0get::example_container_get:c0",
+            "language": "rust",
+            "name": "c0get",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_get",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 1,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "container_process",
+            "container_name": "c0",
+            "container_type": "example_container",
+            "description": {
+              "text": "Container Process for example_container. This process will add given value to container."
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+            "language": "rust",
+            "name": "c0inc",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "example_container_increment",
+            "use_memo": false
+          }
+        ],
+        "containers": [
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/base0::part",
+            "language": "rust",
+            "model": null,
+            "name": "base0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [],
+            "class_name": "container",
+            "description": {
+              "text": ""
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/camera0::part",
+            "language": "rust",
+            "model": null,
+            "name": "camera0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [],
+            "type_name": "part"
+          },
+          {
+            "args": {},
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument initial_value"
+                },
+                "name": "initial_value",
+                "type_name": "Int"
+              }
+            ],
+            "class_name": "container",
+            "description": {
+              "text": "Default description of Container(example_container)"
+            },
+            "factory": "container_factory",
+            "identifier": "core://core/container/c0::example_container",
+            "language": "rust",
+            "model": null,
+            "name": "c0",
+            "namespace": "",
+            "parent_name": null,
+            "parent_type_name": null,
+            "processes": [
+              {
+                "arguments": [],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Default description of Process(example_container_get)"
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0get::example_container_get:c0",
+                "language": "rust",
+                "name": "c0get",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_get",
+                "use_memo": false
+              },
+              {
+                "arguments": [
+                  {
+                    "default": 1,
+                    "description": {
+                      "text": "Default description for argument arg1"
+                    },
+                    "name": "arg1",
+                    "type_name": "Int"
+                  }
+                ],
+                "broker_name": "core",
+                "broker_type_name": "core",
+                "class_name": "container_process",
+                "container_name": "c0",
+                "container_type": "example_container",
+                "description": {
+                  "text": "Container Process for example_container. This process will add given value to container."
+                },
+                "factory": "process_factory",
+                "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+                "language": "rust",
+                "name": "c0inc",
+                "namespace": "",
+                "outputs": null,
+                "publishes": [],
+                "subscribes": {},
+                "type_name": "example_container_increment",
+                "use_memo": false
+              }
+            ],
+            "type_name": "example_container"
+          }
+        ],
+        "ec_factories": {
+          "TimerEC": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/TimerEC::TimerEC",
+            "name": "TimerEC",
+            "type_name": "TimerEC"
+          },
+          "main_loop_ec": {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context_factory",
+            "identifier": "core://core/execution_context_factory/main_loop_ec::main_loop_ec",
+            "name": "main_loop_ec",
+            "type_name": "main_loop_ec"
+          }
+        },
+        "ecs": {
+          "core://core/execution_context/timer0::TimerEC": {
+            "auto_start": false,
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "execution_context",
+            "identifier": "core://core/execution_context/timer0::TimerEC",
+            "name": "timer0",
+            "namespace": "",
+            "rate": 100.0,
+            "state": "STOPPED",
+            "targets": [],
+            "type_name": "TimerEC"
+          }
+        },
+        "process_factories": [
+          {
+            "arguments": [],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/make_twist::make_twist",
+            "language": "rust",
+            "name": "make_twist",
+            "type_name": "make_twist"
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "identifier": "core://core/process_factory/record::record",
+            "language": "rust",
+            "name": "record",
+            "type_name": "record"
+          },
+          {
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process_factory",
+            "given_process_factory": {
+              "arguments": [
+                {
+                  "default": 0,
+                  "description": {
+                    "text": "Default description for argument arg1"
+                  },
+                  "name": "arg1",
+                  "type_name": "Int"
+                }
+              ],
+              "broker_name": "core",
+              "broker_type_name": "core",
+              "class_name": "process_factory",
+              "identifier": "core://core/process_factory/increment_process::increment_process",
+              "language": "rust",
+              "name": "increment_process",
+              "type_name": "increment_process"
+            },
+            "identifier": "core://core/process_factory/increment_process::increment_process",
+            "language": "rust",
+            "name": "increment_process",
+            "plugin": {
+              "abi": "c",
+              "path": "<plugin:increment_process>"
+            },
+            "type_name": "increment_process"
+          }
+        ],
+        "processes": [
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc0::increment_process",
+            "language": "rust",
+            "name": "inc0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": 0,
+                "description": {
+                  "text": "Default description for argument arg1"
+                },
+                "name": "arg1",
+                "type_name": "Int"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": "Default description of Process(increment_process)"
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/inc1::increment_process",
+            "language": "rust",
+            "name": "inc1",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "increment_process",
+            "use_memo": false
+          },
+          {
+            "arguments": [
+              {
+                "default": {},
+                "description": {
+                  "text": ""
+                },
+                "name": "pose",
+                "type_name": "Object"
+              }
+            ],
+            "broker_name": "core",
+            "broker_type_name": "core",
+            "class_name": "process",
+            "container_name": null,
+            "container_type": null,
+            "description": {
+              "text": ""
+            },
+            "factory": "process_factory",
+            "identifier": "core://core/process/rec0::record",
+            "language": "rust",
+            "name": "rec0",
+            "namespace": "",
+            "outputs": null,
+            "publishes": [],
+            "subscribes": {},
+            "type_name": "record",
+            "use_memo": false
+          }
+        ],
+        "topics": []
+      },
+      "identifier": "core://core/broker_proxy/core::core",
+      "mastersystem": [],
+      "name": "core",
+      "subsystems": [],
+      "system_store": {
+        "broker_factories": [
+          "<broker>"
+        ],
+        "broker_proxies": [],
+        "brokers": [
+          "<broker>",
+          "local"
+        ],
+        "uuid": "<uuid:0>"
+      },
+      "type_name": "core"
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(subsystem(<uuid:1>)) can not be found., Object(subsystem(<uuid:1>)) can not be found.\"}",
+    "function": "remove_subsystem",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "uuid": "<uuid:1>"
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples., Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples.\"}",
+    "function": "load_process",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "filepath": "golden_missing_plugin",
+        "language": "rust"
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples., Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples.\"}",
+    "function": "load_container",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "filepath": "golden_missing_plugin",
+        "language": "rust"
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples., Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples.\"}",
+    "function": "load_container_process",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "filepath": "golden_missing_plugin",
+        "language": "rust"
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples., Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples.\"}",
+    "function": "load_component",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "filepath": "golden_missing_plugin",
+        "language": "rust"
+      }
+    }
+  },
+  {
+    "class": "broker",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      "core://core/broker/<addr>::<broker>",
+      "core://core/broker/local::local"
+    ]
+  },
+  {
+    "class": "broker",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      "core://core/broker/<addr>::<broker>",
+      "core://core/broker/local::local"
+    ]
+  },
+  {
+    "class": "broker",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/broker/<addr>::<broker>"
+    },
+    "response": {
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "description": "",
+      "identifier": "core://core/broker/<addr>::<broker>",
+      "name": "<addr>",
+      "type_name": "<broker>"
+    }
+  },
+  {
+    "class": "broker",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/broker/local::local"
+    },
+    "response": {
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "description": "",
+      "identifier": "core://core/broker/local::local",
+      "name": "local",
+      "type_name": "local"
+    }
+  },
+  {
+    "class": "broker",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  CoreStore can not find broker (by id= core://core/broker/none::none), CoreStore can not find broker (by id= core://core/broker/none::none)\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "core://core/broker/none::none"
+    }
+  },
+  {
+    "class": "process",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "rec0",
+        "namespace": "",
+        "type_name": "record"
+      }
+    ]
+  },
+  {
+    "class": "process",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "rec0",
+        "namespace": "",
+        "type_name": "record"
+      }
+    ]
+  },
+  {
+    "class": "process",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "process",
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": "Default description of Process(increment_process)"
+      },
+      "factory": "process_factory",
+      "identifier": "core://core/process/inc0::increment_process",
+      "language": "rust",
+      "name": "inc0",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "increment_process",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "process",
+    "function": "call",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {
+        "arg1": 10
+      }
+    },
+    "response": 11
+  },
+  {
+    "class": "process",
+    "function": "push_by",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {
+        "arg_name": "arg1",
+        "value": 7
+      }
+    },
+    "response": 8
+  },
+  {
+    "class": "process",
+    "function": "p_apply",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {
+        "arg_name": "arg1",
+        "value": 30
+      }
+    },
+    "response": 30
+  },
+  {
+    "class": "process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Can not find Process::Inlet(no_such_arg), Can not find Process::Inlet(no_such_arg)\"}",
+    "function": "p_apply",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {
+        "arg_name": "no_such_arg",
+        "value": 1
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 31
+  },
+  {
+    "class": "process",
+    "function": "call_partial",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 31
+  },
+  {
+    "class": "process",
+    "function": "call_partial",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {
+        "arg1": 3
+      }
+    },
+    "response": 4
+  },
+  {
+    "class": "process",
+    "function": "openapi_spec",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "response": {
+      "arguments": {
+        "description": "Default description of Process(increment_process)",
+        "properties": {
+          "arg1": {
+            "default": 0,
+            "description": "Default description for argument arg1",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "components": {
+        "schemas": {}
+      },
+      "returns": null
+    }
+  },
+  {
+    "class": "process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/process/nothing::increment_process) can not be found., Object(core://core/process/nothing::increment_process) can not be found.\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/process/nothing::increment_process"
+    }
+  },
+  {
+    "class": "process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/process/nothing::increment_process) can not be found., Object(core://core/process/nothing::increment_process) can not be found.\"}",
+    "function": "call",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/nothing::increment_process"
+    },
+    "payload": {
+      "args": {
+        "arg1": 1
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arguments": [],
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "container_name": null,
+        "container_type": null,
+        "description": {
+          "text": ""
+        },
+        "factory": "process_factory",
+        "language": "rust",
+        "name": "inc_new",
+        "namespace": "",
+        "outputs": null,
+        "publishes": [],
+        "subscribes": {},
+        "type_name": "increment_process",
+        "use_memo": false
+      }
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": "Default description of Process(increment_process)"
+      },
+      "factory": "process_factory",
+      "language": "rust",
+      "name": "inc_new",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "increment_process",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs: Factory(no_such_type) can not be found., store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs\"}",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arguments": [],
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "container_name": null,
+        "container_type": null,
+        "description": {
+          "text": ""
+        },
+        "factory": "process_factory",
+        "language": "rust",
+        "name": "x",
+        "namespace": "",
+        "outputs": null,
+        "publishes": [],
+        "subscribes": {},
+        "type_name": "no_such_type",
+        "use_memo": false
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/process/inc_new::increment_process"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": "Default description of Process(increment_process)"
+      },
+      "factory": "process_factory",
+      "language": "rust",
+      "name": "inc_new",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "increment_process",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/process/inc_new::increment_process) can not be found., Object(core://core/process/inc_new::increment_process) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/process/inc_new::increment_process"
+    }
+  },
+  {
+    "class": "container",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container",
+        "name": "base0",
+        "namespace": "",
+        "type_name": "part"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container",
+        "name": "c0",
+        "namespace": "",
+        "type_name": "example_container"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container",
+        "name": "camera0",
+        "namespace": "",
+        "type_name": "part"
+      }
+    ]
+  },
+  {
+    "class": "container",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container",
+        "name": "base0",
+        "namespace": "",
+        "type_name": "part"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container",
+        "name": "c0",
+        "namespace": "",
+        "type_name": "example_container"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container",
+        "name": "camera0",
+        "namespace": "",
+        "type_name": "part"
+      }
+    ]
+  },
+  {
+    "class": "container",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/container/base0::part"
+    },
+    "response": {
+      "args": {},
+      "arguments": [],
+      "class_name": "container",
+      "description": {
+        "text": ""
+      },
+      "factory": "container_factory",
+      "identifier": "core://core/container/base0::part",
+      "language": "rust",
+      "model": null,
+      "name": "base0",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "type_name": "part"
+    }
+  },
+  {
+    "class": "container",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/container/c0::example_container"
+    },
+    "response": {
+      "args": {},
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument initial_value"
+          },
+          "name": "initial_value",
+          "type_name": "Int"
+        }
+      ],
+      "class_name": "container",
+      "description": {
+        "text": "Default description of Container(example_container)"
+      },
+      "factory": "container_factory",
+      "identifier": "core://core/container/c0::example_container",
+      "language": "rust",
+      "model": null,
+      "name": "c0",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [
+        {
+          "arguments": [],
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "container_process",
+          "container_name": "c0",
+          "container_type": "example_container",
+          "description": {
+            "text": "Default description of Process(example_container_get)"
+          },
+          "factory": "process_factory",
+          "identifier": "core://core/container_process/c0get::example_container_get:c0",
+          "language": "rust",
+          "name": "c0get",
+          "namespace": "",
+          "outputs": null,
+          "publishes": [],
+          "subscribes": {},
+          "type_name": "example_container_get",
+          "use_memo": false
+        },
+        {
+          "arguments": [
+            {
+              "default": 1,
+              "description": {
+                "text": "Default description for argument arg1"
+              },
+              "name": "arg1",
+              "type_name": "Int"
+            }
+          ],
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "container_process",
+          "container_name": "c0",
+          "container_type": "example_container",
+          "description": {
+            "text": "Container Process for example_container. This process will add given value to container."
+          },
+          "factory": "process_factory",
+          "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+          "language": "rust",
+          "name": "c0inc",
+          "namespace": "",
+          "outputs": null,
+          "publishes": [],
+          "subscribes": {},
+          "type_name": "example_container_increment",
+          "use_memo": false
+        }
+      ],
+      "type_name": "example_container"
+    }
+  },
+  {
+    "class": "container",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/container/camera0::part"
+    },
+    "response": {
+      "args": {},
+      "arguments": [],
+      "class_name": "container",
+      "description": {
+        "text": ""
+      },
+      "factory": "container_factory",
+      "identifier": "core://core/container/camera0::part",
+      "language": "rust",
+      "model": null,
+      "name": "camera0",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "type_name": "part"
+    }
+  },
+  {
+    "class": "container_process",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container_process",
+        "container_name": "c0",
+        "name": "c0get",
+        "namespace": "",
+        "type_name": "example_container_get:c0"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container_process",
+        "container_name": "c0",
+        "name": "c0inc",
+        "namespace": "",
+        "type_name": "example_container_increment:c0"
+      }
+    ]
+  },
+  {
+    "class": "container_process",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container_process",
+        "container_name": "c0",
+        "name": "c0get",
+        "namespace": "",
+        "type_name": "example_container_get:c0"
+      },
+      {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "container_process",
+        "container_name": "c0",
+        "name": "c0inc",
+        "namespace": "",
+        "type_name": "example_container_increment:c0"
+      }
+    ]
+  },
+  {
+    "class": "container_process",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0inc::example_container_increment:c0"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 1,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "container_process",
+      "container_name": "c0",
+      "container_type": "example_container",
+      "description": {
+        "text": "Container Process for example_container. This process will add given value to container."
+      },
+      "factory": "process_factory",
+      "identifier": "core://core/container_process/c0inc::example_container_increment:c0",
+      "language": "rust",
+      "name": "c0inc",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "example_container_increment",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "container_process",
+    "function": "call",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0get::example_container_get:c0"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 0
+  },
+  {
+    "class": "container_process",
+    "function": "call",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0inc::example_container_increment:c0"
+    },
+    "payload": {
+      "args": {
+        "arg1": 3
+      }
+    },
+    "response": 3
+  },
+  {
+    "class": "container_process",
+    "function": "p_apply",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0inc::example_container_increment:c0"
+    },
+    "payload": {
+      "args": {
+        "arg_name": "arg1",
+        "value": 2
+      }
+    },
+    "response": 2
+  },
+  {
+    "class": "container_process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Can not find Process::Inlet(arg1), Can not find Process::Inlet(arg1)\"}",
+    "function": "p_apply",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0get::example_container_get:c0"
+    },
+    "payload": {
+      "args": {
+        "arg_name": "arg1",
+        "value": 2
+      }
+    }
+  },
+  {
+    "class": "container_process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0inc::example_container_increment:c0"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 5
+  },
+  {
+    "class": "container_process",
+    "function": "call_partial",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0inc::example_container_increment:c0"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 7
+  },
+  {
+    "class": "container_process",
+    "function": "openapi_spec",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/container_process/c0inc::example_container_increment:c0"
+    },
+    "response": {
+      "arguments": {
+        "description": "Container Process for example_container. This process will add given value to container.",
+        "properties": {
+          "arg1": {
+            "default": 1,
+            "description": "Default description for argument arg1",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "components": {
+        "schemas": {}
+      },
+      "returns": null
+    }
+  },
+  {
+    "class": "container",
+    "function": "model_info",
+    "op": "read",
+    "param": {
+      "identifier": "c0"
+    },
+    "response": null
+  },
+  {
+    "class": "container",
+    "error": "HTTPStatusError (status_code=404 Not Found), message_body={\"message\":\"Not Found:  Container(core://core/container/c0::example_container) has no model., Container(core://core/container/c0::example_container) has no model.\"}",
+    "function": "model",
+    "op": "read",
+    "param": {
+      "identifier": "c0"
+    }
+  },
+  {
+    "class": "container",
+    "error": "HTTPStatusError (status_code=400 Bad Request), message_body={\"message\":\"Bad Request:  ContainerModel is invalid: 'model.path' can not be given through the API; send the content as 'data' (base64) (docs/spec/container-model.md §5.5・§13.2), ContainerModel is invalid: 'model.path' can not be given through the API; send the content as 'data' (base64) (docs/spec/container-model.md §5.5・§13.2)\"}",
+    "function": "set_model",
+    "op": "update",
+    "param": {
+      "identifier": "c0"
+    },
+    "payload": {
+      "args": {
+        "model": {
+          "path": "models/nothing.glb"
+        }
+      }
+    }
+  },
+  {
+    "class": "container",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__map__": {
+        "__manifest__": {
+          "args": {},
+          "arguments": [],
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "description": {
+            "text": ""
+          },
+          "factory": "container_factory",
+          "language": "rust",
+          "name": "c_new",
+          "namespace": "",
+          "parent_name": null,
+          "parent_type_name": null,
+          "processes": [],
+          "type_name": "example_container"
+        },
+        "initial_value": 5,
+        "name": "c_new"
+      },
+      "__param__": {}
+    },
+    "response": {
+      "args": {},
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument initial_value"
+          },
+          "name": "initial_value",
+          "type_name": "Int"
+        }
+      ],
+      "class_name": "container",
+      "description": {
+        "text": "Default description of Container(example_container)"
+      },
+      "factory": "container_factory",
+      "identifier": "core://core/container/c_new::example_container",
+      "language": "rust",
+      "model": null,
+      "name": "c_new",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "type_name": "example_container"
+    }
+  },
+  {
+    "class": "container_process",
+    "function": "create",
+    "op": "create",
+    "param": {
+      "identifier": "core://core/container/c_new::example_container"
+    },
+    "payload": {
+      "__manifest__": {
+        "arguments": [],
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "container_name": null,
+        "container_type": null,
+        "description": {
+          "text": ""
+        },
+        "factory": "process_factory",
+        "language": "rust",
+        "name": "c_new_get",
+        "namespace": "",
+        "outputs": null,
+        "publishes": [],
+        "subscribes": {},
+        "type_name": "example_container_get",
+        "use_memo": false
+      }
+    },
+    "response": {
+      "arguments": [],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "container_name": "c_new",
+      "container_type": "example_container",
+      "description": {
+        "text": "Default description of Process(example_container_get)"
+      },
+      "factory": "process_factory",
+      "language": "rust",
+      "name": "c_new_get",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "example_container_get",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "container_process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs: Factory(no_such_type) can not be found., store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs\"}",
+    "function": "create",
+    "op": "create",
+    "param": {
+      "identifier": "core://core/container/c_new::example_container"
+    },
+    "payload": {
+      "__manifest__": {
+        "arguments": [],
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "container_name": null,
+        "container_type": null,
+        "description": {
+          "text": ""
+        },
+        "factory": "process_factory",
+        "language": "rust",
+        "name": "x",
+        "namespace": "",
+        "outputs": null,
+        "publishes": [],
+        "subscribes": {},
+        "type_name": "no_such_type",
+        "use_memo": false
+      }
+    }
+  },
+  {
+    "class": "container_process",
+    "function": "call",
+    "op": "update",
+    "param": {
+      "identifier": "core://core/container_process/c_new_get::example_container_get:c_new"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 5
+  },
+  {
+    "class": "container_process",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/container_process/c_new_get::example_container_get:c_new"
+    },
+    "response": {
+      "arguments": [],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "container_name": "c_new",
+      "container_type": "example_container",
+      "description": {
+        "text": "Default description of Process(example_container_get)"
+      },
+      "factory": "process_factory",
+      "language": "rust",
+      "name": "c_new_get",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "example_container_get",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "container_process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/container_process/c_new_get::example_container_get:c_new) can not be found., Object(core://core/container_process/c_new_get::example_container_get:c_new) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/container_process/c_new_get::example_container_get:c_new"
+    }
+  },
+  {
+    "class": "container",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/container/c_new::example_container"
+    },
+    "response": {
+      "args": {},
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument initial_value"
+          },
+          "name": "initial_value",
+          "type_name": "Int"
+        }
+      ],
+      "description": {
+        "text": "Default description of Container(example_container)"
+      },
+      "factory": "container_factory",
+      "language": "rust",
+      "model": null,
+      "name": "c_new",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "type_name": "example_container"
+    }
+  },
+  {
+    "class": "container",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/container/c_new::example_container) can not be found., Object(core://core/container/c_new::example_container) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/container/c_new::example_container"
+    }
+  },
+  {
+    "class": "execution_context",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      "core://core/execution_context/timer0::TimerEC"
+    ]
+  },
+  {
+    "class": "execution_context",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      "core://core/execution_context/timer0::TimerEC"
+    ]
+  },
+  {
+    "class": "execution_context",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer0::TimerEC"
+    },
+    "response": {
+      "auto_start": false,
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "execution_context",
+      "identifier": "core://core/execution_context/timer0::TimerEC",
+      "name": "timer0",
+      "namespace": "",
+      "rate": 100.0,
+      "state": "STOPPED",
+      "targets": [],
+      "type_name": "TimerEC"
+    }
+  },
+  {
+    "class": "execution_context",
+    "function": "get_state",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer0::TimerEC"
+    },
+    "response": "STOPPED"
+  },
+  {
+    "class": "execution_context",
+    "function": "start",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer0::TimerEC"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {}
+  },
+  {
+    "class": "execution_context",
+    "function": "get_state",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer0::TimerEC"
+    },
+    "response": "STARTED"
+  },
+  {
+    "class": "execution_context",
+    "function": "stop",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer0::TimerEC"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {}
+  },
+  {
+    "class": "execution_context",
+    "function": "get_state",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer0::TimerEC"
+    },
+    "response": "STOPPED"
+  },
+  {
+    "class": "execution_context",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "name": "timer1",
+        "rate": 100.0,
+        "type_name": "TimerEC"
+      }
+    },
+    "response": {
+      "auto_start": false,
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "execution_context",
+      "identifier": "core://core/execution_context/timer1::TimerEC",
+      "name": "timer1",
+      "namespace": "",
+      "rate": 100.0,
+      "state": "STOPPED",
+      "targets": [],
+      "type_name": "TimerEC"
+    }
+  },
+  {
+    "class": "execution_context",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Factory(NoSuchEC) can not be found., Factory(NoSuchEC) can not be found.\"}",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "name": "x",
+        "type_name": "NoSuchEC"
+      }
+    }
+  },
+  {
+    "class": "execution_context",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      "core://core/execution_context/timer0::TimerEC",
+      "core://core/execution_context/timer1::TimerEC"
+    ]
+  },
+  {
+    "class": "execution_context",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer1::TimerEC"
+    },
+    "response": {
+      "auto_start": false,
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "execution_context",
+      "identifier": "core://core/execution_context/timer1::TimerEC",
+      "name": "timer1",
+      "namespace": "",
+      "rate": 100.0,
+      "state": "STOPPED",
+      "targets": [],
+      "type_name": "TimerEC"
+    }
+  },
+  {
+    "class": "execution_context",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/execution_context/timer1::TimerEC) can not be found., Object(core://core/execution_context/timer1::TimerEC) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer1::TimerEC"
+    }
+  },
+  {
+    "class": "execution_context",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/execution_context/timer1::TimerEC) can not be found., Object(core://core/execution_context/timer1::TimerEC) can not be found.\"}",
+    "function": "get_state",
+    "op": "read",
+    "param": {
+      "identifier": "<broker>://<addr>/execution_context/timer1::TimerEC"
+    }
+  },
+  {
+    "class": "topic",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": []
+  },
+  {
+    "class": "topic",
+    "function": "request_subscribe",
+    "op": "update",
+    "param": {
+      "system_uuid": "<uuid:1>",
+      "topic_name": "golden_topic"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {
+      "subscribe": false
+    }
+  },
+  {
+    "class": "topic",
+    "function": "request_publish",
+    "op": "update",
+    "param": {
+      "system_uuid": "<uuid:1>",
+      "topic_name": "golden_topic"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {
+      "publish": false
+    }
+  },
+  {
+    "class": "topic",
+    "function": "request_subscribe",
+    "op": "update",
+    "param": {
+      "topic_name": "golden_topic"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {
+      "subscribe": false
+    }
+  },
+  {
+    "class": "topic",
+    "function": "request_subscribe",
+    "op": "update",
+    "param": {
+      "system_uuid": "<uuid:1>",
+      "topic_name": "golden_topic",
+      "via": "<uuid:1>"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {
+      "subscribe": false
+    }
+  },
+  {
+    "class": "topic",
+    "function": "request_publish",
+    "op": "update",
+    "param": {
+      "topic_name": "golden_topic",
+      "via": "<uuid:1>"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {
+      "publish": false
+    }
+  },
+  {
+    "class": "topic",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(golden_topic:topic) can not be found., Object(golden_topic:topic) can not be found.\"}",
+    "function": "push",
+    "op": "update",
+    "param": {
+      "topic_name": "golden_topic"
+    },
+    "payload": {
+      "args": {
+        "input": 1
+      }
+    }
+  },
+  {
+    "class": "topic",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(golden_topic:topic) can not be found., Object(golden_topic:topic) can not be found.\"}",
+    "function": "push",
+    "op": "update",
+    "param": {
+      "system_uuid": "<uuid:1>",
+      "topic_name": "golden_topic"
+    },
+    "payload": {
+      "args": {
+        "input": 1
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arg_name": "arg1",
+        "connection_type": "Pull",
+        "destination_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc1",
+          "namespace": "",
+          "type_name": "increment_process"
+        },
+        "source_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc0",
+          "namespace": "",
+          "type_name": "increment_process"
+        }
+      }
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Pull",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    ]
+  },
+  {
+    "class": "connection",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    ]
+  },
+  {
+    "class": "connection",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Pull",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 31
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc1::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 32
+  },
+  {
+    "class": "connection",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Pull",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found., Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found., Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found.\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    }
+  },
+  {
+    "class": "connection",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arg_name": "arg1",
+        "connection_type": "Push",
+        "destination_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc1",
+          "namespace": "",
+          "type_name": "increment_process"
+        },
+        "source_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc0",
+          "namespace": "",
+          "type_name": "increment_process"
+        }
+      }
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Push",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    ]
+  },
+  {
+    "class": "connection",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    ]
+  },
+  {
+    "class": "connection",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Push",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 31
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc1::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 32
+  },
+  {
+    "class": "connection",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Push",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found., Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found., Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found.\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    }
+  },
+  {
+    "class": "connection",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arg_name": "arg1",
+        "connection_type": "Apply",
+        "destination_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc1",
+          "namespace": "",
+          "type_name": "increment_process"
+        },
+        "source_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc0",
+          "namespace": "",
+          "type_name": "increment_process"
+        }
+      }
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Apply",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "false"
+    },
+    "response": [
+      "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    ]
+  },
+  {
+    "class": "connection",
+    "function": "list",
+    "op": "read",
+    "param": {
+      "recursive": "true"
+    },
+    "response": [
+      "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    ]
+  },
+  {
+    "class": "connection",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Apply",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc0::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 31
+  },
+  {
+    "class": "process",
+    "function": "execute",
+    "op": "update",
+    "param": {
+      "identifier": "<broker>://<addr>/process/inc1::increment_process"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": 32
+  },
+  {
+    "class": "connection",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Apply",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc0",
+        "namespace": "",
+        "type_name": "increment_process"
+      }
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found., Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found., Connection ID (ConnectionID(src=ProcessIdentifier(core://core/process/inc0::increment_process, arg=arg1, dst=ProcessIdentifier(core://core/process/inc1::increment_process)) can not be found.\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "connection://core://core/process/inc0::increment_process|arg1|core://core/process/inc1::increment_process"
+    }
+  },
+  {
+    "class": "connection",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Given Connection type is invalid (type_string: Unknown), Given Connection type is invalid (type_string: Unknown)\"}",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arg_name": "arg1",
+        "connection_type": "Unknown",
+        "destination_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc1",
+          "namespace": "",
+          "type_name": "increment_process"
+        },
+        "source_process_id": {
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc0",
+          "namespace": "",
+          "type_name": "increment_process"
+        }
+      }
+    }
+  },
+  {
+    "class": "process",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Object(core://core/container_process/nothing::increment_process) can not be found., Object(core://core/container_process/nothing::increment_process) can not be found.\"}",
+    "function": "try_connect_to",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "arg_name": "arg1",
+        "connection_type": "Pull",
+        "destination_process_id": {
+          "broker_name": "<addr>",
+          "broker_type_name": "<broker>",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc1",
+          "namespace": "",
+          "type_name": "increment_process"
+        },
+        "source_process_id": {
+          "broker_name": "<addr>",
+          "broker_type_name": "<broker>",
+          "class_name": "process",
+          "container_name": null,
+          "name": "nothing",
+          "namespace": "",
+          "type_name": "increment_process"
+        }
+      }
+    }
+  },
+  {
+    "class": "composite",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {},
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "description": {
+          "text": ""
+        },
+        "type_name": "inc_twice"
+      }
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "containers": {}
+      },
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_process_factory",
+      "language": "rust",
+      "name": null,
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "inc_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "composite",
+    "function": "list",
+    "op": "read",
+    "param": {},
+    "response": [
+      "inc_twice"
+    ]
+  },
+  {
+    "class": "composite",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "inc_twice"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "containers": {}
+      },
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_process_factory",
+      "language": "rust",
+      "name": null,
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "inc_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "composite",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Factory(nothing) can not be found., Factory(nothing) can not be found.\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "nothing"
+    }
+  },
+  {
+    "class": "process",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "arguments": [],
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "container_name": null,
+        "container_type": null,
+        "description": {
+          "text": ""
+        },
+        "factory": "process_factory",
+        "language": "rust",
+        "name": "t0",
+        "namespace": "",
+        "outputs": null,
+        "publishes": [],
+        "subscribes": {},
+        "type_name": "inc_twice",
+        "use_memo": false
+      }
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "containers": {}
+      },
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_process_factory",
+      "language": "rust",
+      "name": "t0",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "inc_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "process",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "core://core/process/t0::inc_twice"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "class_name": "process",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "containers": {}
+      },
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_process_factory",
+      "identifier": "core://core/process/t0::inc_twice",
+      "language": "rust",
+      "name": "t0",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "inc_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "process",
+    "function": "call",
+    "op": "update",
+    "param": {
+      "identifier": "core://core/process/t0::inc_twice"
+    },
+    "payload": {
+      "args": {
+        "arg1": 1
+      }
+    },
+    "response": 3
+  },
+  {
+    "class": "composite",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Composite(inc_twice) is in use by core://core/process/t0::inc_twice. Destroy them first., Composite(inc_twice) is in use by core://core/process/t0::inc_twice. Destroy them first.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "inc_twice"
+    }
+  },
+  {
+    "class": "composite",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {},
+              "process": "inc_twice"
+            }
+          },
+          "container": "c",
+          "process": "example_container_increment"
+        },
+        "containers": {
+          "c": "example_container"
+        },
+        "description": {
+          "text": ""
+        },
+        "type_name": "add_twice"
+      }
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "inc_twice"
+            }
+          },
+          "container": "c",
+          "process": "example_container_increment"
+        },
+        "containers": {
+          "c": "example_container"
+        }
+      },
+      "container_name": null,
+      "container_type": "composite_container",
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_container_process_factory",
+      "language": "rust",
+      "name": null,
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "add_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "composite_container",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "name": "cc0",
+        "processes": [
+          {
+            "name": "a0",
+            "type_name": "add_twice"
+          }
+        ],
+        "slots": {
+          "c": "c0"
+        }
+      }
+    },
+    "response": {
+      "args": {},
+      "arguments": [],
+      "class_name": "container",
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_container",
+      "identifier": "core://core/container/cc0::composite_container",
+      "language": "rust",
+      "model": null,
+      "name": "cc0",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [
+        {
+          "arguments": [
+            {
+              "default": 0,
+              "description": {
+                "text": "Default description for argument arg1"
+              },
+              "name": "arg1",
+              "type_name": "Int"
+            }
+          ],
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "container_process",
+          "composition": {
+            "body": {
+              "args": {
+                "arg1": {
+                  "args": {
+                    "arg1": {
+                      "expose": "arg1"
+                    }
+                  },
+                  "process": "inc_twice"
+                }
+              },
+              "container": "c",
+              "process": "example_container_increment"
+            },
+            "containers": {
+              "c": "example_container"
+            }
+          },
+          "container_name": "cc0",
+          "container_type": "composite_container",
+          "description": {
+            "text": ""
+          },
+          "factory": "composite_container_process_factory",
+          "identifier": "core://core/container_process/a0::add_twice:cc0",
+          "language": "rust",
+          "name": "a0",
+          "namespace": "",
+          "outputs": null,
+          "publishes": [],
+          "subscribes": {},
+          "type_name": "add_twice",
+          "use_memo": false
+        }
+      ],
+      "slots": {
+        "c": "core://core/container/c0::example_container"
+      },
+      "type_name": "composite_container"
+    }
+  },
+  {
+    "class": "container",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "core://core/container/cc0::composite_container"
+    },
+    "response": {
+      "args": {},
+      "arguments": [],
+      "class_name": "container",
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_container",
+      "identifier": "core://core/container/cc0::composite_container",
+      "language": "rust",
+      "model": null,
+      "name": "cc0",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [
+        {
+          "arguments": [
+            {
+              "default": 0,
+              "description": {
+                "text": "Default description for argument arg1"
+              },
+              "name": "arg1",
+              "type_name": "Int"
+            }
+          ],
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "class_name": "container_process",
+          "composition": {
+            "body": {
+              "args": {
+                "arg1": {
+                  "args": {
+                    "arg1": {
+                      "expose": "arg1"
+                    }
+                  },
+                  "process": "inc_twice"
+                }
+              },
+              "container": "c",
+              "process": "example_container_increment"
+            },
+            "containers": {
+              "c": "example_container"
+            }
+          },
+          "container_name": "cc0",
+          "container_type": "composite_container",
+          "description": {
+            "text": ""
+          },
+          "factory": "composite_container_process_factory",
+          "identifier": "core://core/container_process/a0::add_twice:cc0",
+          "language": "rust",
+          "name": "a0",
+          "namespace": "",
+          "outputs": null,
+          "publishes": [],
+          "subscribes": {},
+          "type_name": "add_twice",
+          "use_memo": false
+        }
+      ],
+      "slots": {
+        "c": "core://core/container/c0::example_container"
+      },
+      "type_name": "composite_container"
+    }
+  },
+  {
+    "class": "container",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/container/cc0::composite_container"
+    },
+    "response": {
+      "args": {},
+      "arguments": [],
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_container",
+      "language": "rust",
+      "model": null,
+      "name": "cc0",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "slots": {
+        "c": "core://core/container/c0::example_container"
+      },
+      "type_name": "composite_container"
+    }
+  },
+  {
+    "class": "composite",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "add_twice"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "inc_twice"
+            }
+          },
+          "container": "c",
+          "process": "example_container_increment"
+        },
+        "containers": {
+          "c": "example_container"
+        }
+      },
+      "container_name": null,
+      "container_type": "composite_container",
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_container_process_factory",
+      "language": "rust",
+      "name": null,
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "add_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "process",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/process/t0::inc_twice"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "containers": {}
+      },
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_process_factory",
+      "language": "rust",
+      "name": "t0",
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "inc_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "composite",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "inc_twice"
+    },
+    "response": {
+      "arguments": [
+        {
+          "default": 0,
+          "description": {
+            "text": "Default description for argument arg1"
+          },
+          "name": "arg1",
+          "type_name": "Int"
+        }
+      ],
+      "broker_name": "core",
+      "broker_type_name": "core",
+      "composition": {
+        "body": {
+          "args": {
+            "arg1": {
+              "args": {
+                "arg1": {
+                  "expose": "arg1"
+                }
+              },
+              "process": "increment_process"
+            }
+          },
+          "process": "increment_process"
+        },
+        "containers": {}
+      },
+      "container_name": null,
+      "container_type": null,
+      "description": {
+        "text": ""
+      },
+      "factory": "composite_process_factory",
+      "language": "rust",
+      "name": null,
+      "namespace": "",
+      "outputs": null,
+      "publishes": [],
+      "subscribes": {},
+      "type_name": "inc_twice",
+      "use_memo": false
+    }
+  },
+  {
+    "class": "type",
+    "function": "list",
+    "op": "read",
+    "param": {},
+    "response": [
+      {
+        "fingerprint": "sha256:19ea592919e93a501b9e97cfa2f785cc063216c1866cc9f9bf68645b39052bd8",
+        "identifier": "juiz_std.geometry.Quaternion@sha256:19ea592919e93a501b9e97cfa2f785cc063216c1866cc9f9bf68645b39052bd8",
+        "kind": "record",
+        "name": "juiz_std.geometry.Quaternion",
+        "short_identifier": "Quaternion@19ea5929",
+        "used_by": [
+          "container_model",
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:33a307fb439867371df87438296f90e7123aa4975b8d615af639179f9299b50d",
+        "identifier": "golden.geometry.Twist@sha256:33a307fb439867371df87438296f90e7123aa4975b8d615af639179f9299b50d",
+        "kind": "record",
+        "name": "golden.geometry.Twist",
+        "short_identifier": "Twist@33a307fb",
+        "used_by": [
+          "make_twist"
+        ]
+      },
+      {
+        "fingerprint": "sha256:4abcfbbda65f821c0bbc57db2869c4eaf0c37db9629abdafe4b45e16dc2b5e8b",
+        "identifier": "juiz_std.geometry.Vector3@sha256:4abcfbbda65f821c0bbc57db2869c4eaf0c37db9629abdafe4b45e16dc2b5e8b",
+        "kind": "record",
+        "name": "juiz_std.geometry.Vector3",
+        "short_identifier": "Vector3@4abcfbbd",
+        "used_by": [
+          "container_model",
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:500282a80f0f81bd0641ae610d73a89d67cdd51ef94801fb2803e4a4a9b8cda1",
+        "identifier": "juiz_std.model.ContainerModelInfo@sha256:500282a80f0f81bd0641ae610d73a89d67cdd51ef94801fb2803e4a4a9b8cda1",
+        "kind": "record",
+        "name": "juiz_std.model.ContainerModelInfo",
+        "short_identifier": "ContainerModelInfo@500282a8",
+        "used_by": [
+          "container_model"
+        ]
+      },
+      {
+        "fingerprint": "sha256:60b9738d95bbcc060efc5047b35c4cc5549e08d0f26635868053dc039182caf8",
+        "identifier": "juiz_std.common.Time@sha256:60b9738d95bbcc060efc5047b35c4cc5549e08d0f26635868053dc039182caf8",
+        "kind": "record",
+        "name": "juiz_std.common.Time",
+        "short_identifier": "Time@60b9738d",
+        "used_by": [
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:6e78b3aaccc73862f6ac42082b07a3c84dd6853845160babcbc4fffe322713d9",
+        "identifier": "juiz_std.geometry.TransformStamped@sha256:6e78b3aaccc73862f6ac42082b07a3c84dd6853845160babcbc4fffe322713d9",
+        "kind": "record",
+        "name": "juiz_std.geometry.TransformStamped",
+        "short_identifier": "TransformStamped@6e78b3aa",
+        "used_by": [
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:9dd48fe5ef662d3f012373f3e261c60c96e4d4167234bede618aa71919243d02",
+        "identifier": "juiz_std.geometry.Point3D@sha256:9dd48fe5ef662d3f012373f3e261c60c96e4d4167234bede618aa71919243d02",
+        "kind": "record",
+        "name": "juiz_std.geometry.Point3D",
+        "short_identifier": "Point3D@9dd48fe5",
+        "used_by": [
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:a866b61bf295cf936bbe1be7972b1409c7a67ffecad8cda77494da54ff854fb0",
+        "identifier": "juiz_std.geometry.Transform@sha256:a866b61bf295cf936bbe1be7972b1409c7a67ffecad8cda77494da54ff854fb0",
+        "kind": "record",
+        "name": "juiz_std.geometry.Transform",
+        "short_identifier": "Transform@a866b61b",
+        "used_by": [
+          "container_model",
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:baf659705a5670baebc612b2f6685f8e7eb55778805845519b775682e46a35f3",
+        "identifier": "juiz_std.geometry.PoseStamped@sha256:baf659705a5670baebc612b2f6685f8e7eb55778805845519b775682e46a35f3",
+        "kind": "record",
+        "name": "juiz_std.geometry.PoseStamped",
+        "short_identifier": "PoseStamped@baf65970",
+        "used_by": [
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:d3c0852618c8a44bbc403254d0bdc755b51263e232e07e1f72644479c958893c",
+        "identifier": "juiz_std.common.Header@sha256:d3c0852618c8a44bbc403254d0bdc755b51263e232e07e1f72644479c958893c",
+        "kind": "record",
+        "name": "juiz_std.common.Header",
+        "short_identifier": "Header@d3c08526",
+        "used_by": [
+          "transformations"
+        ]
+      },
+      {
+        "fingerprint": "sha256:fbbba3a9b972337fd6400bf8e734a0e553c8cf60981d6c6cd8c09c5574c578b6",
+        "identifier": "juiz_std.geometry.Pose@sha256:fbbba3a9b972337fd6400bf8e734a0e553c8cf60981d6c6cd8c09c5574c578b6",
+        "kind": "record",
+        "name": "juiz_std.geometry.Pose",
+        "short_identifier": "Pose@fbbba3a9",
+        "used_by": [
+          "transformations"
+        ]
+      }
+    ]
+  },
+  {
+    "class": "type",
+    "function": "schema",
+    "op": "read",
+    "param": {
+      "identifier": "golden.geometry.Twist@sha256:33a307fb439867371df87438296f90e7123aa4975b8d615af639179f9299b50d"
+    },
+    "response": {
+      "avro": {
+        "fields": [
+          {
+            "name": "angular",
+            "type": "double"
+          },
+          {
+            "name": "linear",
+            "type": "double"
+          }
+        ],
+        "name": "Twist",
+        "namespace": "golden.geometry",
+        "type": "record"
+      },
+      "fingerprint": "sha256:33a307fb439867371df87438296f90e7123aa4975b8d615af639179f9299b50d",
+      "name": "golden.geometry.Twist"
+    }
+  },
+  {
+    "class": "type",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Type(golden.geometry.Nothing) is not found: not registered, Type(golden.geometry.Nothing) is not found: not registered\"}",
+    "function": "schema",
+    "op": "read",
+    "param": {
+      "identifier": "golden.geometry.Nothing"
+    }
+  },
+  {
+    "class": "container",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__map__": {
+        "__manifest__": {
+          "args": {},
+          "arguments": [],
+          "broker_name": "core",
+          "broker_type_name": "core",
+          "description": {
+            "text": ""
+          },
+          "factory": "container_factory",
+          "language": "rust",
+          "name": "map",
+          "namespace": "",
+          "parent_name": null,
+          "parent_type_name": null,
+          "processes": [],
+          "type_name": "periodic_anchor"
+        }
+      },
+      "__param__": {}
+    },
+    "response": {
+      "anchor": {
+        "kind": "periodic",
+        "rate": 10.0
+      },
+      "args": {},
+      "arguments": [],
+      "class_name": "container",
+      "description": {
+        "text": ""
+      },
+      "factory": "periodic_anchor",
+      "identifier": "core://core/container/map::periodic_anchor",
+      "language": "rust",
+      "model": null,
+      "name": "map",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "type_name": "periodic_anchor"
+    }
+  },
+  {
+    "class": "transform",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "destination": "base0",
+        "rotation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        },
+        "source": "map",
+        "translation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      }
+    },
+    "response": {
+      "destination": "core://core/container/base0::part",
+      "identifier": "transform://core://core/container/map::periodic_anchor|core://core/container/base0::part",
+      "source": "core://core/container/map::periodic_anchor",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      },
+      "transform": {
+        "rotation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        },
+        "translation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      }
+    }
+  },
+  {
+    "class": "transform",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "destination": "camera0",
+        "rotation": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "source": "base0",
+        "translation": {
+          "x": 0.1,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    },
+    "response": {
+      "destination": "core://core/container/camera0::part",
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "source": "core://core/container/base0::part",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      },
+      "transform": {
+        "rotation": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "translation": {
+          "x": 0.1,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "transform",
+    "function": "list",
+    "op": "read",
+    "param": {},
+    "response": [
+      "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "transform://core://core/container/map::periodic_anchor|core://core/container/base0::part"
+    ]
+  },
+  {
+    "class": "anchor",
+    "function": "list",
+    "op": "read",
+    "param": {},
+    "response": [
+      "core://core/container/map::periodic_anchor"
+    ]
+  },
+  {
+    "class": "container",
+    "function": "pose",
+    "op": "read",
+    "param": {
+      "identifier": "camera0",
+      "reference": "map"
+    },
+    "response": {
+      "header": {
+        "frame_id": "map",
+        "stamp": {
+          "nanosec": "<time>",
+          "sec": "<time>"
+        }
+      },
+      "pose": {
+        "orientation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        },
+        "position": {
+          "x": 1.0,
+          "y": 0.10000000000000002,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "container",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  this System has no replica of Container(map) of the System (uuid=<uuid:2>). Only the Containers imported as replicas can be the reference (§19.8).: No anchor contains both Container(map) and reference(map)., this System has no replica of Container(map) of the System (uuid=<uuid:2>). Only the Containers imported as replicas can be the reference (§19.8).\"}",
+    "function": "pose",
+    "op": "read",
+    "param": {
+      "identifier": "camera0",
+      "reference": "map",
+      "reference_system": "<uuid:2>"
+    }
+  },
+  {
+    "class": "container",
+    "function": "pose_state",
+    "op": "read",
+    "param": {
+      "identifier": "camera0"
+    },
+    "response": {
+      "changed": true,
+      "entries": [],
+      "identifier": "core://core/container/camera0::part",
+      "system": "<uuid:0>",
+      "version": 0
+    }
+  },
+  {
+    "class": "container",
+    "function": "set_pose",
+    "op": "update",
+    "param": {
+      "identifier": "camera0"
+    },
+    "payload": {
+      "args": {
+        "pose": {
+          "orientation": {
+            "w": 0.7071067811865476,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.7071067811865476
+          },
+          "position": {
+            "x": 1.0,
+            "y": 0.2,
+            "z": 0.3
+          }
+        },
+        "reference": "map"
+      }
+    },
+    "response": {
+      "header": {
+        "frame_id": "map",
+        "stamp": {
+          "nanosec": "<time>",
+          "sec": "<time>"
+        }
+      },
+      "pose": {
+        "orientation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        },
+        "position": {
+          "x": 1.0,
+          "y": 0.2,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "transform",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part"
+    },
+    "response": {
+      "destination": "core://core/container/camera0::part",
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "source": "core://core/container/base0::part",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      },
+      "transform": {
+        "rotation": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "translation": {
+          "x": 0.19999999999999996,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "transform",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Cross-System Transform error: the System (uuid=<uuid:2>) is not connected to this System (neither the mastersystem nor a subsystem)., Cross-System Transform error: the System (uuid=<uuid:2>) is not connected to this System (neither the mastersystem nor a subsystem).\"}",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "source_system": "<uuid:2>"
+    }
+  },
+  {
+    "class": "transform",
+    "function": "update",
+    "op": "update",
+    "param": {
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part"
+    },
+    "payload": {
+      "args": {
+        "translation": {
+          "x": 0.1,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    },
+    "response": {
+      "destination": "core://core/container/camera0::part",
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "source": "core://core/container/base0::part",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      },
+      "transform": {
+        "rotation": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "translation": {
+          "x": 0.1,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "transform",
+    "function": "update",
+    "op": "update",
+    "param": {
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part"
+    },
+    "payload": {
+      "args": {
+        "rotation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        }
+      }
+    },
+    "response": {
+      "destination": "core://core/container/camera0::part",
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "source": "core://core/container/base0::part",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      },
+      "transform": {
+        "rotation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        },
+        "translation": {
+          "x": 0.1,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "anchor",
+    "function": "update",
+    "op": "update",
+    "param": {
+      "identifier": "map"
+    },
+    "payload": {
+      "args": {}
+    },
+    "response": {
+      "identifier": "core://core/container/map::periodic_anchor",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      }
+    }
+  },
+  {
+    "class": "transformations",
+    "function": "tree",
+    "op": "read",
+    "param": {
+      "anchor": "map"
+    },
+    "response": {
+      "children": [
+        {
+          "children": [
+            {
+              "children": [],
+              "identifier": "core://core/container/camera0::part",
+              "pose": {
+                "orientation": {
+                  "w": 0.0,
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 1.0000000000000002
+                },
+                "position": {
+                  "x": 1.0,
+                  "y": 0.10000000000000002,
+                  "z": 0.3
+                }
+              },
+              "transform": {
+                "rotation": {
+                  "w": 0.7071067811865476,
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.7071067811865476
+                },
+                "translation": {
+                  "x": 0.1,
+                  "y": 0.0,
+                  "z": 0.3
+                }
+              }
+            }
+          ],
+          "identifier": "core://core/container/base0::part",
+          "pose": {
+            "orientation": {
+              "w": 0.7071067811865476,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.7071067811865476
+            },
+            "position": {
+              "x": 1.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          },
+          "transform": {
+            "rotation": {
+              "w": 0.7071067811865476,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.7071067811865476
+            },
+            "translation": {
+              "x": 1.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          }
+        }
+      ],
+      "identifier": "core://core/container/map::periodic_anchor",
+      "pose": {
+        "orientation": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      }
+    }
+  },
+  {
+    "class": "pose_listener",
+    "function": "create",
+    "op": "create",
+    "param": {},
+    "payload": {
+      "__manifest__": {
+        "container": "camera0",
+        "on_update": false,
+        "process": "rec0"
+      }
+    },
+    "response": {
+      "arg": "pose",
+      "container": "core://core/container/camera0::part",
+      "identifier": "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose",
+      "initial": false,
+      "on_update": false,
+      "process": "core://core/process/rec0::record",
+      "reference": null
+    }
+  },
+  {
+    "class": "pose_listener",
+    "function": "list",
+    "op": "read",
+    "param": {},
+    "response": [
+      "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose"
+    ]
+  },
+  {
+    "class": "pose_listener",
+    "function": "profile",
+    "op": "read",
+    "param": {
+      "identifier": "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose"
+    },
+    "response": {
+      "arg": "pose",
+      "container": "core://core/container/camera0::part",
+      "identifier": "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose",
+      "initial": false,
+      "on_update": false,
+      "process": "core://core/process/rec0::record",
+      "reference": null
+    }
+  },
+  {
+    "class": "pose_listener",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose"
+    },
+    "response": {
+      "arg": "pose",
+      "container": "core://core/container/camera0::part",
+      "identifier": "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose",
+      "initial": false,
+      "on_update": false,
+      "process": "core://core/process/rec0::record",
+      "reference": null
+    }
+  },
+  {
+    "class": "pose_listener",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Pose listener error: Pose listener (pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose) is not found., Pose listener error: Pose listener (pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose) is not found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "pose_listener://core://core/container/camera0::part|core://core/process/rec0::record|pose"
+    }
+  },
+  {
+    "class": "transform",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part"
+    },
+    "response": {
+      "destination": "core://core/container/camera0::part",
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+      "source": "core://core/container/base0::part",
+      "stamp": {
+        "nanosec": "<time>",
+        "sec": "<time>"
+      },
+      "transform": {
+        "rotation": {
+          "w": 0.7071067811865476,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.7071067811865476
+        },
+        "translation": {
+          "x": 0.1,
+          "y": 0.0,
+          "z": 0.3
+        }
+      }
+    }
+  },
+  {
+    "class": "transform",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Transform(transform://core://core/container/base0::part|core://core/container/camera0::part) is not found., Transform(transform://core://core/container/base0::part|core://core/container/camera0::part) is not found.\"}",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part"
+    }
+  },
+  {
+    "class": "container",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  No anchor contains both Container(core://core/container/camera0::part) and reference(core://core/container/map::periodic_anchor)., No anchor contains both Container(core://core/container/camera0::part) and reference(core://core/container/map::periodic_anchor).\"}",
+    "function": "pose",
+    "op": "read",
+    "param": {
+      "identifier": "camera0",
+      "reference": "map"
+    }
+  },
+  {
+    "class": "container",
+    "function": "destroy",
+    "op": "delete",
+    "param": {
+      "identifier": "core://core/container/map::periodic_anchor"
+    },
+    "response": {
+      "anchor": {
+        "kind": "periodic",
+        "rate": 10.0
+      },
+      "args": {},
+      "arguments": [],
+      "description": {
+        "text": ""
+      },
+      "factory": "periodic_anchor",
+      "language": "rust",
+      "model": null,
+      "name": "map",
+      "namespace": "",
+      "parent_name": null,
+      "parent_type_name": null,
+      "processes": [],
+      "type_name": "periodic_anchor"
+    }
+  }
+]

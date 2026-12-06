@@ -24,3 +24,4 @@ mod namespace;
 mod service;
 mod topic;
 mod transformations;
+mod wire_format;
