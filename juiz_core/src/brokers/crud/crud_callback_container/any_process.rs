@@ -6,12 +6,11 @@ use juiz_sdk::{
 };
 use std::str::FromStr;
 
-use super::{rewrite_to_accessed_broker, CallbackContainerType, NamespaceFilter};
+use super::{api, rewrite_to_accessed_broker, CallbackTable, NamespaceFilter};
 use crate::core::process_profile_value;
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut any_cbs = CallbackContainerType::new();
-    any_cbs.insert("profile", |cb, args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::ANY_PROCESS_PROFILE, |cb, args| {
         log::debug!("[READ  ] any_process/profile called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -25,10 +24,12 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         let profile: ProcessProfile = cb.lock()?.any_process_profile(&id)?;
         Ok(process_profile_value(&profile)?.into())
     });
-    any_cbs.insert("list", |cb, args| {
+    t.on(&api::ANY_PROCESS_LIST, |cb, args| {
         log::debug!("[READ  ] any_process/list called");
         let recursive: bool = bool::from_str(
-            args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned())
+            args.get_param("recursive")
+                .cloned()
+                .unwrap_or_else(|| "false".to_owned())
                 .as_str(),
         )?;
         let filter = NamespaceFilter::from_args(&args)?;
@@ -43,5 +44,4 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             .collect::<serde_json::Result<Value>>()?
             .into())
     });
-    any_cbs
 }

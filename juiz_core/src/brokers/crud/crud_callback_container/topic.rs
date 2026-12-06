@@ -10,11 +10,10 @@ use uuid::Uuid;
 
 use crate::brokers::broker_proxy::TopicBrokerProxy;
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut topic_cbs = CallbackContainerType::new();
-    topic_cbs.insert("list", |cb, _args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::TOPIC_LIST, |cb, _args| {
         log::debug!("[READ  ] topic/list called");
         let topics: Vec<TopicIdentifier> = cb.lock()?.topic_list()?;
         Ok(topics
@@ -23,12 +22,10 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             .collect::<serde_json::Result<Value>>()?
             .into())
     });
-    topic_cbs
 }
 
-pub(crate) fn create_update_callbacks() -> CallbackContainerType {
-    let mut topic_cbs = CallbackContainerType::new();
-    topic_cbs.insert("push", |cb, args| {
+pub(super) fn register_update(t: &mut CallbackTable) {
+    t.on(&api::TOPIC_PUSH, |cb, args| {
         log::debug!("[UPDATE] topic/push called");
         let topic_name = args.get_param("topic_name").ok_or_else(|| {
             anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -49,7 +46,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .topic_push(topic_name.as_str(), input, system_uuid)
             .and(Ok(CapsulePtr::new()))
     });
-    topic_cbs.insert("request_subscribe", |cb, args| {
+    t.on(&api::TOPIC_REQUEST_SUBSCRIBE, |cb, args| {
         log::debug!("[UPDATE] topic/request_subscribe called");
         let topic_name = args.get_param("topic_name").ok_or_else(|| {
             anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -70,7 +67,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .topic_request_subscribe_via(topic_name.as_str(), system_uuid, &via)
             .and_then(|v| Ok(v.into()))
     });
-    topic_cbs.insert("request_publish", |cb, args| {
+    t.on(&api::TOPIC_REQUEST_PUBLISH, |cb, args| {
         log::debug!("[UPDATE] topic/request_publish called");
         let topic_name = args.get_param("topic_name").ok_or_else(|| {
             anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -91,5 +88,4 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .topic_request_publish_via(topic_name.as_str(), system_uuid, &via)
             .and_then(|v| Ok(v.into()))
     });
-    topic_cbs
 }

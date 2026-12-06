@@ -4,12 +4,11 @@ use juiz_sdk::{
 };
 use std::str::FromStr;
 
-use super::{rewrite_to_accessed_broker, CallbackContainerType, NamespaceFilter};
+use super::{api, rewrite_to_accessed_broker, CallbackTable, NamespaceFilter};
 use crate::core::container_profile_value;
 
-pub(crate) fn create_create_callbacks() -> CallbackContainerType {
-    let mut container_callbacks = CallbackContainerType::new();
-    container_callbacks.insert("create", |cb, args| {
+pub(super) fn register_create(t: &mut CallbackTable) {
+    t.on(&api::CONTAINER_CREATE, |cb, args| {
         log::debug!("[CREATE] container/create called");
         let manifest_value = args.get("__manifest__")?.extract_value()?;
         // model は conf でだけ書ける。manifest を読む前に断る (docs/spec/container-model.md §5.5)
@@ -19,7 +18,6 @@ pub(crate) fn create_create_callbacks() -> CallbackContainerType {
         // container/profile と同じく identifier と class_name を添える (issue #370)
         Ok(container_profile_value(&profile)?.into())
     });
-    container_callbacks
 }
 
 fn identifier_param(args: &CapsuleMap) -> JuizResult<String> {
@@ -30,9 +28,8 @@ fn identifier_param(args: &CapsuleMap) -> JuizResult<String> {
     })
 }
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut cont_cbs = CallbackContainerType::new();
-    cont_cbs.insert("profile", |cb, args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::CONTAINER_PROFILE, |cb, args| {
         log::debug!("[READ  ] container/profile called");
         let container_id: ContainerIdentifier = args
             .get_param("identifier")
@@ -47,20 +44,22 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         Ok(container_profile_value(&profile)?.into())
     });
     // 3D モデル (docs/spec/container-model.md §6)。identifier は ID か名前
-    cont_cbs.insert("model_info", |cb, args| {
+    t.on(&api::CONTAINER_MODEL_INFO, |cb, args| {
         log::debug!("[READ  ] container/model_info called");
         let identifier = identifier_param(&args)?;
         Ok(cb.lock()?.container_model_info(&identifier)?.into())
     });
-    cont_cbs.insert("model", |cb, args| {
+    t.on(&api::CONTAINER_MODEL, |cb, args| {
         log::debug!("[READ  ] container/model called");
         let identifier = identifier_param(&args)?;
         Ok(cb.lock()?.container_model(&identifier)?.into())
     });
-    cont_cbs.insert("list", |cb, args| {
+    t.on(&api::CONTAINER_LIST, |cb, args| {
         log::debug!("[READ  ] container/list called");
         let recursive: bool = bool::from_str(
-            args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned())
+            args.get_param("recursive")
+                .cloned()
+                .unwrap_or_else(|| "false".to_owned())
                 .as_str(),
         )?;
         let filter = NamespaceFilter::from_args(&args)?;
@@ -75,12 +74,10 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             .collect::<serde_json::Result<Value>>()?
             .into())
     });
-    cont_cbs
 }
 
-pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
-    let mut cont_cbs = CallbackContainerType::new();
-    cont_cbs.insert("destroy", |cb, args| {
+pub(super) fn register_delete(t: &mut CallbackTable) {
+    t.on(&api::CONTAINER_DESTROY, |cb, args| {
         log::debug!("[UPDATE] container/destroy called");
         let id: ContainerIdentifier = args
             .get_param("identifier")
@@ -94,5 +91,4 @@ pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
         let v = cb.lock_mut()?.container_destroy(&id)?;
         Ok(serde_json::to_value(v)?.into())
     });
-    cont_cbs
 }

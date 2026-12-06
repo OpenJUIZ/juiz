@@ -1,8 +1,6 @@
 use super::super::core_broker::CoreBrokerPtr;
-use super::crud_callback_container::{
-    create_callback_container, delete_callback_container, read_callback_container,
-    update_callback_container, ClassCallbackContainerType,
-};
+use super::api::CrudOp;
+use super::crud_callback_container::{callback_table, CallbackTable, ClassCallbackContainerType};
 use super::master_broker_name::rewrite_master_broker_name_in;
 use crate::prelude::*;
 use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan, TraceContext};
@@ -119,7 +117,9 @@ impl CRUDBroker {
         let mut extra = crate::transformations::api_types::transformations_type_schemas()?;
         // Container の 3D モデルのモデル情報の型 (juiz_std.model、docs/spec/container-model.md §8)
         extra.extend(crate::models::container_model_type_schemas()?);
-        Ok(crate::types::openapi::openapi_components(&factories, &extra))
+        Ok(crate::types::openapi::openapi_components(
+            &factories, &extra,
+        ))
     }
 
     pub fn reserve_master_broker(&mut self, master_info: Value) -> JuizResult<bool> {
@@ -138,40 +138,91 @@ impl CRUDBroker {
         self.dispatcher.clone()
     }
 
-    pub fn on_value_request(&self, val: Value, opt_requesting_host_addr: Option<SocketAddr>) -> JuizResult<CapsulePtr> {
-        self.dispatcher.on_value_request(val, opt_requesting_host_addr)
+    pub fn on_value_request(
+        &self,
+        val: Value,
+        opt_requesting_host_addr: Option<SocketAddr>,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .on_value_request(val, opt_requesting_host_addr)
     }
 
-    pub fn on_capsule_map_request(&self, cp: CapsuleMap, opt_requesting_host_addr: Option<SocketAddr>) -> JuizResult<CapsulePtr> {
-        self.dispatcher.on_capsule_map_request(cp, opt_requesting_host_addr)
+    pub fn on_capsule_map_request(
+        &self,
+        cp: CapsuleMap,
+        opt_requesting_host_addr: Option<SocketAddr>,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .on_capsule_map_request(cp, opt_requesting_host_addr)
     }
 
-    pub fn create_class(&self, class_name: &str, function_name: &str, args: CapsuleMap) -> JuizResult<CapsulePtr> {
-        self.dispatcher.create_class(class_name, function_name, args)
+    pub fn create_class(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: CapsuleMap,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .create_class(class_name, function_name, args)
     }
 
-    pub fn read_class(&self, class_name: &str, function_name: &str, args: CapsuleMap) -> JuizResult<CapsulePtr> {
+    pub fn read_class(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: CapsuleMap,
+    ) -> JuizResult<CapsulePtr> {
         self.dispatcher.read_class(class_name, function_name, args)
     }
 
-    pub fn update_class(&self, class_name: &str, function_name: &str, args: CapsuleMap) -> JuizResult<CapsulePtr> {
-        self.dispatcher.update_class(class_name, function_name, args)
+    pub fn update_class(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: CapsuleMap,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .update_class(class_name, function_name, args)
     }
 
-    pub fn delete_class(&self, class_name: &str, function_name: &str, args: CapsuleMap) -> JuizResult<CapsulePtr> {
-        self.dispatcher.delete_class(class_name, function_name, args)
+    pub fn delete_class(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: CapsuleMap,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .delete_class(class_name, function_name, args)
     }
 
-    pub fn read_class_value2cap(&self, class_name: &str, function_name: &str, args: Value) -> JuizResult<CapsulePtr> {
-        self.dispatcher.read_class_value2cap(class_name, function_name, args)
+    pub fn read_class_value2cap(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: Value,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .read_class_value2cap(class_name, function_name, args)
     }
 
-    pub fn update_class_value2cap(&self, class_name: &str, function_name: &str, args: Value) -> JuizResult<CapsulePtr> {
-        self.dispatcher.update_class_value2cap(class_name, function_name, args)
+    pub fn update_class_value2cap(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: Value,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .update_class_value2cap(class_name, function_name, args)
     }
 
-    pub fn delete_class_value2cap(&self, class_name: &str, function_name: &str, args: Value) -> JuizResult<CapsulePtr> {
-        self.dispatcher.delete_class_value2cap(class_name, function_name, args)
+    pub fn delete_class_value2cap(
+        &self,
+        class_name: &str,
+        function_name: &str,
+        args: Value,
+    ) -> JuizResult<CapsulePtr> {
+        self.dispatcher
+            .delete_class_value2cap(class_name, function_name, args)
     }
 }
 
@@ -181,14 +232,7 @@ impl CRUDBroker {
 #[derive(Clone)]
 pub struct CRUDDispatcher {
     core_broker: CoreBrokerPtr,
-    callbacks: Arc<CRUDCallbacks>,
-}
-
-struct CRUDCallbacks {
-    create: ClassCallbackContainerType,
-    read: ClassCallbackContainerType,
-    update: ClassCallbackContainerType,
-    delete: ClassCallbackContainerType,
+    callbacks: Arc<CallbackTable>,
 }
 
 impl CRUDDispatcher {
@@ -203,7 +247,9 @@ impl CRUDDispatcher {
 
     /// `container/model_info` (§6.1)。304 の判定に使う
     pub fn container_model_info(&self, identifier: &str) -> JuizResult<Value> {
-        self.core_broker.lock()?.container_model_info_impl(identifier)
+        self.core_broker
+            .lock()?
+            .container_model_info_impl(identifier)
     }
 
     /// ブローカーが要求を受けたときの SERVER span を始める (docs/spec/telemetry.md §6.6)。
@@ -229,10 +275,10 @@ impl CRUDDispatcher {
             &req,
             || {
                 let callbacks = match method {
-                    BrokerMethod::Create => &self.callbacks.create,
-                    BrokerMethod::Read => &self.callbacks.read,
-                    BrokerMethod::Update => &self.callbacks.update,
-                    BrokerMethod::Delete => &self.callbacks.delete,
+                    BrokerMethod::Create => self.callbacks.container(CrudOp::Create),
+                    BrokerMethod::Read => self.callbacks.container(CrudOp::Read),
+                    BrokerMethod::Update => self.callbacks.container(CrudOp::Update),
+                    BrokerMethod::Delete => self.callbacks.container(CrudOp::Delete),
                 };
                 callbacks
                     .get(class_name)
@@ -281,12 +327,7 @@ impl CRUDDispatcher {
     fn new(core_broker: CoreBrokerPtr) -> Self {
         CRUDDispatcher {
             core_broker,
-            callbacks: Arc::new(CRUDCallbacks {
-                create: create_callback_container(),
-                read: read_callback_container(),
-                update: update_callback_container(),
-                delete: delete_callback_container(),
-            }),
+            callbacks: Arc::new(callback_table()),
         }
     }
 
@@ -305,7 +346,10 @@ impl CRUDDispatcher {
         }
         let retval = self.update_class(class_name, function_name, cp);
         // 戻り値は画像のこともあるので中身は出さない (Debug で画素を全部書くと 720p で数十 ms かかる)
-        log::trace!("on_update({class_name}, {function_name}) finished (ok={})", retval.is_ok());
+        log::trace!(
+            "on_update({class_name}, {function_name}) finished (ok={})",
+            retval.is_ok()
+        );
 
         return retval;
     }
@@ -369,7 +413,7 @@ impl CRUDDispatcher {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.create,
+            self.callbacks.container(CrudOp::Create),
             class_name,
             function_name,
             args,
@@ -383,7 +427,7 @@ impl CRUDDispatcher {
         args: Value,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.read,
+            self.callbacks.container(CrudOp::Read),
             class_name,
             function_name,
             args.try_into()?,
@@ -397,7 +441,7 @@ impl CRUDDispatcher {
         args: Value,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.update,
+            self.callbacks.container(CrudOp::Update),
             class_name,
             function_name,
             args.try_into()?,
@@ -411,7 +455,7 @@ impl CRUDDispatcher {
         args: Value,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.delete,
+            self.callbacks.container(CrudOp::Delete),
             class_name,
             function_name,
             args.try_into()?,
@@ -425,7 +469,7 @@ impl CRUDDispatcher {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.read,
+            self.callbacks.container(CrudOp::Read),
             class_name,
             function_name,
             args,
@@ -439,7 +483,7 @@ impl CRUDDispatcher {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.update,
+            self.callbacks.container(CrudOp::Update),
             class_name,
             function_name,
             args,
@@ -453,7 +497,7 @@ impl CRUDDispatcher {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         self.call_callback(
-            &self.callbacks.delete,
+            self.callbacks.container(CrudOp::Delete),
             class_name,
             function_name,
             args,

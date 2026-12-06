@@ -8,11 +8,10 @@ use std::path::PathBuf;
 
 use crate::brokers::SystemBrokerProxy;
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut system_callbacks = CallbackContainerType::new();
-    system_callbacks.insert("profile", |cb, args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::SYSTEM_PROFILE, |cb, args| {
         log::debug!("[READ  ] system/profile called");
         let recursive = args.get_param("recursive").is_some_and(|v| v == "true");
         if recursive {
@@ -26,18 +25,18 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         }
     });
     // つながった System の木 (UUID だけ、issue #559)。通ってきた System は CRUDBroker が置いている
-    system_callbacks.insert("walk", |cb, _args| {
+    t.on(&api::SYSTEM_WALK, |cb, _args| {
         log::debug!("[READ  ] system/walk called");
         Ok(value_to_capsule(
             cb.lock()?
                 .system_walk_via(&crate::brokers::walk::current_via())?,
         ))
     });
-    system_callbacks.insert("uuid", |cb, _args| {
+    t.on(&api::SYSTEM_UUID, |cb, _args| {
         log::debug!("[READ  ] system/uuid called");
         Ok(value_to_capsule(cb.lock()?.system_uuid()?))
     });
-    system_callbacks.insert("filesystem_list", |cb, _args| {
+    t.on(&api::SYSTEM_FILESYSTEM_LIST, |cb, _args| {
         log::debug!("[READ  ] system/filesystem_list called");
         let param = _args.get_params();
         let path = param.get("path").cloned().unwrap_or_else(|| ".".to_owned());
@@ -45,12 +44,10 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             cb.lock()?.system_filesystem_list(PathBuf::from(path))?,
         ))
     });
-    system_callbacks
 }
 
-pub(crate) fn create_update_callbacks() -> CallbackContainerType {
-    let mut system_callbacks = CallbackContainerType::new();
-    system_callbacks.insert("add_subsystem", |cb, args| {
+pub(super) fn register_update(t: &mut CallbackTable) {
+    t.on(&api::SYSTEM_ADD_SUBSYSTEM, |cb, args| {
         log::debug!("[UPDATE] system/add_subsystem called");
         let param = args.get_params();
         let mut manif: Value = args.get("profile")?.extract_value()?;
@@ -73,7 +70,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             }?,
         ))
     });
-    system_callbacks.insert("add_mastersystem", |cb, args| {
+    t.on(&api::SYSTEM_ADD_MASTERSYSTEM, |cb, args| {
         log::debug!("[UPDATE] system/add_mastersystem called");
         let param = args.get_params();
         let mut manif: Value = args.get("profile")?.extract_value()?;
@@ -87,7 +84,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
         }
         Ok(value_to_capsule(cb.system_add_mastersystem(manif)?))
     });
-    system_callbacks.insert("remove_subsystem", |cb, args| {
+    t.on(&api::SYSTEM_REMOVE_SUBSYSTEM, |cb, args| {
         log::debug!("[UPDATE] system/remove_subsystem called");
         let uuid = match args.get("uuid")?.extract_value()?.as_str() {
             Some(s) => Ok(uuid::Uuid::parse_str(s)?),
@@ -99,7 +96,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             cb.lock_mut()?.system_remove_subsystem(uuid)?,
         ))
     });
-    system_callbacks.insert("load_process", |cb, args| {
+    t.on(&api::SYSTEM_LOAD_PROCESS, |cb, args| {
         log::debug!("[UPDATE] system/load_process called");
         let filepath = match args.get("filepath")?.extract_value()?.as_str() {
             Some(fp_str) => Ok(fp_str.to_owned()),
@@ -117,7 +114,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             cb.lock_mut()?.system_load_process(language, filepath)?,
         ))
     });
-    system_callbacks.insert("load_container", |cb, args| {
+    t.on(&api::SYSTEM_LOAD_CONTAINER, |cb, args| {
         log::debug!("[UPDATE] system/load_container called");
         let filepath = match args.get("filepath")?.extract_value()?.as_str() {
             Some(fp_str) => Ok(fp_str.to_owned()),
@@ -135,7 +132,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             cb.lock_mut()?.system_load_container(language, filepath)?,
         ))
     });
-    system_callbacks.insert("load_container_process", |cb, args| {
+    t.on(&api::SYSTEM_LOAD_CONTAINER_PROCESS, |cb, args| {
         log::debug!("[UPDATE] system/load_container_process called");
         let filepath = match args.get("filepath")?.extract_value()?.as_str() {
             Some(fp_str) => Ok(fp_str.to_owned()),
@@ -154,7 +151,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
                 .system_load_container_process(language, filepath)?,
         ))
     });
-    system_callbacks.insert("load_component", |cb, args| {
+    t.on(&api::SYSTEM_LOAD_COMPONENT, |cb, args| {
         log::debug!("[UPDATE] system/load_component called");
         let filepath = match args.get("filepath")?.extract_value()?.as_str() {
             Some(fp_str) => Ok(fp_str.to_owned()),
@@ -172,5 +169,4 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             cb.lock_mut()?.system_load_component(language, filepath)?;
         Ok(serde_json::to_value(manifest)?.into())
     });
-    system_callbacks
 }
