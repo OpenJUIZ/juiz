@@ -48,7 +48,7 @@ fn name_to_host_and_port<'a>(name: &'a String) -> JuizResult<(&'a str, i64)> {
     Ok((host.unwrap(), port.unwrap().parse()?))
 }
 
-struct HTTPBrokerProxy {
+pub struct HTTPBrokerProxy {
     base_url: String,
     /// つなぎ先 (CLIENT span の server.address・server.port、docs/spec/telemetry.md §6.6)
     host: String,

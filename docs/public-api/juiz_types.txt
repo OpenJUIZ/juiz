@@ -1,0 +1,196 @@
+pub mod juiz_types
+pub enum juiz_types::Compatibility
+pub juiz_types::Compatibility::Compatible
+pub juiz_types::Compatibility::Incompatible
+pub juiz_types::Compatibility::Incompatible::path: alloc::string::String
+pub juiz_types::Compatibility::Incompatible::reason: alloc::string::String
+pub juiz_types::Compatibility::Same
+pub juiz_types::Compatibility::Untyped
+impl juiz_types::Compatibility
+pub fn juiz_types::Compatibility::is_connectable(&self) -> bool
+impl core::clone::Clone for juiz_types::Compatibility
+pub fn juiz_types::Compatibility::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::Compatibility
+pub fn juiz_types::Compatibility::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_types::Compatibility
+pub fn juiz_types::Compatibility::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::Compatibility
+pub enum juiz_types::DataType
+pub juiz_types::DataType::Any
+pub juiz_types::DataType::Array(alloc::boxed::Box<juiz_types::DataType>)
+pub juiz_types::DataType::Boolean
+pub juiz_types::DataType::Bytes
+pub juiz_types::DataType::Double
+pub juiz_types::DataType::Enum(juiz_types::EnumType)
+pub juiz_types::DataType::Float
+pub juiz_types::DataType::Image
+pub juiz_types::DataType::Int
+pub juiz_types::DataType::Long
+pub juiz_types::DataType::Map(alloc::boxed::Box<juiz_types::DataType>)
+pub juiz_types::DataType::Null
+pub juiz_types::DataType::Optional
+pub juiz_types::DataType::Optional::inner: alloc::boxed::Box<juiz_types::DataType>
+pub juiz_types::DataType::Optional::null_first: bool
+pub juiz_types::DataType::Record(juiz_types::RecordType)
+pub juiz_types::DataType::String
+pub juiz_types::DataType::Union(alloc::vec::Vec<juiz_types::DataType>)
+impl juiz_types::DataType
+pub fn juiz_types::DataType::argument_type_name(&self) -> &'static str
+pub fn juiz_types::DataType::array(juiz_types::DataType) -> Self
+pub fn juiz_types::DataType::canonical_form(&self) -> alloc::string::String
+pub fn juiz_types::DataType::display_name(&self) -> alloc::string::String
+pub fn juiz_types::DataType::fingerprint(&self) -> alloc::string::String
+pub fn juiz_types::DataType::from_avro(&serde_json::value::Value) -> juiz_types::Result<juiz_types::DataType>
+pub fn juiz_types::DataType::from_avro_str(&str) -> juiz_types::Result<juiz_types::DataType>
+pub fn juiz_types::DataType::full_name(&self) -> core::option::Option<alloc::string::String>
+pub fn juiz_types::DataType::is_nullable(&self) -> bool
+pub fn juiz_types::DataType::is_optional_union(&self) -> bool
+pub fn juiz_types::DataType::map(juiz_types::DataType) -> Self
+pub fn juiz_types::DataType::optional(juiz_types::DataType) -> Self
+pub fn juiz_types::DataType::path_root(&self) -> alloc::string::String
+pub fn juiz_types::DataType::record_union(alloc::vec::Vec<juiz_types::DataType>) -> juiz_types::Result<juiz_types::DataType>
+pub fn juiz_types::DataType::to_avro(&self) -> juiz_types::Result<serde_json::value::Value>
+pub fn juiz_types::DataType::union_branch(&self, &str) -> core::option::Option<&juiz_types::RecordType>
+pub fn juiz_types::DataType::union_records(&self) -> core::option::Option<alloc::vec::Vec<&juiz_types::RecordType>>
+pub fn juiz_types::DataType::union_without_null(&self) -> juiz_types::DataType
+impl core::clone::Clone for juiz_types::DataType
+pub fn juiz_types::DataType::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::DataType
+pub fn juiz_types::DataType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_types::DataType
+pub fn juiz_types::DataType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::DataType
+pub enum juiz_types::TypeError
+pub juiz_types::TypeError::Incompatible
+pub juiz_types::TypeError::Incompatible::path: alloc::string::String
+pub juiz_types::TypeError::Incompatible::reader: alloc::string::String
+pub juiz_types::TypeError::Incompatible::reason: alloc::string::String
+pub juiz_types::TypeError::Incompatible::writer: alloc::string::String
+pub juiz_types::TypeError::SchemaInvalid
+pub juiz_types::TypeError::SchemaInvalid::message: alloc::string::String
+pub juiz_types::TypeError::SchemaInvalid::path: alloc::string::String
+pub juiz_types::TypeError::ValueDoesNotMatch
+pub juiz_types::TypeError::ValueDoesNotMatch::path: alloc::string::String
+pub juiz_types::TypeError::ValueDoesNotMatch::reason: alloc::string::String
+pub juiz_types::TypeError::ValueDoesNotMatch::type_name: alloc::string::String
+impl core::clone::Clone for juiz_types::TypeError
+pub fn juiz_types::TypeError::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::TypeError
+pub fn juiz_types::TypeError::eq(&self, &Self) -> bool
+impl core::error::Error for juiz_types::TypeError
+impl core::fmt::Debug for juiz_types::TypeError
+pub fn juiz_types::TypeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for juiz_types::TypeError
+pub fn juiz_types::TypeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::TypeError
+pub struct juiz_types::EnumType
+pub juiz_types::EnumType::aliases: alloc::vec::Vec<alloc::string::String>
+pub juiz_types::EnumType::attributes: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub juiz_types::EnumType::default: core::option::Option<alloc::string::String>
+pub juiz_types::EnumType::doc: core::option::Option<alloc::string::String>
+pub juiz_types::EnumType::name: alloc::string::String
+pub juiz_types::EnumType::namespace: alloc::string::String
+pub juiz_types::EnumType::symbols: alloc::vec::Vec<alloc::string::String>
+impl juiz_types::EnumType
+pub fn juiz_types::EnumType::alias(self, &str) -> Self
+pub fn juiz_types::EnumType::alias_full_names(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn juiz_types::EnumType::default_symbol(self, &str) -> Self
+pub fn juiz_types::EnumType::doc(self, &str) -> Self
+pub fn juiz_types::EnumType::full_name(&self) -> alloc::string::String
+pub fn juiz_types::EnumType::new(&str, &str, &[&str]) -> Self
+impl core::clone::Clone for juiz_types::EnumType
+pub fn juiz_types::EnumType::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::EnumType
+pub fn juiz_types::EnumType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_types::EnumType
+pub fn juiz_types::EnumType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::EnumType
+pub struct juiz_types::RecordField
+pub juiz_types::RecordField::aliases: alloc::vec::Vec<alloc::string::String>
+pub juiz_types::RecordField::attributes: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub juiz_types::RecordField::data_type: juiz_types::DataType
+pub juiz_types::RecordField::default: core::option::Option<serde_json::value::Value>
+pub juiz_types::RecordField::doc: core::option::Option<alloc::string::String>
+pub juiz_types::RecordField::name: alloc::string::String
+impl juiz_types::RecordField
+pub fn juiz_types::RecordField::alias(self, &str) -> Self
+pub fn juiz_types::RecordField::default_as_dict(&self) -> core::option::Option<serde_json::value::Value>
+pub fn juiz_types::RecordField::default_value(self, serde_json::value::Value) -> juiz_types::Result<Self>
+pub fn juiz_types::RecordField::doc(self, &str) -> Self
+pub fn juiz_types::RecordField::new(&str, juiz_types::DataType) -> Self
+impl core::clone::Clone for juiz_types::RecordField
+pub fn juiz_types::RecordField::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::RecordField
+pub fn juiz_types::RecordField::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_types::RecordField
+pub fn juiz_types::RecordField::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::RecordField
+pub struct juiz_types::RecordType
+pub juiz_types::RecordType::aliases: alloc::vec::Vec<alloc::string::String>
+pub juiz_types::RecordType::attributes: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub juiz_types::RecordType::doc: core::option::Option<alloc::string::String>
+pub juiz_types::RecordType::fields: alloc::vec::Vec<juiz_types::RecordField>
+pub juiz_types::RecordType::name: alloc::string::String
+pub juiz_types::RecordType::namespace: alloc::string::String
+impl juiz_types::RecordType
+pub fn juiz_types::RecordType::alias(self, &str) -> Self
+pub fn juiz_types::RecordType::alias_full_names(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn juiz_types::RecordType::doc(self, &str) -> Self
+pub fn juiz_types::RecordType::field(self, juiz_types::RecordField) -> Self
+pub fn juiz_types::RecordType::full_name(&self) -> alloc::string::String
+pub fn juiz_types::RecordType::get_field(&self, &str) -> core::option::Option<&juiz_types::RecordField>
+pub fn juiz_types::RecordType::new(&str, &str) -> Self
+impl core::clone::Clone for juiz_types::RecordType
+pub fn juiz_types::RecordType::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::RecordType
+pub fn juiz_types::RecordType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_types::RecordType
+pub fn juiz_types::RecordType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::RecordType
+pub struct juiz_types::TypeSchema
+pub juiz_types::TypeSchema::avro: serde_json::value::Value
+pub juiz_types::TypeSchema::fingerprint: alloc::string::String
+pub juiz_types::TypeSchema::name: alloc::string::String
+impl juiz_types::TypeSchema
+pub fn juiz_types::TypeSchema::argument_type_name(&self) -> juiz_types::Result<&'static str>
+pub fn juiz_types::TypeSchema::check_value(&self, &serde_json::value::Value) -> juiz_types::Result<()>
+pub fn juiz_types::TypeSchema::data_type(&self) -> juiz_types::Result<juiz_types::DataType>
+pub fn juiz_types::TypeSchema::from_avro(&serde_json::value::Value) -> juiz_types::Result<Self>
+pub fn juiz_types::TypeSchema::from_avro_str(&str) -> juiz_types::Result<Self>
+pub fn juiz_types::TypeSchema::from_data_type(&juiz_types::DataType) -> juiz_types::Result<Self>
+pub fn juiz_types::TypeSchema::identifier(&self) -> alloc::string::String
+pub fn juiz_types::TypeSchema::short_identifier(&self) -> alloc::string::String
+pub fn juiz_types::TypeSchema::validate(&self) -> juiz_types::Result<juiz_types::DataType>
+impl core::clone::Clone for juiz_types::TypeSchema
+pub fn juiz_types::TypeSchema::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_types::TypeSchema
+pub fn juiz_types::TypeSchema::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_types::TypeSchema
+pub fn juiz_types::TypeSchema::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_types::TypeSchema
+impl serde_core::ser::Serialize for juiz_types::TypeSchema
+pub fn juiz_types::TypeSchema::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_types::TypeSchema
+pub fn juiz_types::TypeSchema::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub const juiz_types::ANY_FULL_NAME: &str
+pub const juiz_types::ATTR_MAXIMUM: &str
+pub const juiz_types::ATTR_MAX_ITEMS: &str
+pub const juiz_types::ATTR_MAX_LENGTH: &str
+pub const juiz_types::ATTR_MINIMUM: &str
+pub const juiz_types::ATTR_MIN_ITEMS: &str
+pub const juiz_types::IMAGE_FULL_NAME: &str
+pub const juiz_types::INFINITY_STRING: &str
+pub const juiz_types::NAN_STRING: &str
+pub const juiz_types::NEG_INFINITY_STRING: &str
+pub const juiz_types::RESERVED_NAMESPACE: &str
+pub fn juiz_types::check_value(&juiz_types::DataType, &serde_json::value::Value) -> juiz_types::Result<()>
+pub fn juiz_types::compare_data_types(&juiz_types::DataType, &juiz_types::DataType) -> core::result::Result<(), (alloc::string::String, alloc::string::String)>
+pub fn juiz_types::compare_types(core::option::Option<&juiz_types::TypeSchema>, core::option::Option<&juiz_types::TypeSchema>) -> juiz_types::Result<juiz_types::Compatibility>
+pub fn juiz_types::ensure_compatible(core::option::Option<&juiz_types::TypeSchema>, core::option::Option<&juiz_types::TypeSchema>) -> juiz_types::Result<()>
+pub fn juiz_types::fingerprint_of_canonical_form(&str) -> alloc::string::String
+pub fn juiz_types::float_of_value(&serde_json::value::Value) -> core::option::Option<f64>
+pub fn juiz_types::float_to_value(f64) -> serde_json::value::Value
+pub fn juiz_types::is_valid_type_name(&str) -> bool
+pub fn juiz_types::read_value(&juiz_types::DataType, &serde_json::value::Value, &str) -> juiz_types::Result<serde_json::value::Value>
+pub fn juiz_types::validate_type_name(&str, &str) -> juiz_types::Result<()>
+pub type juiz_types::Result<T> = core::result::Result<T, juiz_types::TypeError>

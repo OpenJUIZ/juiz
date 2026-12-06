@@ -32,6 +32,9 @@ pub use brokers::builtin_broker_factories::{
     BrokerProxyFactoryFunction,
 };
 pub use brokers::{localize_identifier, CRUDBrokerProxy, CRUDBrokerProxyHolder};
+/// HTTP ブローカーの CRUD の BrokerProxy。C ABI の [`cabi::CabiBrokerProxy`] と同じく、
+/// [`CRUDBrokerProxyHolder`] に包む前の形で使う (ワイヤ形式のゴールデンテスト、issue #743)
+pub use brokers::http::http_broker_proxy::HTTPBrokerProxy;
 /// 生バイトのフレーム形式 (docs/spec/large-data.md §3)。qmp ブローカーも使う
 pub use brokers::frame;
 /// C ABI のブローカーのホスト側 (docs/spec/broker-plugin-abi.md §6)

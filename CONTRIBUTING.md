@@ -239,6 +239,7 @@ C ABI のブローカー(docs/spec/broker-plugin-abi.md)は、フレームの処
 | `api` | BrokerProxy の API を一通り呼ぶ確認(`check_all` と個々の `check_*`)。相手の System の中身は `Fixture` で渡す | core・local・HTTP・IPC(`juiz_core/tests/integration/brokers/*_api.rs`)、qmp・Zenoh(juiz_qmp_broker・juiz_zenoh_broker) |
 | `data` | 画像・数の配列・Topic の push をフレームで送る確認と、そのための Process | IPC・qmp・Zenoh(juiz_qmp_broker・juiz_zenoh_broker) |
 | `remote` | 別の System のブローカーに繋ぐテストの本体(API・組み込み・ネームスペース・Composite・型・Transformations・モデル)。ブローカーの違いは `RemoteBroker`(型名・プラグイン名・ポートのずらし・組み込みの登録)で渡す | tcptest・qmp・Zenoh(juiz_qmp_broker・juiz_zenoh_broker)(各 `tests/broker/*.rs` は `#[test]` から呼ぶだけ) |
+| `golden` | ワイヤ形式のゴールデンテスト(下の「安全網」) | HTTP(juiz_core の `brokers::wire_format`)・tcptest(`tests/broker/wire_format.rs`) |
 | `fixture` / `support` | Rust の例だけを読んだ System の設定(`RUST_ONLY`)と、小さな部品(`int_of`・`find_process` など) | |
 
 - ブローカーを足すときは、`api::check_all` と(フレームで送るなら)`data` の確認を走らせるテストを書き、そのブローカーだけの確認(HTTP の自分宛ての識別子、qmp の切断、Zenoh の共有メモリ、IPC のソケットの片付けなど)はそのブローカーのテストに置きます。
@@ -312,6 +313,31 @@ macOS・Windows(`test-macos.yml`・`test-windows.yml`)は 1 版で、それぞ�
 | #523 | `juiz_app`・qmp・Zenoh・`juiz_sdk` のテストをクレートごとに 1 本のバイナリへ(済み) |
 | #524 | slow の印と、Python 3.10 のジョブで走らせるテストの絞り込み(済み) |
 | #525 | pyjuiz のテストを `unit/`・`system/` に分け、unit を自動で集める形に(済み) |
+
+### 安全網(ゴールデンテストと公開 API の一覧)
+
+中身を動かしても外から見える形が変わらないことを、次の 2 つで確かめます(issue #743)。どちらも、形を変えるつもりの PR では一覧・golden を作り直して差分を PR に含め、理由を本文に書きます。
+
+**ワイヤ形式のゴールデンテスト**: ブローカー共通のスイートの `golden` モジュールが、BrokerProxy の API を決まった順に一通り呼び、CRUD の層を通る要求と応答をすべて記録して `brokers/broker_suite/golden/wire_format/<ブローカー>.json` と比べます。HTTP は juiz_core の `brokers::wire_format`、C ABI は juiz_tcp_test_broker の `wire_format` で走ります。2 つの golden がエラーの文面を除いて同じであることは juiz_broker_suite の単体テスト(`golden::tests`)が確かめます。UUID・住所・時刻・プラグインのパスなど実行ごとに変わる値はならしてから比べ、一覧の並び順は見ません。
+
+```terminal
+scripts/test.sh -p juiz_core --test integration -- wire_format          # HTTP
+scripts/test.sh -p juiz_tcp_test_broker --test broker -- wire_format    # C ABI
+JUIZ_UPDATE_GOLDEN=1 cargo test -p juiz_core --test integration -- wire_format --test-threads=1   # golden を作り直す
+JUIZ_UPDATE_GOLDEN=1 cargo test -p juiz_tcp_test_broker --test broker -- wire_format --test-threads=1
+cargo test -p juiz_broker_suite --lib                                    # 2 つの golden を比べる
+```
+
+違ったときは、最初に違う記録と場所を出して失敗し、実際の記録全体を `target/golden-actual/<ブローカー>.json` に書きます。途中で止まるときは `JUIZ_GOLDEN_TRACE=1` で記録をその場で出せます。API を足したら `golden::scenario` にも呼び出しを足してください。
+
+**公開 API の一覧**: juiz_core・juiz_sdk・juiz_macro・juiz_types の公開 API を [cargo-public-api](https://github.com/cargo-public-api/cargo-public-api) で `docs/public-api/<クレート>.txt` に書き出してあります。CI(`public-api.yml`)が今のソースと比べ、違えば差分を出して失敗します。nightly と cargo-public-api の版は出力が揺れないよう固定しています(スクリプトの先頭を参照)。
+
+```terminal
+rustup toolchain install nightly-2026-12-06 --profile minimal
+cargo install cargo-public-api --version 0.53.0 --locked
+scripts/public-api.sh            # 一覧を作り直す
+scripts/public-api.sh --check    # CI と同じ確認
+```
 
 ### ベンチマークを実行する
 
@@ -392,6 +418,46 @@ Hackage への公開には、Hackage のアカウント(アップロード権限
 | `examples` | Rust / C++ / Python / Haskell / Zig のサンプル |
 | `webui` | ブラウザで系を確認する管理画面 (TypeScript + React)。[webui/README.md](webui/README.md) |
 | `docs/spec` | 実装の基準にする仕様書 (下の「仕様書」) |
+
+## 層と名前の決まり
+
+juiz 本体のリファクタリング(issue #742)で、コードを動かすときの目安にする決まりです。いまのコードはまだこの決まりにそろっていません。そろえるのはリファクタリングの各 Step で、新しく書くコードは今から合わせてください。
+
+### 層
+
+```text
+プラグインの作者 ─ juiz_sdk(Process・Container を書くための型とマクロ、C ABI のグルー)
+                      ▲            ▲ juiz_macro・juiz_types
+                      │
+juiz_app(juiz コマンド) ─▶ juiz_core
+                                │
+   ┌────────────────────────────┼──────────────────────────────┐
+   │ System(起動・conf の読み込み・サブシステム)                    │
+   │   └ CoreBroker(BrokerProxy の各トレイトの実装。外からの要求の入口)  │
+   │       └ CoreWorker と登録所(SystemStore / CoreStore:              │
+   │           Process・Container・EC・Topic・接続・Composite・型)       │
+   │ ブローカー(外とのやり取り)                                         │
+   │   CRUDBroker ─ crud_callback_container(文字列の要求 → CoreBroker) │
+   │   HTTP・IPC・local・C ABI(cabi)のサーバーとクライアント            │
+   │   CRUDBrokerProxyHolder(型付きの呼び出し → 文字列の要求)            │
+   │ プラグインの読み込み(plugin: Rust の C ABI・C++・Python・Haskell・Zig)│
+   └───────────────────────────────────────────────────────────────┘
+```
+
+- 目標は「下の層は上の層を呼ばない」ことです。いまは CoreWorker がブローカーの名前解決とプラグインの読み込みも持っており、リファクタリング Step 6(#749)で機能ごとの登録所に分けます。
+- 外とのやり取りの形(ワイヤ形式)は CRUD の層(`CRUDBrokerProxy` の create・read・update・delete と、その応答)で決まります。この形はゴールデンテストで固定しています(下の「テスト」の「安全網」)。
+- juiz_sdk にはプラグインの作者が使うものだけを置くのが目標です。いまはホストの実行時の部品(`Process` トレイト、接続、`broker_cabi::host`)も入っていて、リファクタリング Step 10(#753)で juiz_core に移します。
+
+### 名前の規則
+
+Rust の API の名前は次に合わせます(既存の名前は、リファクタリング Step 8(#751)で旧名を `#[deprecated]` で 1 minor 残して改名します)。
+
+- **取得**は `<もの>(&self, id)`(例: `process(&id)`)。見つからないことがふつうにあるなら `Option` を返します。`from_id`・`from_identifier`・`_ref` は付けません。
+- **作る・消す**は `create_<もの>` / `destroy_<もの>`。できあがったものを登録所に入れる・出すだけなら `register_<もの>` / `deregister_<もの>`。
+- **共有のための包み**: `Arc<RwLock<…>>`・`Arc<Mutex<…>>` を包む型の名前は `…Ptr` にそろえます。`Holder`・`Wrapper` は使わず、何を足す包みなのか(役割)で名付けます。`Core` は「トレイトの共通部分を持つ構造体」(`ObjectCore` など)の意味にだけ使います。
+- **builder** の形は `with_<もの>(self, …) -> Self`、状態を変えるものは `set_<もの>(&mut self, …)`。値を返すだけのものに `get_` は付けません。
+- 同じ意味には同じ語を使います(`identifier` と `id`、`execution_context` と `ec` を 1 つの API の中で混ぜない)。綴りの誤り(`calbacks`・`singal` など)は見つけたら直します。
+- 外から見える名前(conf のキー、CLI のサブコマンド、HTTP のパス、pyjuiz の関数名)は、conf・pyjuiz・webui・サイト・サンプルに響くので、今回のリファクタリングでは変えません。候補は [docs/refactoring/external-names.md](docs/refactoring/external-names.md) に集めています。
 
 ## 仕様書
 

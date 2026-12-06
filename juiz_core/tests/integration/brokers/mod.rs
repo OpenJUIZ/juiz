@@ -21,3 +21,4 @@ mod port_fallback;
 mod profile_alias;
 mod viewer_api;
 mod webui;
+mod wire_format;
