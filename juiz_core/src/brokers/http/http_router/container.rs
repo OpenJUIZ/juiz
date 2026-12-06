@@ -9,7 +9,6 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use super::{IdentifierQuery, ListQuery};
 use crate::brokers::{localize_identifier, CRUDBroker};
 use crate::models::ContainerModelData;
 use crate::prelude::*;
@@ -239,51 +238,8 @@ pub fn add_container_model_schemas(api: &mut Value) {
     }
 }
 
-#[allow(unused)]
-#[utoipa::path(
-    get,
-    path = "/api/container/profile",
-    params(
-        IdentifierQuery
-    ),
-    responses(
-        (status = 200, description = "Container")
-    ),
-    tag = "universal.container",
-)]
-pub fn profile_handler_dummy(_query: Query<IdentifierQuery>) {}
-
-#[allow(unused)]
-#[utoipa::path(
-    get,
-    path = "/api/container/list",
-    params(
-        ListQuery
-    ),
-    responses(
-        (status = 200, description = "System")
-    ),
-    tag = "universal.container",
-)]
-pub fn list_dummy(_query: Query<ListQuery>) {}
-
-#[allow(unused)]
-#[utoipa::path(
-    delete,
-    path = "/api/container/destroy",
-    params(
-        IdentifierQuery
-    ),
-    responses(
-        (status = 200, description = "System")
-    ),
-    tag = "universal.container",
-)]
-pub fn delete_dummy(_query: Query<IdentifierQuery>) {}
-
+/// HTTP にしか無いもの (生のバイト列・ETag・304、400・404 の意味) を書いた OpenAPI 定義。
+/// 表から作った `container/model_info`・`model`・`set_model` を置き換える (issue #747、openapi.rs)
 #[derive(OpenApi)]
-#[openapi(
-    paths(profile_handler_dummy, list_dummy, delete_dummy, model_info_dummy, model_dummy, set_model_dummy,),
-    components(schemas())
-)]
+#[openapi(paths(model_info_dummy, model_dummy, set_model_dummy), components(schemas()))]
 pub struct ApiDoc;

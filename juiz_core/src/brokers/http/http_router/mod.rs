@@ -24,54 +24,11 @@ use serde::Deserialize;
 use crate::prelude::*;
 
 pub mod any;
-pub mod any_process;
-pub mod broker;
-pub mod composite;
 pub mod connection;
 pub mod container;
-pub mod container_process;
-pub mod execution_context;
-pub mod naming;
-pub mod process;
+pub mod openapi;
 pub mod system;
-pub mod topic;
 pub mod transformations;
-pub mod types;
-
-#[allow(unused)]
-#[derive(Deserialize, IntoParams, Debug)]
-pub struct IdentifierQuery {
-    identifier: Option<String>,
-}
-
-#[allow(unused)]
-#[derive(Deserialize, IntoParams, Debug)]
-pub struct PathQuery {
-    path: Option<String>,
-}
-
-#[allow(unused)]
-#[derive(Deserialize, IntoParams, Debug)]
-pub struct RecursiveQuery {
-    recursive: Option<String>,
-}
-
-/// list の引数。namespace を指定すると、そのネームスペースとその下だけを返す (issue #150)
-#[allow(unused)]
-#[derive(Deserialize, IntoParams, Debug)]
-pub struct ListQuery {
-    recursive: Option<String>,
-    namespace: Option<String>,
-}
-
-#[allow(unused)]
-#[derive(Deserialize, IntoParams, Debug)]
-pub struct TopicNameAndUuidQuery {
-    topic_name: Option<String>,
-    system_uuid: Option<String>,
-    /// request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449)
-    via: Option<String>,
-}
 
 #[derive(Deserialize, IntoParams, Debug)]
 pub struct FullQuery {
@@ -378,9 +335,10 @@ pub fn multipart_parts_to_capsule_map(
     Ok(cm)
 }
 
+/// OpenAPI 定義の土台 (info など)。パスは openapi.rs が表から足す
 #[derive(OpenApi)]
 #[openapi(tags(), paths(), components(schemas()))]
-struct ApiDoc;
+pub(crate) struct ApiDoc;
 
 /// HTTP ブローカーの Router を作る。
 ///
@@ -390,20 +348,8 @@ pub fn app_new(
     static_filepaths: Option<Vec<(String, PathBuf)>>,
     serve_webui: bool,
 ) -> Router {
-    let mut api = ApiDoc::openapi();
-    api.merge(system::ApiDoc::openapi());
-    api.merge(process::ApiDoc::openapi());
-    api.merge(container::ApiDoc::openapi());
-    api.merge(container_process::ApiDoc::openapi());
-    api.merge(broker::ApiDoc::openapi());
-    api.merge(execution_context::ApiDoc::openapi());
-    api.merge(connection::ApiDoc::openapi());
-    api.merge(topic::ApiDoc::openapi());
-    api.merge(any_process::ApiDoc::openapi());
-    api.merge(composite::ApiDoc::openapi());
-    api.merge(types::ApiDoc::openapi());
-    api.merge(transformations::ApiDoc::openapi());
-    api.merge(naming::ApiDoc::openapi());
+    // パス・パラメータは API の対応表から作る (issue #747、openapi.rs)
+    let api = openapi::static_openapi();
     log::trace!("app_new(static_filepaths: {static_filepaths:?}) called");
     let r = Router::new();
     // Swagger UI は feature "swagger-ui" のときだけ。無いときも OpenAPI 定義は返す。
@@ -412,7 +358,6 @@ pub fn app_new(
         SwaggerUi::new("/docs").config(utoipa_swagger_ui::Config::from("/api-docs/openapi.json")),
     );
     // OpenAPI 定義には、問い合わせのたびに今の型と Factory の引数のスキーマを足す (issue #197)
-    let api = serde_json::to_value(&api).unwrap_or_default();
     let crud = crud_broker.clone();
     let r = r.route(
         "/api-docs/openapi.json",

@@ -93,7 +93,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<ProcessIdentifier> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -128,7 +128,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -164,7 +164,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -190,14 +190,16 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    recursive?: string | null;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<String> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -232,7 +234,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description BrokerProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -268,7 +270,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description BrokerProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -308,7 +310,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Factory の manifest */
+                /** @description Factory の manifest (ProcessManifest) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -344,7 +346,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 消した Factory の manifest */
+                /** @description 消した Factory の manifest (ProcessManifest) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -398,6 +400,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description identifier は型名 */
         get: {
             parameters: {
                 query?: {
@@ -409,7 +412,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Factory の manifest */
+                /** @description Factory の manifest (ProcessManifest) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -433,7 +436,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @deprecated */
+        /**
+         * @deprecated
+         * @description identifier は型名
+         */
         get: {
             parameters: {
                 query?: {
@@ -445,7 +451,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Factory の manifest */
+                /** @description Factory の manifest (ProcessManifest) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -485,7 +491,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description CompositeContainer の profile */
+                /** @description CompositeContainer の profile (ContainerProfile) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -516,13 +522,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"__manifest__"} */
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["CreateConnectionRequest"];
                 };
             };
             responses: {
-                /** @description System */
+                /** @description ConnectionProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -537,6 +544,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connection/destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description ConnectionProfile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connection/list": {
         parameters: {
             query?: never;
@@ -546,14 +588,16 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    recursive?: string | null;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<String> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -588,7 +632,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ConnectionProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -624,7 +668,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ConnectionProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -635,6 +679,45 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/container/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 引数は `__manifest__` と、Container の生成関数に渡す残り */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"__manifest__", ほかの引数} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description ContainerProfile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -662,7 +745,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ContainerProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -695,7 +778,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<ContainerIdentifier> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -823,6 +906,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Transformations (issue #370)。reference などは引数でもよい */
         get: {
             parameters: {
                 query?: {
@@ -922,7 +1006,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Container */
+                /** @description ContainerProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -962,7 +1046,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Container */
+                /** @description ContainerProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1051,6 +1135,7 @@ export interface paths {
                 query?: {
                     /** @description Container の ID か名前 */
                     identifier?: string | null;
+                    reference?: string | null;
                     /** @description 基準を、この UUID の System から取り込んだ写しだけから探す (§19.8) */
                     reference_system?: string | null;
                 };
@@ -1104,13 +1189,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description 呼び出しの引数 ({引数名: 値}) */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr (出力) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1134,7 +1220,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83) */
+        /** @description 一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83) */
         patch: {
             parameters: {
                 query?: {
@@ -1144,13 +1230,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description 呼び出しの引数 ({引数名: 値}) */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr (出力) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1159,6 +1246,47 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/container_process/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description identifier は Container の ID */
+        post: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"__manifest__"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description ProcessProfile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/container_process/destroy": {
@@ -1182,7 +1310,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1218,13 +1346,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr (出力) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1254,7 +1383,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<ProcessIdentifier> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1289,7 +1418,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1328,13 +1457,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"arg_name", "value"} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1363,7 +1493,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1399,7 +1529,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1411,6 +1541,79 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/execution_context/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"__manifest__"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description Value */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/execution_context/destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Value */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1434,7 +1637,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1470,7 +1673,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<String> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1505,7 +1708,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1541,7 +1744,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1580,13 +1783,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1619,13 +1823,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1648,6 +1853,13 @@ export interface paths {
                 query?: {
                     /** @description true なら各登録に system/profile を問い合わせ、応答しないものに alive: false を付ける */
                     check?: string | null;
+                    /**
+                     * @description true なら LAN (mDNS、feature naming-mdns の juiz のとき) で見つけた登録 (found: "lan") と、
+                     *     conf の option.naming.peers に聞いた登録 (found: "peer") も足す。machine は相手の機械名
+                     */
+                    lan?: string | null;
+                    /** @description true なら、この System が別の機械に http でつないでいる System の登録も足す (found: "connected")。peers が使う */
+                    connected?: string | null;
                 };
                 header?: never;
                 path?: never;
@@ -1684,6 +1896,8 @@ export interface paths {
                 query?: {
                     /** @description 登録名 (mobile_sim、robot1/mobile_sim、/mobile_sim、mobile_sim@robot1-pc) */
                     name?: string | null;
+                    /** @description true ならこの機械と LAN・peers の両方を見る。既定はこの機械で見つからなかったときだけ LAN・peers を見る */
+                    lan?: string | null;
                 };
                 header?: never;
                 path?: never;
@@ -1717,9 +1931,17 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 値はパラメータでも `__manifest__` でもよい */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    container?: string | null;
+                    process?: string | null;
+                    arg?: string | null;
+                    reference?: string | null;
+                    on_update?: string | null;
+                    initial?: string | null;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1907,13 +2129,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description 呼び出しの引数 ({引数名: 値}) */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr (出力) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1937,7 +2160,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83) */
+        /** @description 一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83) */
         patch: {
             parameters: {
                 query?: {
@@ -1947,13 +2170,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description 呼び出しの引数 ({引数名: 値}) */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr (出力) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1980,13 +2204,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"__manifest__"} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2022,7 +2247,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2058,13 +2283,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr (出力) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2073,6 +2299,41 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/process/is_in_charge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description bool */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/process/list": {
@@ -2094,7 +2355,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<ProcessIdentifier> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2109,6 +2370,45 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/process/notify_connected_from": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 引数は ConnectionManifest の各キー */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 呼び出しの引数 ({引数名: 値}) */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description ConnectionProfile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/api/process/openapi_spec": {
@@ -2129,7 +2429,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2168,13 +2468,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"arg_name", "value"} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description CapsulePtr */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2203,7 +2504,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2239,7 +2540,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description ProcessProfile */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2254,6 +2555,85 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/process/push_by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"arg_name", "value"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description CapsulePtr */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/process/try_connect_to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 引数は ConnectionManifest の各キー */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 呼び出しの引数 ({引数名: 値}) */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description ConnectionProfile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/api/system/add_mastersystem": {
@@ -2271,45 +2651,19 @@ export interface paths {
         head?: never;
         patch: {
             parameters: {
-                query?: {
-                    identifier?: string | null;
-                    path?: string | null;
-                    recursive?: string | null;
-                    system_uuid?: string | null;
-                    topic_name?: string | null;
-                    namespace?: string | null;
-                    /** @description Transformations の基準 Container (`container/pose`、issue #370) */
-                    reference?: string | null;
-                    /** @description Transformations の Anchor (`transformations/tree`、issue #370) */
-                    anchor?: string | null;
-                    /** @description `container/pose_state` の前回の版番号・相手の UUID (transformations.md §19.4) */
-                    since?: string | null;
-                    system?: string | null;
-                    /** @description `container/pose_state` を取りに来た System の UUID・終点 (`,` 区切り)・timeout (§19.10) */
-                    subscriber?: string | null;
-                    destination?: string | null;
-                    timeout?: string | null;
-                    /** @description 基準を写しから探す System の UUID (`container/pose`・`set_pose`、§19.8) */
-                    reference_system?: string | null;
-                    /** @description 回された Transform の始点の System の UUID (`transform/*`、§19.2 の 7) */
-                    source_system?: string | null;
-                    /** @description topic/request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449) */
-                    via?: string | null;
-                    /** @description `naming/resolve` の登録名、`naming/list` の死活の確かめ (docs/spec/naming.md §9.4) */
-                    name?: string | null;
-                    check?: string | null;
-                };
+                query?: never;
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"profile"} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2335,20 +2689,19 @@ export interface paths {
         head?: never;
         patch: {
             parameters: {
-                query?: {
-                    identifier?: string | null;
-                };
+                query?: never;
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"profile"} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2366,6 +2719,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description `path` が無ければ `.` (issue #757) */
         get: {
             parameters: {
                 query?: {
@@ -2377,7 +2731,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Value ({path, is_dir} の配列) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2392,6 +2746,158 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/system/load_component": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"language", "filepath"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description ComponentManifest */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/system/load_container": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"language", "filepath"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description Value */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/system/load_container_process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"language", "filepath"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description Value */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/system/load_process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {"language", "filepath"} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description Value */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/api/system/profile": {
@@ -2412,7 +2918,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System. recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる */
+                /** @description System の profile。recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2448,7 +2954,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System. recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる */
+                /** @description System の profile。recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2519,7 +3025,41 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description String */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/walk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description つながった System の木 (UUID だけ、issue #559) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2554,7 +3094,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description System */
+                /** @description Vec<TopicIdentifier> */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2589,20 +3129,60 @@ export interface paths {
                 query?: {
                     topic_name?: string | null;
                     system_uuid?: string | null;
-                    /** @description request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449) */
-                    via?: string | null;
                 };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
+            /** @description {"input"} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description () (空のカプセル) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/topic/request_publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: {
+                    topic_name?: string | null;
+                    system_uuid?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2631,20 +3211,19 @@ export interface paths {
                 query?: {
                     topic_name?: string | null;
                     system_uuid?: string | null;
-                    /** @description request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449) */
-                    via?: string | null;
                 };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
+            /** @description {} */
             requestBody: {
                 content: {
                     "application/json": unknown;
                 };
             };
             responses: {
-                /** @description System */
+                /** @description Value */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2664,9 +3243,18 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 値はパラメータでも `__manifest__` でもよい。終点が別 System なら、その System で作る */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    source?: string | null;
+                    destination?: string | null;
+                    translation?: string | null;
+                    rotation?: string | null;
+                    rate?: string | null;
+                    timeout?: string | null;
+                    source_system?: string | null;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2992,11 +3580,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description `anchor` が無ければ `identifier` */
         get: {
             parameters: {
                 query?: {
                     /** @description Anchor の ID か名前 */
                     anchor?: string | null;
+                    identifier?: string | null;
                 };
                 header?: never;
                 path?: never;
