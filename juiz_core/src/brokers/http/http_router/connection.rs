@@ -2,10 +2,9 @@ use juiz_sdk::serde;
 use serde::Deserialize;
 use utoipa::OpenApi;
 
-use super::IdentifierQuery;
-
-use axum::extract::Query;
 use utoipa::ToSchema;
+
+use crate::prelude::*;
 
 #[allow(dead_code)]
 #[derive(Deserialize, ToSchema)]
@@ -22,46 +21,22 @@ pub struct CreateConnectionRequest {
     arg_name: String,
 }
 
-#[allow(unused)]
-#[utoipa::path(
-    post,
-    path = "/api/connection/create",
-    responses(
-        (status = 200, description = "System")
-    ),
-    request_body = CreateConnectionRequest,
-    tag = "universal.connection",
-)]
-pub fn create_dummy() {}
-
-#[allow(unused)]
-#[utoipa::path(
-    get,
-    path = "/api/connection/profile",
-    params(
-        IdentifierQuery
-    ),
-    responses(
-        (status = 200, description = "System")
-    ),
-    tag = "universal.connection",
-)]
-pub fn profile_handler_dummy(_query: Query<IdentifierQuery>) {}
-
-#[allow(unused)]
-#[utoipa::path(
-    get,
-    path = "/api/connection/list",
-    responses(
-        (status = 200, description = "System")
-    ),
-    tag = "universal.connection",
-)]
-pub fn list_dummy() {}
-
+/// `connection/create` の本体の型 (表から作った定義に足す、issue #747)
 #[derive(OpenApi)]
-#[openapi(
-    paths(create_dummy, profile_handler_dummy, list_dummy,),
-    components(schemas(CreateConnectionRequest, IdentifierManifest))
-)]
+#[openapi(components(schemas(CreateConnectionRequest, IdentifierManifest)))]
 pub struct ApiDoc;
+
+/// 表から作った `connection/create` の本体に [`CreateConnectionRequest`] を参照させる
+pub fn add_connection_schemas(api: &mut Value) {
+    if api
+        .pointer("/components/schemas/CreateConnectionRequest")
+        .is_none()
+    {
+        return;
+    }
+    if let Some(c) = api
+        .pointer_mut("/paths/~1api~1connection~1create/post/requestBody/content/application~1json")
+    {
+        c["schema"] = jvalue!({ "$ref": "#/components/schemas/CreateConnectionRequest" });
+    }
+}

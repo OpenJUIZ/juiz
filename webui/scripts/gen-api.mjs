@@ -3,8 +3,8 @@
 //   node scripts/gen-api.mjs                         # 保存済みの src/api/openapi.json から作る
 //   node scripts/gen-api.mjs http://localhost:8000   # 動いている juiz から取り直して作る
 //
-// juiz の定義は operationId が API の種類をまたいで重複している(list_dummy など)ため、
-// そのままだと型が衝突する。operationId を消してから生成する。
+// operationId は消してから生成する(パスだけで引くので operations の型は要らない。
+// 古い juiz の定義は operationId が重複していて型が衝突した。#747 からは <class>_<function> で重ならない)。
 import { readFile, writeFile } from "node:fs/promises";
 import openapiTS, { astToString } from "openapi-typescript";
 

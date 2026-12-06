@@ -80,17 +80,17 @@
         "description": "空間の点",
         "properties": {
           "x": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           },
           "y": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           },
           "z": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           }
@@ -109,10 +109,10 @@
               }
             ],
             "default": {
-              "w": 1,
-              "x": 0,
-              "y": 0,
-              "z": 0
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
             }
           },
           "position": {
@@ -122,9 +122,9 @@
               }
             ],
             "default": {
-              "x": 0,
-              "y": 0,
-              "z": 0
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
             }
           }
         },
@@ -157,15 +157,15 @@
             ],
             "default": {
               "orientation": {
-                "w": 1,
-                "x": 0,
-                "y": 0,
-                "z": 0
+                "w": 1.0,
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
               },
               "position": {
-                "x": 0,
-                "y": 0,
-                "z": 0
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
               }
             }
           }
@@ -178,22 +178,22 @@
         "description": "回転を表す四元数 (既定値は回転なし)",
         "properties": {
           "w": {
-            "default": 1,
+            "default": 1.0,
             "format": "double",
             "type": "number"
           },
           "x": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           },
           "y": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           },
           "z": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           }
@@ -212,10 +212,10 @@
               }
             ],
             "default": {
-              "w": 1,
-              "x": 0,
-              "y": 0,
-              "z": 0
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
             }
           },
           "translation": {
@@ -225,9 +225,9 @@
               }
             ],
             "default": {
-              "x": 0,
-              "y": 0,
-              "z": 0
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
             }
           }
         },
@@ -264,15 +264,15 @@
             ],
             "default": {
               "rotation": {
-                "w": 1,
-                "x": 0,
-                "y": 0,
-                "z": 0
+                "w": 1.0,
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
               },
               "translation": {
-                "x": 0,
-                "y": 0,
-                "z": 0
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
               }
             }
           }
@@ -285,17 +285,17 @@
         "description": "空間のベクトル",
         "properties": {
           "x": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           },
           "y": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           },
           "z": {
-            "default": 0,
+            "default": 0.0,
             "format": "double",
             "type": "number"
           }
@@ -335,21 +335,21 @@
             ],
             "default": {
               "rotation": {
-                "w": 1,
-                "x": 0,
-                "y": 0,
-                "z": 0
+                "w": 1.0,
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
               },
               "translation": {
-                "x": 0,
-                "y": 0,
-                "z": 0
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
               }
             },
             "description": "Container の座標から見たモデルの取り付け位置"
           },
           "scale": {
-            "default": 1,
+            "default": 1.0,
             "description": "1 単位を何 m にするか",
             "format": "double",
             "type": "number"
@@ -383,26 +383,26 @@
       "name": "MIT OR Apache-2.0"
     },
     "title": "juiz_core",
-    "version": "0.3.6"
+    "version": "0.10.1"
   },
   "openapi": "3.0.3",
   "paths": {
     "/api/anchor/list": {
       "get": {
-        "operationId": "anchor_list_dummy",
+        "operationId": "anchor_list",
         "responses": {
           "200": {
             "description": "Anchor の ID の配列"
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.anchor"
         ]
       }
     },
     "/api/anchor/update": {
       "patch": {
-        "operationId": "anchor_update_dummy",
+        "operationId": "anchor_update",
         "parameters": [
           {
             "in": "query",
@@ -429,13 +429,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.anchor"
         ]
       }
     },
     "/api/any_process/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "any_process_list",
         "parameters": [
           {
             "in": "query",
@@ -458,17 +458,17 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<ProcessIdentifier>"
           }
         },
         "tags": [
-          "any_process"
+          "universal.any_process"
         ]
       }
     },
     "/api/any_process/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "any_process_profile",
         "parameters": [
           {
             "in": "query",
@@ -482,18 +482,18 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
-          "any_process"
+          "universal.any_process"
         ]
       }
     },
     "/api/any_process/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "any_process_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -507,20 +507,31 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
-          "any_process"
+          "universal.any_process"
         ]
       }
     },
     "/api/broker/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "broker_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "recursive",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<String>"
           }
         },
         "tags": [
@@ -530,7 +541,7 @@
     },
     "/api/broker/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "broker_profile",
         "parameters": [
           {
             "in": "query",
@@ -544,7 +555,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "BrokerProfile"
           }
         },
         "tags": [
@@ -555,7 +566,7 @@
     "/api/broker/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "broker_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -569,7 +580,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "BrokerProfile"
           }
         },
         "tags": [
@@ -579,7 +590,7 @@
     },
     "/api/composite/create": {
       "post": {
-        "operationId": "create_dummy",
+        "operationId": "composite_create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -591,7 +602,7 @@
         },
         "responses": {
           "200": {
-            "description": "Factory の manifest"
+            "description": "Factory の manifest (ProcessManifest)"
           }
         },
         "tags": [
@@ -601,7 +612,7 @@
     },
     "/api/composite/destroy": {
       "delete": {
-        "operationId": "delete_dummy",
+        "operationId": "composite_destroy",
         "parameters": [
           {
             "in": "query",
@@ -615,7 +626,7 @@
         ],
         "responses": {
           "200": {
-            "description": "消した Factory の manifest"
+            "description": "消した Factory の manifest (ProcessManifest)"
           }
         },
         "tags": [
@@ -625,7 +636,7 @@
     },
     "/api/composite/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "composite_list",
         "responses": {
           "200": {
             "description": "Composite の型名の配列"
@@ -638,7 +649,8 @@
     },
     "/api/composite/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "description": "identifier は型名",
+        "operationId": "composite_profile",
         "parameters": [
           {
             "in": "query",
@@ -652,7 +664,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Factory の manifest"
+            "description": "Factory の manifest (ProcessManifest)"
           }
         },
         "tags": [
@@ -663,7 +675,8 @@
     "/api/composite/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "description": "identifier は型名",
+        "operationId": "composite_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -677,7 +690,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Factory の manifest"
+            "description": "Factory の manifest (ProcessManifest)"
           }
         },
         "tags": [
@@ -687,7 +700,7 @@
     },
     "/api/composite_container/create": {
       "post": {
-        "operationId": "container_create_dummy",
+        "operationId": "composite_container_create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -699,17 +712,17 @@
         },
         "responses": {
           "200": {
-            "description": "CompositeContainer の profile"
+            "description": "CompositeContainer の profile (ContainerProfile)"
           }
         },
         "tags": [
-          "universal.composite"
+          "universal.composite_container"
         ]
       }
     },
     "/api/connection/create": {
       "post": {
-        "operationId": "create_dummy",
+        "operationId": "connection_create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -718,11 +731,12 @@
               }
             }
           },
+          "description": "{\"__manifest__\"}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ConnectionProfile"
           }
         },
         "tags": [
@@ -730,22 +744,9 @@
         ]
       }
     },
-    "/api/connection/list": {
-      "get": {
-        "operationId": "list_dummy",
-        "responses": {
-          "200": {
-            "description": "System"
-          }
-        },
-        "tags": [
-          "universal.connection"
-        ]
-      }
-    },
-    "/api/connection/profile": {
-      "get": {
-        "operationId": "profile_handler_dummy",
+    "/api/connection/destroy": {
+      "delete": {
+        "operationId": "connection_destroy",
         "parameters": [
           {
             "in": "query",
@@ -759,7 +760,55 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ConnectionProfile"
+          }
+        },
+        "tags": [
+          "universal.connection"
+        ]
+      }
+    },
+    "/api/connection/list": {
+      "get": {
+        "operationId": "connection_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "recursive",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vec<String>"
+          }
+        },
+        "tags": [
+          "universal.connection"
+        ]
+      }
+    },
+    "/api/connection/profile": {
+      "get": {
+        "operationId": "connection_profile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConnectionProfile"
           }
         },
         "tags": [
@@ -770,7 +819,7 @@
     "/api/connection/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "connection_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -784,7 +833,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ConnectionProfile"
           }
         },
         "tags": [
@@ -792,9 +841,32 @@
         ]
       }
     },
+    "/api/container/create": {
+      "post": {
+        "description": "引数は `__manifest__` と、Container の生成関数に渡す残り",
+        "operationId": "container_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"__manifest__\", ほかの引数}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ContainerProfile"
+          }
+        },
+        "tags": [
+          "universal.container"
+        ]
+      }
+    },
     "/api/container/destroy": {
       "delete": {
-        "operationId": "delete_dummy",
+        "operationId": "container_destroy",
         "parameters": [
           {
             "in": "query",
@@ -808,7 +880,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ContainerProfile"
           }
         },
         "tags": [
@@ -818,7 +890,7 @@
     },
     "/api/container/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "container_list",
         "parameters": [
           {
             "in": "query",
@@ -841,7 +913,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<ContainerIdentifier>"
           }
         },
         "tags": [
@@ -966,7 +1038,8 @@
     },
     "/api/container/pose": {
       "get": {
-        "operationId": "pose_dummy",
+        "description": "Transformations (issue #370)。reference などは引数でもよい",
+        "operationId": "container_pose",
         "parameters": [
           {
             "description": "Container の ID か名前 (根のネームスペースから解決する)",
@@ -1012,13 +1085,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.container"
         ]
       }
     },
     "/api/container/pose_state": {
       "get": {
-        "operationId": "pose_state_dummy",
+        "operationId": "container_pose_state",
         "parameters": [
           {
             "description": "Container の ID か名前",
@@ -1087,13 +1160,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.container"
         ]
       }
     },
     "/api/container/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "container_profile",
         "parameters": [
           {
             "in": "query",
@@ -1126,7 +1199,7 @@
                 }
               }
             },
-            "description": "Container"
+            "description": "ContainerProfile"
           }
         },
         "tags": [
@@ -1137,7 +1210,7 @@
     "/api/container/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "container_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -1170,7 +1243,7 @@
                 }
               }
             },
-            "description": "Container"
+            "description": "ContainerProfile"
           }
         },
         "tags": [
@@ -1231,12 +1304,21 @@
     },
     "/api/container/set_pose": {
       "patch": {
-        "operationId": "set_pose_dummy",
+        "operationId": "container_set_pose",
         "parameters": [
           {
             "description": "Container の ID か名前",
             "in": "query",
             "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference",
             "required": false,
             "schema": {
               "nullable": true,
@@ -1291,13 +1373,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.container"
         ]
       }
     },
     "/api/container_process/call": {
       "patch": {
-        "operationId": "call_dummy",
+        "operationId": "container_process_call",
         "parameters": [
           {
             "in": "query",
@@ -1315,11 +1397,12 @@
               "schema": {}
             }
           },
+          "description": "呼び出しの引数 ({引数名: 値})",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr (出力)"
           }
         },
         "tags": [
@@ -1329,7 +1412,8 @@
     },
     "/api/container_process/call_partial": {
       "patch": {
-        "operationId": "call_partial_dummy",
+        "description": "一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83)",
+        "operationId": "container_process_call_partial",
         "parameters": [
           {
             "in": "query",
@@ -1347,14 +1431,48 @@
               "schema": {}
             }
           },
+          "description": "呼び出しの引数 ({引数名: 値})",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr (出力)"
           }
         },
-        "summary": "一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83)",
+        "tags": [
+          "universal.container_process"
+        ]
+      }
+    },
+    "/api/container_process/create": {
+      "post": {
+        "description": "identifier は Container の ID",
+        "operationId": "container_process_create",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"__manifest__\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ProcessProfile"
+          }
+        },
         "tags": [
           "universal.container_process"
         ]
@@ -1362,7 +1480,7 @@
     },
     "/api/container_process/destroy": {
       "delete": {
-        "operationId": "delete_dummy",
+        "operationId": "container_process_destroy",
         "parameters": [
           {
             "in": "query",
@@ -1376,7 +1494,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
@@ -1386,7 +1504,7 @@
     },
     "/api/container_process/execute": {
       "patch": {
-        "operationId": "execute_dummy",
+        "operationId": "container_process_execute",
         "parameters": [
           {
             "in": "query",
@@ -1404,11 +1522,12 @@
               "schema": {}
             }
           },
+          "description": "{}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr (出力)"
           }
         },
         "tags": [
@@ -1418,7 +1537,7 @@
     },
     "/api/container_process/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "container_process_list",
         "parameters": [
           {
             "in": "query",
@@ -1441,7 +1560,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<ProcessIdentifier>"
           }
         },
         "tags": [
@@ -1451,7 +1570,7 @@
     },
     "/api/container_process/openapi_spec": {
       "get": {
-        "operationId": "openapi_spec_handler_dummy",
+        "operationId": "container_process_openapi_spec",
         "parameters": [
           {
             "in": "query",
@@ -1465,7 +1584,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -1475,7 +1594,7 @@
     },
     "/api/container_process/p_apply": {
       "patch": {
-        "operationId": "p_apply_dummy",
+        "operationId": "container_process_p_apply",
         "parameters": [
           {
             "in": "query",
@@ -1493,11 +1612,12 @@
               "schema": {}
             }
           },
+          "description": "{\"arg_name\", \"value\"}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr"
           }
         },
         "tags": [
@@ -1507,7 +1627,7 @@
     },
     "/api/container_process/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "container_process_profile",
         "parameters": [
           {
             "in": "query",
@@ -1521,7 +1641,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
@@ -1532,7 +1652,7 @@
     "/api/container_process/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "container_process_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -1546,7 +1666,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
@@ -1554,9 +1674,31 @@
         ]
       }
     },
-    "/api/execution_context/get_state": {
-      "get": {
-        "operationId": "get_state_dummy",
+    "/api/execution_context/create": {
+      "post": {
+        "operationId": "execution_context_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"__manifest__\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Value"
+          }
+        },
+        "tags": [
+          "universal.execution_context"
+        ]
+      }
+    },
+    "/api/execution_context/destroy": {
+      "delete": {
+        "operationId": "execution_context_destroy",
         "parameters": [
           {
             "in": "query",
@@ -1570,7 +1712,31 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
+          }
+        },
+        "tags": [
+          "universal.execution_context"
+        ]
+      }
+    },
+    "/api/execution_context/get_state": {
+      "get": {
+        "operationId": "execution_context_get_state",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Value"
           }
         },
         "tags": [
@@ -1580,7 +1746,7 @@
     },
     "/api/execution_context/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "execution_context_list",
         "parameters": [
           {
             "in": "query",
@@ -1603,7 +1769,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<String>"
           }
         },
         "tags": [
@@ -1613,7 +1779,7 @@
     },
     "/api/execution_context/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "execution_context_profile",
         "parameters": [
           {
             "in": "query",
@@ -1627,7 +1793,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -1638,7 +1804,7 @@
     "/api/execution_context/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "execution_context_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -1652,7 +1818,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -1662,7 +1828,7 @@
     },
     "/api/execution_context/start": {
       "patch": {
-        "operationId": "start_dummy",
+        "operationId": "execution_context_start",
         "parameters": [
           {
             "in": "query",
@@ -1680,12 +1846,12 @@
               "schema": {}
             }
           },
-          "description": "",
+          "description": "{}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -1695,7 +1861,7 @@
     },
     "/api/execution_context/stop": {
       "patch": {
-        "operationId": "stop_dummy",
+        "operationId": "execution_context_stop",
         "parameters": [
           {
             "in": "query",
@@ -1713,12 +1879,12 @@
               "schema": {}
             }
           },
-          "description": "",
+          "description": "{}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -1728,12 +1894,32 @@
     },
     "/api/naming/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "naming_list",
         "parameters": [
           {
             "description": "true なら各登録に system/profile を問い合わせ、応答しないものに alive: false を付ける",
             "in": "query",
             "name": "check",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "description": "true なら LAN (mDNS、feature naming-mdns の juiz のとき) で見つけた登録 (found: \"lan\") と、\nconf の option.naming.peers に聞いた登録 (found: \"peer\") も足す。machine は相手の機械名",
+            "in": "query",
+            "name": "lan",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "description": "true なら、この System が別の機械に http でつないでいる System の登録も足す (found: \"connected\")。peers が使う",
+            "in": "query",
+            "name": "connected",
             "required": false,
             "schema": {
               "nullable": true,
@@ -1753,12 +1939,22 @@
     },
     "/api/naming/resolve": {
       "get": {
-        "operationId": "resolve_dummy",
+        "operationId": "naming_resolve",
         "parameters": [
           {
             "description": "登録名 (mobile_sim、robot1/mobile_sim、/mobile_sim、mobile_sim@robot1-pc)",
             "in": "query",
             "name": "name",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "description": "true ならこの機械と LAN・peers の両方を見る。既定はこの機械で見つからなかったときだけ LAN・peers を見る",
+            "in": "query",
+            "name": "lan",
             "required": false,
             "schema": {
               "nullable": true,
@@ -1778,7 +1974,64 @@
     },
     "/api/pose_listener/create": {
       "post": {
-        "operationId": "pose_listener_create_dummy",
+        "description": "値はパラメータでも `__manifest__` でもよい",
+        "operationId": "pose_listener_create",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "container",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arg",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on_update",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "initial",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1794,13 +2047,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.pose_listener"
         ]
       }
     },
     "/api/pose_listener/destroy": {
       "delete": {
-        "operationId": "pose_listener_destroy_dummy",
+        "operationId": "pose_listener_destroy",
         "parameters": [
           {
             "in": "query",
@@ -1818,26 +2071,26 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.pose_listener"
         ]
       }
     },
     "/api/pose_listener/list": {
       "get": {
-        "operationId": "pose_listener_list_dummy",
+        "operationId": "pose_listener_list",
         "responses": {
           "200": {
             "description": "Pose 通知の ID の配列"
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.pose_listener"
         ]
       }
     },
     "/api/pose_listener/profile": {
       "get": {
-        "operationId": "pose_listener_profile_dummy",
+        "operationId": "pose_listener_profile",
         "parameters": [
           {
             "in": "query",
@@ -1855,14 +2108,14 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.pose_listener"
         ]
       }
     },
     "/api/pose_listener/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "pose_listener_profile_dummy_full",
+        "operationId": "pose_listener_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -1880,13 +2133,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.pose_listener"
         ]
       }
     },
     "/api/process/call": {
       "patch": {
-        "operationId": "call_dummy",
+        "operationId": "process_call",
         "parameters": [
           {
             "in": "query",
@@ -1904,11 +2157,12 @@
               "schema": {}
             }
           },
+          "description": "呼び出しの引数 ({引数名: 値})",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr (出力)"
           }
         },
         "tags": [
@@ -1918,7 +2172,8 @@
     },
     "/api/process/call_partial": {
       "patch": {
-        "operationId": "call_partial_dummy",
+        "description": "一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83)",
+        "operationId": "process_call_partial",
         "parameters": [
           {
             "in": "query",
@@ -1936,14 +2191,14 @@
               "schema": {}
             }
           },
+          "description": "呼び出しの引数 ({引数名: 値})",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr (出力)"
           }
         },
-        "summary": "一部の引数だけで呼び出す。省いた引数は p_apply・push 済みの値、それも無ければ既定値で補う (issue #83)",
         "tags": [
           "universal.process"
         ]
@@ -1951,18 +2206,19 @@
     },
     "/api/process/create": {
       "post": {
-        "operationId": "create_dummy",
+        "operationId": "process_create",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {}
             }
           },
+          "description": "{\"__manifest__\"}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
@@ -1972,7 +2228,7 @@
     },
     "/api/process/destroy": {
       "delete": {
-        "operationId": "delete_dummy",
+        "operationId": "process_destroy",
         "parameters": [
           {
             "in": "query",
@@ -1986,7 +2242,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
@@ -1996,7 +2252,7 @@
     },
     "/api/process/execute": {
       "patch": {
-        "operationId": "execute_dummy",
+        "operationId": "process_execute",
         "parameters": [
           {
             "in": "query",
@@ -2014,11 +2270,36 @@
               "schema": {}
             }
           },
+          "description": "{}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr (出力)"
+          }
+        },
+        "tags": [
+          "universal.process"
+        ]
+      }
+    },
+    "/api/process/is_in_charge": {
+      "get": {
+        "operationId": "process_is_in_charge",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "bool"
           }
         },
         "tags": [
@@ -2028,7 +2309,7 @@
     },
     "/api/process/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "process_list",
         "parameters": [
           {
             "in": "query",
@@ -2051,7 +2332,30 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<ProcessIdentifier>"
+          }
+        },
+        "tags": [
+          "universal.process"
+        ]
+      }
+    },
+    "/api/process/notify_connected_from": {
+      "patch": {
+        "description": "引数は ConnectionManifest の各キー",
+        "operationId": "process_notify_connected_from",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "呼び出しの引数 ({引数名: 値})",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ConnectionProfile"
           }
         },
         "tags": [
@@ -2061,7 +2365,7 @@
     },
     "/api/process/openapi_spec": {
       "get": {
-        "operationId": "openapi_spec_handler_dummy",
+        "operationId": "process_openapi_spec",
         "parameters": [
           {
             "in": "query",
@@ -2075,7 +2379,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -2085,7 +2389,7 @@
     },
     "/api/process/p_apply": {
       "patch": {
-        "operationId": "p_apply_dummy",
+        "operationId": "process_p_apply",
         "parameters": [
           {
             "in": "query",
@@ -2103,11 +2407,12 @@
               "schema": {}
             }
           },
+          "description": "{\"arg_name\", \"value\"}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "CapsulePtr"
           }
         },
         "tags": [
@@ -2117,7 +2422,7 @@
     },
     "/api/process/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "process_profile",
         "parameters": [
           {
             "in": "query",
@@ -2131,7 +2436,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
           }
         },
         "tags": [
@@ -2142,7 +2447,7 @@
     "/api/process/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "process_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -2156,7 +2461,63 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "ProcessProfile"
+          }
+        },
+        "tags": [
+          "universal.process"
+        ]
+      }
+    },
+    "/api/process/push_by": {
+      "patch": {
+        "operationId": "process_push_by",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"arg_name\", \"value\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "CapsulePtr"
+          }
+        },
+        "tags": [
+          "universal.process"
+        ]
+      }
+    },
+    "/api/process/try_connect_to": {
+      "patch": {
+        "description": "引数は ConnectionManifest の各キー",
+        "operationId": "process_try_connect_to",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "呼び出しの引数 ({引数名: 値})",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ConnectionProfile"
           }
         },
         "tags": [
@@ -2166,190 +2527,19 @@
     },
     "/api/system/add_mastersystem": {
       "patch": {
-        "operationId": "add_mastersystem_dummy",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "identifier",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "path",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "recursive",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "system_uuid",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "topic_name",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "namespace",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Transformations の基準 Container (`container/pose`、issue #370)",
-            "in": "query",
-            "name": "reference",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Transformations の Anchor (`transformations/tree`、issue #370)",
-            "in": "query",
-            "name": "anchor",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "`container/pose_state` の前回の版番号・相手の UUID (transformations.md §19.4)",
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "system",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "`container/pose_state` を取りに来た System の UUID・終点 (`,` 区切り)・timeout (§19.10)",
-            "in": "query",
-            "name": "subscriber",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "destination",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeout",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "基準を写しから探す System の UUID (`container/pose`・`set_pose`、§19.8)",
-            "in": "query",
-            "name": "reference_system",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "回された Transform の始点の System の UUID (`transform/*`、§19.2 の 7)",
-            "in": "query",
-            "name": "source_system",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "topic/request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449)",
-            "in": "query",
-            "name": "via",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "description": "`naming/resolve` の登録名、`naming/list` の死活の確かめ (docs/spec/naming.md §9.4)",
-            "in": "query",
-            "name": "name",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "check",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "system_add_mastersystem",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {}
             }
           },
+          "description": "{\"profile\"}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -2359,29 +2549,19 @@
     },
     "/api/system/add_subsystem": {
       "patch": {
-        "operationId": "add_subsystem_dummy",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "identifier",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "system_add_subsystem",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {}
             }
           },
+          "description": "{\"profile\"}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -2391,7 +2571,8 @@
     },
     "/api/system/filesystem_list": {
       "get": {
-        "operationId": "fslist_handler_dummy",
+        "description": "`path` が無ければ `.` (issue #757)",
+        "operationId": "system_filesystem_list",
         "parameters": [
           {
             "in": "query",
@@ -2405,7 +2586,95 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value ({path, is_dir} の配列)"
+          }
+        },
+        "tags": [
+          "universal.system"
+        ]
+      }
+    },
+    "/api/system/load_component": {
+      "patch": {
+        "operationId": "system_load_component",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"language\", \"filepath\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ComponentManifest"
+          }
+        },
+        "tags": [
+          "universal.system"
+        ]
+      }
+    },
+    "/api/system/load_container": {
+      "patch": {
+        "operationId": "system_load_container",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"language\", \"filepath\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Value"
+          }
+        },
+        "tags": [
+          "universal.system"
+        ]
+      }
+    },
+    "/api/system/load_container_process": {
+      "patch": {
+        "operationId": "system_load_container_process",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"language\", \"filepath\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Value"
+          }
+        },
+        "tags": [
+          "universal.system"
+        ]
+      }
+    },
+    "/api/system/load_process": {
+      "patch": {
+        "operationId": "system_load_process",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"language\", \"filepath\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Value"
           }
         },
         "tags": [
@@ -2415,7 +2684,7 @@
     },
     "/api/system/profile": {
       "get": {
-        "operationId": "profile_handler_dummy",
+        "operationId": "system_profile",
         "parameters": [
           {
             "in": "query",
@@ -2429,7 +2698,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System. recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる"
+            "description": "System の profile。recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる"
           }
         },
         "tags": [
@@ -2440,7 +2709,7 @@
     "/api/system/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "profile_handler_dummy_full",
+        "operationId": "system_profile_full",
         "parameters": [
           {
             "in": "query",
@@ -2454,7 +2723,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System. recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる"
+            "description": "System の profile。recursive=true ならつながった System (サブシステムとマスターシステム) の中身と各 System の接続 (connections) も入れる"
           }
         },
         "tags": [
@@ -2464,7 +2733,7 @@
     },
     "/api/system/remove_subsystem": {
       "patch": {
-        "operationId": "remove_subsystem_dummy",
+        "operationId": "system_remove_subsystem",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2486,10 +2755,24 @@
     },
     "/api/system/uuid": {
       "get": {
-        "operationId": "uuid_dummy",
+        "operationId": "system_uuid",
         "responses": {
           "200": {
-            "description": "System"
+            "description": "String"
+          }
+        },
+        "tags": [
+          "universal.system"
+        ]
+      }
+    },
+    "/api/system/walk": {
+      "get": {
+        "description": "つながった System の木 (UUID だけ、issue #559)",
+        "operationId": "system_walk",
+        "responses": {
+          "200": {
+            "description": "Value"
           }
         },
         "tags": [
@@ -2499,7 +2782,7 @@
     },
     "/api/topic/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "topic_list",
         "parameters": [
           {
             "in": "query",
@@ -2513,7 +2796,7 @@
         ],
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Vec<TopicIdentifier>"
           }
         },
         "tags": [
@@ -2523,7 +2806,7 @@
     },
     "/api/topic/push": {
       "patch": {
-        "operationId": "push_dummy",
+        "operationId": "topic_push",
         "parameters": [
           {
             "in": "query",
@@ -2542,11 +2825,43 @@
               "nullable": true,
               "type": "string"
             }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{\"input\"}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "() (空のカプセル)"
+          }
+        },
+        "tags": [
+          "universal.topic"
+        ]
+      }
+    },
+    "/api/topic/request_publish": {
+      "patch": {
+        "operationId": "topic_request_publish",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic_name",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
           },
           {
-            "description": "request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449)",
             "in": "query",
-            "name": "via",
+            "name": "system_uuid",
             "required": false,
             "schema": {
               "nullable": true,
@@ -2560,11 +2875,12 @@
               "schema": {}
             }
           },
+          "description": "{}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -2574,7 +2890,7 @@
     },
     "/api/topic/request_subscribe": {
       "patch": {
-        "operationId": "request_subscribe_dummy",
+        "operationId": "topic_request_subscribe",
         "parameters": [
           {
             "in": "query",
@@ -2593,16 +2909,6 @@
               "nullable": true,
               "type": "string"
             }
-          },
-          {
-            "description": "request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449)",
-            "in": "query",
-            "name": "via",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -2611,11 +2917,12 @@
               "schema": {}
             }
           },
+          "description": "{}",
           "required": true
         },
         "responses": {
           "200": {
-            "description": "System"
+            "description": "Value"
           }
         },
         "tags": [
@@ -2625,7 +2932,73 @@
     },
     "/api/transform/create": {
       "post": {
-        "operationId": "transform_create_dummy",
+        "description": "値はパラメータでも `__manifest__` でもよい。終点が別 System なら、その System で作る",
+        "operationId": "transform_create",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "translation",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rotation",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rate",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_system",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2726,13 +3099,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.transform"
         ]
       }
     },
     "/api/transform/destroy": {
       "delete": {
-        "operationId": "transform_destroy_dummy",
+        "operationId": "transform_destroy",
         "parameters": [
           {
             "description": "Transform の ID (transform://<始点>|<終点>)",
@@ -2812,26 +3185,26 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.transform"
         ]
       }
     },
     "/api/transform/list": {
       "get": {
-        "operationId": "transform_list_dummy",
+        "operationId": "transform_list",
         "responses": {
           "200": {
             "description": "Transform の ID (transform://<始点>|<終点>) の配列"
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.transform"
         ]
       }
     },
     "/api/transform/profile": {
       "get": {
-        "operationId": "transform_profile_dummy",
+        "operationId": "transform_profile",
         "parameters": [
           {
             "description": "Transform の ID (transform://<始点>|<終点>)",
@@ -2911,14 +3284,14 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.transform"
         ]
       }
     },
     "/api/transform/profile_full": {
       "get": {
         "deprecated": true,
-        "operationId": "transform_profile_dummy_full",
+        "operationId": "transform_profile_full",
         "parameters": [
           {
             "description": "Transform の ID (transform://<始点>|<終点>)",
@@ -2998,13 +3371,13 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.transform"
         ]
       }
     },
     "/api/transform/update": {
       "patch": {
-        "operationId": "transform_update_dummy",
+        "operationId": "transform_update",
         "parameters": [
           {
             "description": "Transform の ID (transform://<始点>|<終点>)",
@@ -3103,18 +3476,28 @@
           }
         },
         "tags": [
-          "universal.transformations"
+          "universal.transform"
         ]
       }
     },
     "/api/transformations/tree": {
       "get": {
-        "operationId": "tree_dummy",
+        "description": "`anchor` が無ければ `identifier`",
+        "operationId": "transformations_tree",
         "parameters": [
           {
             "description": "Anchor の ID か名前",
             "in": "query",
             "name": "anchor",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "identifier",
             "required": false,
             "schema": {
               "nullable": true,
@@ -3134,7 +3517,7 @@
     },
     "/api/type/list": {
       "get": {
-        "operationId": "list_dummy",
+        "operationId": "type_list",
         "responses": {
           "200": {
             "description": "登録している名前付き型の配列 ({identifier, name, fingerprint, short_identifier, kind, used_by})"
@@ -3147,7 +3530,7 @@
     },
     "/api/type/schema": {
       "get": {
-        "operationId": "schema_dummy",
+        "operationId": "type_schema",
         "parameters": [
           {
             "in": "query",
