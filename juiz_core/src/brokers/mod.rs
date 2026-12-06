@@ -1,3 +1,5 @@
+use juiz_sdk::prelude::JuizError;
+
 pub mod broker;
 pub mod broker_factory;
 pub mod broker_factory_impl;
@@ -23,7 +25,14 @@ pub mod local;
 pub mod messenger;
 pub mod port_policy;
 pub(crate) mod walk;
-// pub mod _http_;
+
+/// 別 System のオブジェクトの Proxy では使えない操作のエラー。
+/// トレイトで必須のメソッドだが、ブローカー越しには行えないものに使う (issue #745)
+pub(crate) fn unsupported_by_proxy(what: &str) -> juiz_sdk::anyhow::Error {
+    juiz_sdk::anyhow::anyhow!(JuizError::BrokerProxyRequestFunctionNameNotSupportedError {
+        request_function_name: what.to_owned()
+    })
+}
 
 pub use broker::Broker;
 pub use broker_factory::BrokerFactory;

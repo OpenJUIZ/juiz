@@ -24,21 +24,30 @@ pub(crate) enum HTTPBrokerError {
     },
 }
 
+/// `host[:port]` を分ける。IPv6 は `[addr]:port` (または `[addr]`) と書く。ポートが無ければ 8080。
+/// IPv6 の住所は `[...]` を付けたまま返す (URL にそのまま入れるため、issue #745)
 fn name_to_host_and_port<'a>(name: &'a String) -> JuizResult<(&'a str, i64)> {
-    let mut tokens = name.split(':');
-    let host = tokens.next();
-    if host.is_none() {
-        return Err(anyhow::Error::from(
-            JuizError::BrokerNameCanNotResolveToURLError {
-                given_name: name.clone(),
-            },
-        ));
+    let err = || {
+        anyhow::Error::from(JuizError::BrokerNameCanNotResolveToURLError {
+            given_name: name.clone(),
+        })
+    };
+    let (host, port) = if name.starts_with('[') {
+        let close = name.find(']').ok_or_else(err)?;
+        let (host, rest) = name.split_at(close + 1);
+        match rest {
+            "" => (host, None),
+            _ => (host, Some(rest.strip_prefix(':').ok_or_else(err)?)),
+        }
+    } else {
+        let mut tokens = name.split(':');
+        let host = tokens.next().ok_or_else(err)?;
+        (host, tokens.next())
+    };
+    match port {
+        None => Ok((host, 8080)),
+        Some(p) => Ok((host, p.parse()?)),
     }
-    let port = tokens.next();
-    if port.is_none() {
-        return Ok((host.unwrap(), 8080));
-    }
-    Ok((host.unwrap(), port.unwrap().parse()?))
 }
 
 pub struct HTTPBrokerProxy {
@@ -483,4 +492,20 @@ pub fn http_broker_proxy_factory() -> JuizResult<Arc<Mutex<dyn BrokerProxyFactor
         "type_name": "http"
     });
     create_broker_proxy_factory_impl(manifest, create_broker_proxy_function)
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::name_to_host_and_port;
+
+    #[test]
+    fn splits_host_and_port() {
+        assert_eq!(name_to_host_and_port(&"localhost:8000".to_owned()).unwrap(), ("localhost", 8000));
+        assert_eq!(name_to_host_and_port(&"localhost".to_owned()).unwrap(), ("localhost", 8080));
+        assert_eq!(name_to_host_and_port(&"[::1]:8000".to_owned()).unwrap(), ("[::1]", 8000));
+        assert_eq!(name_to_host_and_port(&"[fe80::1]".to_owned()).unwrap(), ("[fe80::1]", 8080));
+        assert!(name_to_host_and_port(&"[::1".to_owned()).is_err());
+        assert!(name_to_host_and_port(&"[::1]8000".to_owned()).is_err());
+        assert!(name_to_host_and_port(&"localhost:x".to_owned()).is_err());
+    }
 }

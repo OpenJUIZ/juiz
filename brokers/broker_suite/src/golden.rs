@@ -22,10 +22,8 @@
 //!   形が変わったときは、PR で golden の差分を見せて理由を書く (CONTRIBUTING.md の「テスト」)。
 //!   途中で止まるときは `JUIZ_GOLDEN_TRACE=1` で記録をその場で出せる。
 //!
-//! 含めていない API: `system/add_subsystem`・`system/add_mastersystem` (別の System が要る。
-//! 悪い入力で panic する件はリファクタリング Step 2 で直すので、そのときに足す)、
-//! `topic/push` の共有メモリ (IPC だけ)、`process/notify_connected_from` (ブローカー付きの ID の接続を
-//! 渡すと、C ABI のサーバーが自分自身へ繋ぎ直そうとして応答しなくなる。Step 2 で調べる)。
+//! 含めていない API: `system/add_subsystem`・`system/add_mastersystem` の正しい要求 (別の System が要る。
+//! 壊れた profile のエラー応答は含める、issue #745)、`topic/push` の共有メモリ (IPC だけ)。
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -542,6 +540,14 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     // パスは OS で書き方が変わらないものにする
     ignore(bp.system_filesystem_list(PathBuf::from("golden_dir")));
     ignore(bp.system_remove_subsystem(fixed_uuid));
+    // 壊れた profile はエラー応答になり、サーバーは panic しない (issue #745)。
+    // 別の System が要る正しい profile は含めない
+    ignore(bp.system_add_subsystem(jvalue!(1)));
+    ignore(bp.system_add_mastersystem(jvalue!(1)));
+    ignore(bp.system_add_mastersystem(jvalue!({"subsystem": {"uuid": "x"}})));
+    ignore(bp.system_add_mastersystem(
+        jvalue!({"subsystem": {"broker_type": "nothing", "broker_name": "localhost"}}),
+    ));
     let missing = "golden_missing_plugin".to_owned();
     ignore(bp.system_load_process("rust".to_owned(), missing.clone()));
     ignore(bp.system_load_container("rust".to_owned(), missing.clone()));
@@ -713,6 +719,7 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
         inc1.clone(),
     );
     ignore(bp.process_try_connect_to(&cm));
+    ignore(bp.process_notify_connected_from(&cm));
 
     // Composite
     ignore(bp.composite_create(&composite(jvalue!({

@@ -4,6 +4,7 @@ use juiz_sdk::process_identifier::ProcessIdentifier;
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::brokers::BrokerProxy;
+use crate::brokers::unsupported_by_proxy;
 use crate::prelude::*;
 
 use super::execution_context_function::ExecutionContextFunction;
@@ -71,14 +72,14 @@ impl ExecutionContextFunction for ExecutionContextProxy {
     }
 
     fn get_state(&self) -> JuizResult<super::execution_context_core::ExecutionContextState> {
-        todo!()
+        Err(unsupported_by_proxy("ExecutionContextProxy::get_state"))
     }
 
     fn bind(&mut self, _target_process: ProcessPtr) -> JuizResult<()> {
-        todo!()
+        Err(unsupported_by_proxy("ExecutionContextProxy::bind"))
     }
 
     fn unbind(&mut self, _target_process_id: ProcessIdentifier) -> JuizResult<()> {
-        todo!()
+        Err(unsupported_by_proxy("ExecutionContextProxy::unbind"))
     }
 }

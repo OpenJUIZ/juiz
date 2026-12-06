@@ -1,4 +1,5 @@
 use crate::brokers::BrokerProxy;
+use crate::brokers::unsupported_by_proxy;
 use crate::prelude::*;
 use juiz_sdk::prelude::*;
 use juiz_sdk::{
@@ -70,7 +71,7 @@ impl Process for ProcessProxy {
     }
 
     fn is_updated(&self) -> JuizResult<bool> {
-        todo!()
+        Err(unsupported_by_proxy("ProcessProxy::is_updated"))
     }
 
     fn profile(&self) -> JuizResult<ProcessProfile> {
@@ -78,11 +79,11 @@ impl Process for ProcessProxy {
     }
 
     fn invoke<'b>(&self) -> JuizResult<ResponsePtr> {
-        todo!()
+        Err(unsupported_by_proxy("ProcessProxy::invoke"))
     }
 
     fn execute(&self) -> JuizResult<ResponsePtr> {
-        todo!()
+        Err(unsupported_by_proxy("ProcessProxy::execute"))
     }
 
     fn push_by(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
@@ -107,8 +108,9 @@ impl Process for ProcessProxy {
             })
     }
 
+    /// 別 System の Process の出力は持っていないので、空の値を返す (issue #745)
     fn get_output(&self) -> ResponsePtr {
-        todo!()
+        ResponsePtr::new()
     }
 
     fn notify_connected_from<'b>(
@@ -161,12 +163,12 @@ impl Process for ProcessProxy {
 
     fn source_connections(&self) -> JuizResult<Vec<&Box<dyn SourceConnection>>> {
         log::trace!("【呼出】ProcessProxy::source_connections()");
-        todo!("source_connectionsはまだ実装されていません。")
+        Err(unsupported_by_proxy("ProcessProxy::source_connections"))
     }
 
     fn destination_connections(&self) -> JuizResult<Vec<&Box<dyn DestinationConnection>>> {
         log::trace!("【呼出】ProcessProxy::destination_connections()");
-        todo!("destination_connectionsはまだ実装されていません。")
+        Err(unsupported_by_proxy("ProcessProxy::destination_connections"))
     }
 
     fn p_apply(&mut self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
@@ -216,7 +218,7 @@ impl Process for ProcessProxy {
 
     fn purge(&mut self) -> JuizResult<()> {
         log::trace!("【呼出】ProcessProxy({})::purge()", self.identifier());
-        todo!()
+        Err(unsupported_by_proxy("ProcessProxy::purge"))
     }
 
     fn identifier(&self) -> ProcessIdentifier {

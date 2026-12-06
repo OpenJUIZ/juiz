@@ -3,6 +3,7 @@ use super::crud_callback_container::{
     create_callback_container, delete_callback_container, read_callback_container,
     update_callback_container, ClassCallbackContainerType,
 };
+use super::master_broker_name::rewrite_master_broker_name_in;
 use crate::prelude::*;
 use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan, TraceContext};
 use juiz_sdk::anyhow::anyhow;
@@ -37,20 +38,8 @@ fn _resource_name_to_cls_and_id<'a>(
 
 impl CRUDBroker {
     pub fn new(core_broker: CoreBrokerPtr, manifest: Value) -> JuizResult<CRUDBroker> {
-        let broker_name = manifest
-            .as_object()
-            .unwrap()
-            .get("name")
-            .unwrap()
-            .as_str()
-            .unwrap();
-        let broker_type = manifest
-            .as_object()
-            .unwrap()
-            .get("type_name")
-            .unwrap()
-            .as_str()
-            .unwrap();
+        let broker_name = get_str(&manifest, "name")?;
+        let broker_type = get_str(&manifest, "type_name")?;
         // ブローカー自身も core に属するオブジェクトなので、他のオブジェクトと同じく
         // core://core/broker/{name}::{type_name} で識別する (issue #35)
         let profile = BrokerProfile::new(broker_name, broker_type, "core", "core", "");
@@ -113,26 +102,9 @@ impl CRUDBroker {
     pub fn update_broker_name(&mut self, name: &str) -> JuizResult<()> {
         log::trace!("update_broker_name({name}) called");
         self._name = name.to_owned();
-        self.manifest
-            .as_object_mut()
-            .unwrap()
-            .insert("name".to_owned(), name.into());
-        let broker_name = self
-            .manifest
-            .as_object()
-            .unwrap()
-            .get("name")
-            .unwrap()
-            .as_str()
-            .unwrap();
-        let broker_type = self
-            .manifest
-            .as_object()
-            .unwrap()
-            .get("type_name")
-            .unwrap()
-            .as_str()
-            .unwrap();
+        get_hashmap_mut(&mut self.manifest)?.insert("name".to_owned(), name.into());
+        let broker_name = get_str(&self.manifest, "name")?;
+        let broker_type = get_str(&self.manifest, "type_name")?;
         self.identifier = BrokerIdentifier::new(broker_name, broker_type, "core", "core");
         // profile も新しい名前にそろえる。CoreStore はこの profile を登録するので、
         // 古い名前(設定時の 0.0.0.0:8000 など)が残るとマスターに誤った住所を伝えてしまう (issue #55)
@@ -328,32 +300,7 @@ impl CRUDDispatcher {
         log::trace!("on_update({cp:?}) called");
         if class_name == "system" && function_name == "add_mastersystem" {
             if let Some(remote_addr) = opt_remote_addr {
-                let remote_addr_str = remote_addr.to_string();
-                let _r = match cp.get("profile") {
-                    Ok(capsule_ptr) => capsule_ptr.lock_modify_as_value(|v| {
-                        match v
-                            .as_object_mut()
-                            .unwrap()
-                            .get_mut("subsystem")
-                            .unwrap()
-                            .as_object_mut()
-                        {
-                            Some(obj) => {
-                                let broker_name =
-                                    obj.get("broker_name").unwrap().as_str().unwrap().to_owned();
-                                let broker_tokens = broker_name.split(":").collect::<Vec<&str>>();
-                                let port_str = broker_tokens.get(1).unwrap();
-                                let remote_tokens =
-                                    remote_addr_str.split(":").collect::<Vec<&str>>();
-                                let addr_str = (*remote_tokens.get(0).unwrap()).to_owned();
-                                let new_broker_name = addr_str + ":" + port_str;
-                                obj.insert("broker_name".to_owned(), jvalue!(new_broker_name));
-                            }
-                            None => todo!(),
-                        }
-                    }),
-                    Err(_) => todo!(),
-                };
+                rewrite_master_broker_name_in(&cp, &remote_addr)?;
             }
         }
         let retval = self.update_class(class_name, function_name, cp);

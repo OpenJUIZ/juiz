@@ -639,7 +639,8 @@ pub(super) fn value_to_pyany(py: Python, value: &Value) -> Py<PyAny> {
     } else if value.is_object() {
         return valueobj_to_pyany(py, value.as_object().unwrap());
     }
-    todo!()
+    // JSON の値はどれかに当たるので、ここには来ない
+    py.None()
 }
 
 fn capsuleptr_to_pyany(py: Python, value: &CapsulePtr) -> Py<PyAny> {
@@ -649,12 +650,18 @@ fn capsuleptr_to_pyany(py: Python, value: &CapsulePtr) -> Py<PyAny> {
             return native.object.clone_ref(py);
         }
     }
-    if value.is_value().unwrap() {
-        return value.lock_as_value(|v| value_to_pyany(py, v)).unwrap();
-    } else if value.is_image().unwrap() {
-        return value.lock_as_image(|img| image_to_pyany(py, img)).unwrap();
+    if value.is_value().unwrap_or(false) {
+        if let Ok(v) = value.lock_as_value(|v| value_to_pyany(py, v)) {
+            return v;
+        }
+    } else if value.is_image().unwrap_or(false) {
+        if let Ok(v) = value.lock_as_image(|img| image_to_pyany(py, img)) {
+            return v;
+        }
     }
-    todo!("capsuleptr_to_pyany failed. CapsulePtr type is not available yet. Value is {value:?}")
+    // 空の値などは None として渡す。panic させない (issue #745)
+    log::warn!("capsuleptr_to_pyany: CapsulePtr type is not available. Pass None. Value is {value:?}");
+    py.None()
 }
 
 /// PIL との画像の受け渡しに使う Python の関数。1 度だけコンパイルする

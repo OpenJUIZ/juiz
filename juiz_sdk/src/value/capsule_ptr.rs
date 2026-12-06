@@ -75,12 +75,20 @@ impl CapsulePtr {
     }
 
     pub fn replace(&self, capsule: CapsulePtr) -> () {
-        match self.value.lock() {
-            Ok(mut c) => {
-                c.replace_value(capsule.value.lock().unwrap().take_value());
-            }
-            Err(_) => todo!(),
+        // 同じ CapsulePtr どうしだと 2 度ロックして止まるので何もしない
+        if Arc::ptr_eq(&self.value, &capsule.value) {
+            return;
         }
+        // 毒されたロックでも中身は使える。panic させない (issue #745)
+        let taken = capsule
+            .value
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take_value();
+        self.value
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace_value(taken);
     }
 
     pub fn replace_with_value(&mut self, value: Value) -> () {

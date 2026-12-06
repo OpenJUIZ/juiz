@@ -11,6 +11,7 @@ use std::{
 };
 
 use crate::brokers::crud_broker::CRUDBroker;
+use crate::brokers::crud::master_broker_name::rewrite_master_broker_name_in;
 use crate::brokers::localize_identifier;
 use crate::telemetry::{BrokerMethod, TraceContext};
 use crate::{
@@ -70,7 +71,7 @@ pub async fn object_post_handler(
                     headers,
                     uri,
                     remote_addr,
-                ),
+                )?,
             )
         })();
         span.record(&result);
@@ -112,7 +113,7 @@ fn construct_capsule_map(
     headers: HeaderMap,
     uri: Uri,
     remote_addr: ConnectInfo<SocketAddr>,
-) -> CapsuleMap {
+) -> JuizResult<CapsuleMap> {
     capsule_map.set_param("method_name", method_name);
     capsule_map.set_param("class_name", class_name);
     capsule_map.set_param("function_name", function_name);
@@ -196,38 +197,13 @@ fn construct_capsule_map(
         capsule_map.set_param("accessed_broker_type", "http");
         capsule_map.set_param("accessed_broker_name", host);
     }
-    let remote_addr_str = remote_addr.0.to_string().as_str().to_owned();
-    capsule_map.set_param("remote_addr", remote_addr_str.as_str());
+    capsule_map.set_param("remote_addr", remote_addr.0.to_string().as_str());
 
     if class_name == "system" && function_name == "add_mastersystem" {
-        let _r = match capsule_map.get("profile") {
-            Ok(capsule_ptr) => capsule_ptr.lock_modify_as_value(|v| {
-                match v
-                    .as_object_mut()
-                    .unwrap()
-                    .get_mut("subsystem")
-                    .unwrap()
-                    .as_object_mut()
-                {
-                    Some(obj) => {
-                        let broker_name =
-                            obj.get("broker_name").unwrap().as_str().unwrap().to_owned();
-                        let broker_tokens = broker_name.split(":").collect::<Vec<&str>>();
-                        let port_str = broker_tokens.get(1).unwrap();
-                        let remote_tokens = remote_addr_str.split(":").collect::<Vec<&str>>();
-                        let addr_str = (*remote_tokens.get(0).unwrap()).to_owned();
-
-                        let new_broker_name = addr_str + ":" + port_str;
-                        obj.insert("broker_name".to_owned(), jvalue!(new_broker_name));
-                    }
-                    None => todo!(),
-                }
-            }),
-            Err(_) => todo!(),
-        };
+        rewrite_master_broker_name_in(&capsule_map, &remote_addr.0)?;
     }
 
-    capsule_map
+    Ok(capsule_map)
 }
 
 #[utoipa::path(
@@ -285,7 +261,7 @@ pub async fn object_patch_handler(
                     headers,
                     uri,
                     remote_addr,
-                ),
+                )?,
             )
         })();
         span.record(&result);
@@ -339,7 +315,7 @@ pub async fn object_put_handler(
                     Ok(cm) => cm,
                     Err(e) => return e.into_response(),
                 };
-                let result = dispatcher.update_class(
+                let result = (|| dispatcher.update_class(
                         class_name.as_str(),
                         function_name.as_str(),
                         construct_capsule_map(
@@ -351,8 +327,8 @@ pub async fn object_put_handler(
                             headers,
                             uri,
                             remote_addr,
-                        ),
-                    );
+                        )?,
+                    ))();
                 span.record(&result);
                 // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
                 json_output_wrap(result)
@@ -405,7 +381,7 @@ pub async fn object_get_handler(
                 query.identifier.as_deref(),
                 remote,
             );
-            let result = dispatcher.read_class(
+            let result = (|| dispatcher.read_class(
                 class_name.as_str(),
                 function_name.as_str(),
                 construct_capsule_map(
@@ -417,8 +393,8 @@ pub async fn object_get_handler(
                     headers,
                     uri,
                     remote_addr,
-                ),
-            );
+                )?,
+            ))();
             span.record(&result);
             // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
             json_output_wrap(result)
@@ -461,7 +437,7 @@ pub async fn object_delete_handler(
             query.identifier.as_deref(),
             remote,
         );
-        let result = dispatcher.delete_class(
+        let result = (|| dispatcher.delete_class(
             class_name.as_str(),
             function_name.as_str(),
             construct_capsule_map(
@@ -473,8 +449,8 @@ pub async fn object_delete_handler(
                 headers,
                 uri,
                 remote_addr,
-            ),
-        );
+            )?,
+        ))();
         span.record(&result);
         // 応答 (画像の PNG 化など) もワーカーの外で作る (issue #363)
         json_output_wrap(result)

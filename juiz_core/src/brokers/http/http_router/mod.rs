@@ -231,7 +231,7 @@ fn capsule_ptr_to_response(v: CapsulePtr) -> axum::http::Response<Body> {
 
     // Native の値はここで encode する。失敗したらエラーの応答にする (lazy-evaluation.md §5)
     let encode_error = internal_server_error;
-    if v.is_value().unwrap() {
+    if v.is_value().unwrap_or(false) {
         v.lock_as_value(|value| {
             let mut r = Json(value).into_response();
             let hdrs = r.headers_mut();
@@ -239,7 +239,7 @@ fn capsule_ptr_to_response(v: CapsulePtr) -> axum::http::Response<Body> {
             r
         })
         .unwrap_or_else(encode_error)
-    } else if v.is_image().unwrap() {
+    } else if v.is_image().unwrap_or(false) {
         use std::io::Cursor;
         // 720p で約 10ms かかる。呼び出し側が spawn_blocking の中で呼ぶ (issue #363)
         v.lock_as_image(|image| {
