@@ -434,8 +434,9 @@ juiz_app(juiz コマンド) ─▶ juiz_core
    ┌────────────────────────────┼──────────────────────────────┐
    │ System(起動・conf の読み込み・サブシステム)                    │
    │   └ CoreBroker(BrokerProxy の各トレイトの実装。外からの要求の入口)  │
-   │       └ CoreWorker と登録所(SystemStore / CoreStore:              │
-   │           Process・Container・EC・Topic・接続・Composite・型)       │
+   │       └ CoreWorker(登録所を束ねる。名前解決・Proxy・プラグイン)    │
+   │           └ 登録所(core/registries: Process・ContainerProcess・      │
+   │               Container・EC・Topic。Composite・接続の扱いも)         │
    │ ブローカー(外とのやり取り)                                         │
    │   CRUDBroker ─ crud_callback_container(文字列の要求 → CoreBroker) │
    │   HTTP・IPC・local・C ABI(cabi)のサーバーとクライアント            │
@@ -444,7 +445,9 @@ juiz_app(juiz コマンド) ─▶ juiz_core
    └───────────────────────────────────────────────────────────────┘
 ```
 
-- 目標は「下の層は上の層を呼ばない」ことです。いまは CoreWorker がブローカーの名前解決とプラグインの読み込みも持っており、リファクタリング Step 6(#749)で機能ごとの登録所に分けます。
+- 目標は「下の層は上の層を呼ばない」ことです。登録所(`juiz_core/src/core/registries/`)は CoreWorker や CoreBroker を知らず、System を起動しなくても作って単体で試せます(各ファイルの `tests`)。Process・Container などを足す・消す処理のうち、1 つの登録所で済むもの(Factory を探す、名前と ID の検査、作って登録する)は登録所に書きます。登録所をまたぐもの(Container を消すときに ContainerProcess・Transformations・3D モデルを片付けるなど)は CoreWorker が登録所を束ねて行います(リファクタリング Step 6、#749)。
+- CoreBroker(`juiz_core/src/brokers/core_broker/`)は API の種類ごとにファイルを分け、トレイトの実装は CoreWorker と登録所へ渡すだけにします。サブシステム・マスターシステムの追加と取り外しは `subsystems.rs`、再帰の一覧でつながった System をたどる計画は `walk.rs` にあります。
+- CoreWorker はまだブローカーの名前解決(`core_worker/proxies.rs`)とプラグインの読み込み(`core_worker/plugins.rs`)を持っています。Container の Factory がプラグインの Container を作るときに CoreWorker を受け取るためです。
 - 外とのやり取りの形(ワイヤ形式)は CRUD の層(`CRUDBrokerProxy` の create・read・update・delete と、その応答)で決まります。この形はゴールデンテストで固定しています(下の「テスト」の「安全網」)。
 - CRUD の API の対応表(クラス名・関数名・create/read/update/delete の種類・パラメータ・引数・戻り値の型)は `juiz_core/src/brokers/crud/api.rs` の 1 か所に書きます。クライアント(`CRUDBrokerProxyHolder`)は表の定数で要求を送り、サーバー(`crud_callback_container`)は表の定数に受け口を登録します。API を足すときは、表に 1 行足してから両側で使い、`golden::scenario` にも呼び出しを足します。表とサーバーの受け口が 1 対 1 であることは単体テストが、クライアントが表にないパラメータを付けていないことはデバッグビルドの検査が確かめます。
 - HTTP の OpenAPI 定義(`/api-docs/openapi.json`)のパス・パラメータ・説明も同じ表から作ります(`juiz_core/src/brokers/http/http_router/openapi.rs`、[#747](https://github.com/OpenJUIZ/juiz/issues/747))。行の `///` が操作の説明、`returns` が 200 の説明、`body` が本体の説明、`"名前" = "説明"` がパラメータの説明になります。実装のための覚え書きは `//` で書きます。HTTP にしか無いもの(`container/model` の生のバイト列・304 など)だけ utoipa の `#[utoipa::path]` で書き、表から作ったものを置き換えます。API を変えたら `npm run gen:api -- http://localhost:8000` で `webui/src/api/openapi.json` と `openapi.gen.ts` を作り直します。

@@ -3,10 +3,12 @@ mod system_builder;
 mod core_store;
 mod core_worker;
 mod profile_value;
+mod registries;
 mod subsystem_proxy;
 mod system_store;
 
 pub use core_worker::CoreWorker;
+pub(crate) use registries::{composites, connections};
 pub(crate) use profile_value::{container_profile_value, process_profile_value};
 pub use subsystem_proxy::SubSystemProxy;
 pub use system::{SubsystemCheckFunctionType, System};

@@ -81,7 +81,7 @@ impl CabiTopicPort {
             }
         }
         let port: Arc<dyn TopicPort> = self.clone();
-        worker.store_mut().topic_ports.push(port);
+        worker.store_mut().topics.add_port(port);
         Ok(())
     }
 

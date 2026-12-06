@@ -2102,7 +2102,7 @@
   },
   {
     "class": "process",
-    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs: Factory(no_such_type) can not be found., store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs\"}",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  searching process factory 'no_such_type': Factory(no_such_type) can not be found., searching process factory 'no_such_type'\"}",
     "function": "create",
     "op": "create",
     "param": {},
@@ -2721,7 +2721,7 @@
   },
   {
     "class": "container_process",
-    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs: Factory(no_such_type) can not be found., store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs\"}",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  searching container process factory 'no_such_type': Factory(no_such_type) can not be found., searching container process factory 'no_such_type'\"}",
     "function": "create",
     "op": "create",
     "param": {
