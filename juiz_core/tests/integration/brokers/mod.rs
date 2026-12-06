@@ -1,4 +1,4 @@
-//! ブローカー(core・local・HTTP・IPC・メッセンジャー系)越しの統合テスト
+//! ブローカー(core・local・HTTP・IPC)越しの統合テスト
 
 pub(crate) mod broker_api;
 mod core_api;
@@ -16,7 +16,7 @@ pub(crate) mod ipc_api;
 #[cfg(feature = "ipc-broker")]
 mod ipc_shared_memory;
 mod local_api;
-mod messenger_proxy;
+mod local_proxy;
 mod namespace;
 mod port_fallback;
 mod profile_alias;

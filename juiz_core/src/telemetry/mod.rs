@@ -9,7 +9,7 @@
 //! 受け手への link (§6.4)、スレッドをまたいで文脈を運ぶ口 (§7.6)。
 //! Step 3 (#713) はブローカーの CLIENT・SERVER の span (§6.6) と、HTTP のヘッダでの文脈の読み書き (§7.2)。
 //! Step 4 (#714) は JZF1 フレームの `trace` (§7.3、読み書きは brokers::frame) と、同じプロセスの中の
-//! messenger ブローカーで文脈を運ぶこと (§7.6)。
+//! local ブローカーで文脈を運ぶこと (§7.6)。
 //! Step 5 (#715) はメトリクス (§8、中身は metrics.rs) と EC の周期の span (§6.5、中身は ec.rs)。
 //! Step 6 (#716) はログ (§9): 大域のロガー [`JuizLogger`] が env_logger と OTel の橋 (logs.rs) の両方へ配る。
 

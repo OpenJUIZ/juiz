@@ -2,7 +2,7 @@
 //!
 //! - conf の `model:` (conf 相対のパス、作成時の検査、option.model.max_bytes)
 //! - `container/model_info`・`container/model`・`container/profile` の `model` を、
-//!   CoreBroker・ローカルブローカー (MessengerBrokerProxy)・HTTP ブローカー (CRUDBrokerProxy) で
+//!   CoreBroker・ローカルブローカー・HTTP ブローカー (どちらも CRUDBrokerProxy) で
 //! - HTTP の生のバイト列・ETag・304・404、API からの作成に `model` を付けるとエラー
 //! - サブシステムの Container のモデルを、親の System 越しに取り出す
 //! - type/list と OpenAPI

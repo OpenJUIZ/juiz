@@ -1,6 +1,6 @@
 //! 実行中のモデルの差し替え (ContainerModel Step 10、issue #389、docs/spec/container-model.md §13.2) のテスト
 //!
-//! - `container/set_model` を CoreBroker・ローカルブローカー (MessengerBrokerProxy)・HTTP ブローカー (CRUDBrokerProxy) で
+//! - `container/set_model` を CoreBroker・ローカルブローカー・HTTP ブローカー (どちらも CRUDBrokerProxy) で
 //! - 差し替えで SHA-256・ETag が変わる、`null` で外す、値の誤りでは今のモデルを変えない、`path` は断る
 //! - HTTP の PATCH の値の誤りは 400
 //! - ContainerProcess の口 (ContainerPoseHandle::set_model)、readonly の呼び出し中は断る

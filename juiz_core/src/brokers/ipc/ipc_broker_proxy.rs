@@ -303,18 +303,6 @@ impl IpcBrokerProxy {
     }
 }
 
-/// create の payload (オブジェクトの Value) を CapsuleMap にする。
-/// `{"__map__": ..., "__param__": ...}` の形 (container_create など) なら中身を取り出す (HTTP の POST と同じ)
-fn value_to_map(payload: Value) -> JuizResult<CapsuleMap> {
-    match payload {
-        Value::Null => Ok(CapsuleMap::new()),
-        v @ Value::Object(_) => CapsuleMap::try_from(v),
-        v => Err(anyhow!(JuizError::InvalidValueError {
-            message: format!("create payload must be an object ({v})")
-        })),
-    }
-}
-
 impl CRUDBrokerProxy for IpcBrokerProxy {
     fn supports_shared_memory(&self) -> bool {
         true
@@ -340,7 +328,7 @@ impl CRUDBrokerProxy for IpcBrokerProxy {
         param: HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
         log::trace!("IpcBrokerProxy::create({class_name}, {function_name}) called");
-        self.crud_request("create", class_name, function_name, value_to_map(payload)?, param)
+        self.crud_request("create", class_name, function_name, crate::brokers::crud::crud_broker_proxy::payload_to_map(payload)?, param)
     }
 
     fn delete(

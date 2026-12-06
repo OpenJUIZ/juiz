@@ -106,6 +106,19 @@ fn check_request(api: &ApiSpec, op: CrudOp, param: &HashMap<String, String>) {
     );
 }
 
+/// create の payload (オブジェクトの Value) を CapsuleMap にする。
+/// `{"__map__": ..., "__param__": ...}` の形 (container_create など) なら中身を取り出す (HTTP の POST と同じ)。
+/// フレームやチャンネルで CapsuleMap を送るブローカー (IPC・C ABI・local) が使う
+pub(crate) fn payload_to_map(payload: Value) -> JuizResult<CapsuleMap> {
+    match payload {
+        Value::Null => Ok(CapsuleMap::new()),
+        v @ Value::Object(_) => CapsuleMap::try_from(v),
+        v => Err(anyhow!(JuizError::InvalidValueError {
+            message: format!("create payload must be an object ({v})")
+        })),
+    }
+}
+
 fn param(param_map: &[(&str, &str)]) -> HashMap<String, String> {
     let mut map: HashMap<String, String> = HashMap::new();
     for (k, v) in param_map.iter() {
@@ -1264,9 +1277,16 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
 }
 
 impl BrokerProxy for CRUDBrokerProxyHolder {
-    fn is_in_charge_for_process(&self, _id: &Identifier) -> JuizResult<bool> {
-        Err(crate::brokers::unsupported_by_proxy(
-            "CRUDBrokerProxyHolder::is_in_charge_for_process",
-        ))
+    fn is_in_charge_for_process(&self, id: &Identifier) -> JuizResult<bool> {
+        // メッセンジャー系の BrokerProxy が持っていたものを、表の行で送る (issue #748)
+        let v = capsule_value(self.send_read(
+            &api::PROCESS_IS_IN_CHARGE,
+            param(&[("identifier", id.as_str())]),
+        )?)?;
+        v.as_bool().ok_or_else(|| {
+            anyhow!(JuizError::InvalidArgumentError {
+                message: format!("process/is_in_charge returned non-boolean value ({v})"),
+            })
+        })
     }
 }
