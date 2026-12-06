@@ -1,117 +1,174 @@
+//! local ブローカーのサーバー側 (issue #748)
+
 use std::{
-    ops::Deref,
     sync::{
-        mpsc::{self, Sender},
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError},
         Arc, Mutex,
     },
     time::Duration,
 };
 
-use juiz_sdk::anyhow;
+use juiz_sdk::anyhow::anyhow;
 
-use super::super::core_broker::CoreBrokerPtr;
-use crate::brokers::create_messenger_broker_factory;
-use crate::brokers::{BrokerFactory, MessengerBrokerCore, MessengerBrokerCoreFactory};
+use super::{LocalRequest, LOCAL_TYPE_NAME};
+use crate::brokers::{
+    core_broker::CoreBrokerPtr, localize_request, Broker, BrokerFactory, BrokerPtr, CRUDBroker,
+};
 use crate::prelude::*;
-use crate::telemetry::TraceContext;
 
-/// 要求は呼ぶ側のスレッドの文脈 ([`TraceContext`]) と一緒に渡す。ブローカーのスレッドで attach し、
-/// そこで動く Process の span を呼ぶ側の span の子にする (docs/spec/telemetry.md §7.6)。
-/// 同じプロセスの中なので、CLIENT・SERVER の span は作らない (§6.6)
-pub struct BrokerSideSenderReceiverPair(pub Sender<CapsulePtr>, pub mpsc::Receiver<(CapsuleMap, TraceContext)>);
-pub struct ProxySideSenderReceiverPair(pub Sender<(CapsuleMap, TraceContext)>, pub mpsc::Receiver<CapsulePtr>);
+/// 止める合図を確かめる間隔
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-pub struct LocalBrokerCore {
-    sender_receiver: Arc<Mutex<BrokerSideSenderReceiverPair>>,
+pub(crate) struct LocalBroker {
+    crud_broker: Arc<Mutex<CRUDBroker>>,
+    receiver: Arc<Mutex<Receiver<LocalRequest>>>,
+    stopping: Arc<AtomicBool>,
+    thread_handle: Option<std::thread::JoinHandle<()>>,
 }
 
-impl std::fmt::Debug for LocalBrokerCore {
+impl std::fmt::Debug for LocalBroker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LocalBrokerCore")
-            .field("sender_receiver", &"BrokerSideSenderReceiverPair")
-            .finish()
+        f.debug_struct("LocalBroker").finish()
     }
 }
 
-impl MessengerBrokerCore for LocalBrokerCore {
-    fn receive_and_send(
-        &self,
-        timeout: Duration,
-        func: Arc<Mutex<dyn Fn(CapsuleMap) -> JuizResult<CapsulePtr>>>,
-    ) -> JuizResult<Capsule> {
-        let sendr_recvr = juiz_lock(&self.sender_receiver)?;
-        let BrokerSideSenderReceiverPair(sendr, recvr) = sendr_recvr.deref();
-        match recvr.recv_timeout(timeout) {
-            Err(_e) => Ok(Capsule::from(jvalue!({}))),
-            Ok((value, cx)) => {
-                log::trace!("LocalBrokerCore::receive_and_send() received some data.");
-                let _cx = cx.attach();
-                let ret_value = match (juiz_lock(&func)?)(value) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        log::error!("User function call in MessengerBrokerCore::receive_and_send() failed. Error is {}", e.to_string());
-                        return Err(e);
-                    }
-                };
-                log::trace!("LocalBrokerCore now sending back data.");
-                match sendr.send(ret_value) {
-                    Err(e) => {
-                        log::error!("Error({e:?}) in LocalBroker::routine()");
-                        log::trace!("LocalBrokerCore::receive_and_send() exit");
-                        Err(anyhow::Error::from(JuizError::BrokerSendError {}))
-                    }
-                    Ok(()) => {
-                        log::trace!("LocalBrokerCore collectly sent data.");
-                        log::trace!("LocalBrokerCore::receive_and_send() exit");
-                        Ok(jvalue!({}).into())
-                    }
-                }
-            }
-        }
-    }
-}
-
-impl LocalBrokerCore {
-    pub fn new(
-        sender_receiver: Arc<Mutex<BrokerSideSenderReceiverPair>>,
-    ) -> JuizResult<Arc<Mutex<dyn MessengerBrokerCore>>> {
-        Ok(Arc::new(Mutex::new(LocalBrokerCore {
-            sender_receiver,
-        })))
-    }
-}
-
-pub struct LocalBrokerCoreFactory {
-    sender_receiver: Arc<Mutex<BrokerSideSenderReceiverPair>>,
-}
-
-impl LocalBrokerCoreFactory {
-    pub fn new(
-        sender_receiver: Arc<Mutex<BrokerSideSenderReceiverPair>>,
-    ) -> Box<LocalBrokerCoreFactory> {
-        Box::new(LocalBrokerCoreFactory {
-            sender_receiver,
+impl LocalBroker {
+    fn new(
+        core_broker: CoreBrokerPtr,
+        manifest: Value,
+        receiver: Arc<Mutex<Receiver<LocalRequest>>>,
+    ) -> JuizResult<Self> {
+        Ok(LocalBroker {
+            crud_broker: Arc::new(Mutex::new(CRUDBroker::new(core_broker, manifest)?)),
+            receiver,
+            stopping: Arc::new(AtomicBool::new(false)),
+            thread_handle: None,
         })
     }
 }
 
-impl MessengerBrokerCoreFactory for LocalBrokerCoreFactory {
-    fn create(&self, _manifest: &Value) -> JuizResult<Arc<Mutex<dyn MessengerBrokerCore>>> {
-        LocalBrokerCore::new(
-            self.sender_receiver.clone(),
-        )
+impl Broker for LocalBroker {
+    fn start(&mut self) -> JuizResult<()> {
+        log::trace!("LocalBroker::start() called");
+        self.stopping.store(false, Ordering::SeqCst);
+        let (dispatcher, own_name) = {
+            let crud = juiz_lock(&self.crud_broker)?;
+            (crud.dispatcher(), crud.name())
+        };
+        let receiver = self.receiver.clone();
+        let stopping = self.stopping.clone();
+        // 受信待ちも処理もブロッキングなので、tokio のタスクではなく普通のスレッドで回す。
+        // tokio のタスク内だと、ec_destroy などで処理中にランタイムを drop したときに panic する (issue #231)
+        self.thread_handle = Some(
+            std::thread::Builder::new()
+                .name("local_broker".to_owned())
+                .spawn(move || {
+                    let receiver = match receiver.lock() {
+                        Ok(r) => r,
+                        Err(_) => {
+                            log::error!("LocalBroker: the receiver lock is poisoned");
+                            return;
+                        }
+                    };
+                    while !stopping.load(Ordering::SeqCst) {
+                        let request = match receiver.recv_timeout(POLL_INTERVAL) {
+                            Ok(r) => r,
+                            Err(RecvTimeoutError::Timeout) => continue,
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        };
+                        let LocalRequest {
+                            mut map,
+                            context,
+                            reply,
+                        } = request;
+                        let _cx = context.attach();
+                        // CRUDBrokerProxyHolder は core の識別子を local://local/... にして返すので、
+                        // 自分を指す識別子を core://core/... に戻す (他の CRUD 系のブローカーと同じ)
+                        localize_request(&mut map, LOCAL_TYPE_NAME, &own_name);
+                        // 失敗も応答として返す。クライアントはタイムアウトを待たずにエラーを受け取る
+                        let result = dispatcher.on_capsule_map_request(map, None);
+                        if let Err(e) = &result {
+                            log::debug!("LocalBroker: the request failed. {e:#}");
+                        }
+                        // 送れないのはクライアントが待つのをやめたとき。応答は捨てる
+                        let _ = reply.send(result);
+                    }
+                    log::debug!("LocalBroker thread end");
+                })?,
+        );
+        juiz_lock(&self.crud_broker)?.set_started();
+        Ok(())
+    }
+
+    fn wait_until_started(&mut self, _timeout: Duration) -> JuizResult<()> {
+        // start() の中でスレッドを始めているので、待つことは無い
+        if juiz_lock(&self.crud_broker)?.is_started() {
+            Ok(())
+        } else {
+            Err(anyhow!(JuizError::TimeoutError {}))
+        }
+    }
+
+    fn stop(&mut self) -> JuizResult<()> {
+        log::debug!("LocalBroker::stop() called");
+        self.stopping.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.thread_handle.take() {
+            handle.join().map_err(|_| {
+                anyhow!(JuizError::BrokerStopFailedError {
+                    type_name: LOCAL_TYPE_NAME.to_owned(),
+                })
+            })?;
+        }
+        juiz_lock(&self.crud_broker)?.clear_started();
+        Ok(())
+    }
+
+    fn identifier(&self) -> BrokerIdentifier {
+        self.crud_broker.lock().unwrap().identifier()
+    }
+
+    fn profile(&self) -> BrokerProfile {
+        self.crud_broker.lock().unwrap().profile()
     }
 }
 
-pub fn create_local_broker_factory(
+struct LocalBrokerFactory {
+    core: ObjectCore,
     core_broker: CoreBrokerPtr,
-    sender_receiver: Arc<Mutex<BrokerSideSenderReceiverPair>>,
+    receiver: Arc<Mutex<Receiver<LocalRequest>>>,
+}
+
+impl JuizObjectCoreHolder for LocalBrokerFactory {
+    fn core(&self) -> &ObjectCore {
+        &self.core
+    }
+}
+
+impl JuizObject for LocalBrokerFactory {}
+
+impl BrokerFactory for LocalBrokerFactory {
+    fn create_broker(&self, manifest: Value) -> JuizResult<BrokerPtr> {
+        log::trace!("LocalBrokerFactory::create_broker(manifest={manifest}) called");
+        Ok(BrokerPtr::new(LocalBroker::new(
+            self.core_broker.clone(),
+            manifest,
+            self.receiver.clone(),
+        )?))
+    }
+}
+
+/// local ブローカーの Factory。`receiver` は [`super::local_channel`] のブローカー側
+pub(crate) fn create_local_broker_factory(
+    core_broker: CoreBrokerPtr,
+    receiver: Receiver<LocalRequest>,
 ) -> JuizResult<Arc<Mutex<dyn BrokerFactory>>> {
-    log::trace!("create_local_broker_factory called");
-    create_messenger_broker_factory(
-        "LocalBrokerProxyFactory",
-        "local",
+    Ok(Arc::new(Mutex::new(LocalBrokerFactory {
+        core: ObjectCore::create_factory(
+            JuizObjectClass::BrokerFactory("LocalBrokerFactory"),
+            LOCAL_TYPE_NAME,
+        ),
         core_broker,
-        LocalBrokerCoreFactory::new(sender_receiver),
-    )
+        receiver: Arc::new(Mutex::new(receiver)),
+    })))
 }

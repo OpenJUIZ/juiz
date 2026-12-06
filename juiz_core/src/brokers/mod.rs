@@ -21,8 +21,7 @@ pub mod frame;
 pub mod http;
 #[cfg(feature = "ipc-broker")]
 pub mod ipc;
-pub mod local;
-pub mod messenger;
+pub(crate) mod local;
 pub mod port_policy;
 pub(crate) mod walk;
 
@@ -47,8 +46,6 @@ pub use broker_proxy_factory::create_broker_proxy_factory_impl;
 pub use broker_proxy_factory::BrokerProxyFactory;
 pub use broker_ptr::BrokerPtr;
 pub use crud::*;
-pub use local::*;
-pub use messenger::*;
 
 pub use core_broker::{CoreBroker, CoreBrokerPtr};
 pub(crate) use core_broker::remote_container_id;

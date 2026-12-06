@@ -732,17 +732,6 @@ impl CabiBrokerProxy {
     }
 }
 
-/// create の payload (オブジェクトの Value) を CapsuleMap にする (qmp・Zenoh と同じ)
-fn value_to_map(payload: Value) -> JuizResult<CapsuleMap> {
-    match payload {
-        Value::Null => Ok(CapsuleMap::new()),
-        v @ Value::Object(_) => CapsuleMap::try_from(v),
-        v => Err(anyhow!(JuizError::InvalidValueError {
-            message: format!("create payload must be an object ({v})")
-        })),
-    }
-}
-
 impl CRUDBrokerProxy for CabiBrokerProxy {
     fn create(
         &self,
@@ -751,7 +740,7 @@ impl CRUDBrokerProxy for CabiBrokerProxy {
         payload: Value,
         param: HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
-        self.crud_request("create", class_name, function_name, value_to_map(payload)?, param)
+        self.crud_request("create", class_name, function_name, crate::brokers::crud::crud_broker_proxy::payload_to_map(payload)?, param)
     }
 
     fn delete(&self, class_name: &str, function_name: &str, param: HashMap<String, String>) -> JuizResult<CapsulePtr> {

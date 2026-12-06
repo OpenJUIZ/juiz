@@ -1,4 +1,4 @@
-//! メッセンジャー系ブローカーの BrokerProxy (MessengerBrokerProxy) と ProcessProxy のテスト (issue #221)
+//! ローカルブローカーの BrokerProxy (CRUDBrokerProxyHolder + LocalBrokerProxy) と ProcessProxy のテスト (issue #221、#748)
 //!
 //! brokers::local_api が通していない API (call / execute、コンテナプロセス、Topic、Composite、型、
 //! プラグインの読み込みなど) をローカルブローカー越しに呼ぶ。
@@ -421,9 +421,9 @@ fn check_process_proxy(bp: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<()> {
 }
 
 #[test]
-fn messenger_broker_proxy_api_with_rust_and_python_plugins() -> JuizResult<()> {
+fn local_broker_proxy_api_with_rust_and_python_plugins() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(system_manifest("messenger_broker_proxy_test", PORT))?
+    System::new(system_manifest("local_broker_proxy_test", PORT))?
         .setup()?
         .run_and_do_once(|system| {
             let proxy = local_proxy(system)?;

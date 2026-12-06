@@ -174,7 +174,7 @@ crud_api! {
         params: [], args: ["__manifest__"], returns: "ProcessProfile" };
     PROCESS_PROFILE = Read "process" / "profile" {
         params: ["identifier"], args: [], returns: "ProcessProfile" };
-    // サーバーだけ (CRUDBrokerProxy からは呼ばない)
+    // その System が Process を受け持つか (識別子の broker が自分を指すか)
     PROCESS_IS_IN_CHARGE = Read "process" / "is_in_charge" {
         params: ["identifier"], args: [], returns: "bool" };
     PROCESS_LIST = Read "process" / "list" {

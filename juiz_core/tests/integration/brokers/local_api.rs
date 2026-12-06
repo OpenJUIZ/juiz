@@ -1,9 +1,8 @@
 //! Rust / Python / C++ のプロセス・コンテナを読み込んだ System に、
 //! ローカルブローカー経由の BrokerProxy でアクセスするテスト
 //!
-//! ローカルブローカーはメッセンジャー系ブローカー (MessengerBroker / MessengerBrokerProxy) の実装で、
-//! MessengerBrokerProxy → チャンネル → MessengerBroker → CRUDBroker → CoreBroker の経路を通す。
-//! IPC などのメッセンジャー系ブローカーのクライアント側はすべて MessengerBrokerProxy を使う。
+//! ローカルブローカーは他の CRUD 系のブローカーと同じ形で、
+//! CRUDBrokerProxyHolder → LocalBrokerProxy → チャンネル → LocalBroker → CRUDBroker → CoreBroker の経路を通す (issue #748)。
 //!
 //! API の確認はブローカー共通のスイート (juiz_broker_suite::api、issue #522)。
 
@@ -37,8 +36,9 @@ fn local_broker_api_with_rust_python_cpp_plugins() -> JuizResult<()> {
                 &mut *bp,
                 &MULTI_LANGUAGE,
                 &Expect {
-                    broker_type_name: "core",
-                    broker_name: Some("core"),
+                    // 他の CRUD 系のブローカーと同じく、アクセスしたブローカーを指す (issue #748)
+                    broker_type_name: "local",
+                    broker_name: Some("local"),
                 },
             )
         })

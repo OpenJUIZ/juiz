@@ -486,7 +486,7 @@ IPC・qmp・zenoh・ros2 の juiz 同士の通り道・Rust プラグインの C
 | HTTP ブローカーの `spawn_blocking`(`http_router/any.rs`・`container.rs`) | axum の handler(async)から、ブロッキングのスレッドで Process を動かす | handler で `traceparent` から作った文脈を `TraceContext::extract` で `TraceContext` にして `spawn_blocking` に渡し、中で SERVER span の親にする(Step 3 で入れた)。async の handler では `Context::current()` に頼らない(タスクがワーカーのスレッドを移るため) |
 | IPC ブローカーの受け手(`ipc-*` のスレッド)、C ABI ブローカーの `host->handle` | プラグイン・接続ごとのスレッドでフレームを受けて CRUD に回す | フレームの `trace` を読んで、そのスレッドで SERVER span の親にする(§7.3、Step 4 で入れた)。スレッドをまたいで `Context` を運ぶ必要は無い |
 | IPC の共有メモリの配達(`ipc-shm-*` のスレッド) | 接続のスレッドが通知を受け箱に入れ、配達のスレッドが Topic に push する | 通知に、フレームの `trace` から読んだ文脈を入れて運び、配達のスレッドで SERVER span の親にする(§7.3、Step 4 で入れた) |
-| messenger ブローカー(local、同じプロセスの中のブローカー) | 呼ぶ側のスレッドから、チャンネルで `messenger_broker` のスレッドへ要求を渡す | チャンネルで要求(CapsuleMap)と一緒に `TraceContext::current()` を渡し、ブローカーのスレッドで `attach` してから振り分ける(Step 4 で決めた)。CapsuleMap の `param` には入れない(§7.3 と同じ理由)。同じプロセスの中なので CLIENT・SERVER の span は作らず(§6.6)、呼んだ先の Process の span が呼ぶ側の span の子になる |
+| local ブローカー(同じプロセスの中のブローカー。#748 までは messenger 系) | 呼ぶ側のスレッドから、チャンネルで `local_broker` のスレッドへ要求を渡す | チャンネルで要求(CapsuleMap)と一緒に `TraceContext::current()` を渡し、ブローカーのスレッドで `attach` してから振り分ける(Step 4 で決めた)。CapsuleMap の `param` には入れない(§7.3 と同じ理由)。同じプロセスの中なので CLIENT・SERVER の span は作らず(§6.6)、呼んだ先の Process の span が呼ぶ側の span の子になる |
 | EC のスレッド(holder の周期スレッド・`spawn_blocking`、`System::spin`) | EC ごとのスレッドで Process を動かす | `ec.cycle` の span がトレースの根(§6.5)なので、外から運ぶ文脈は無い。周期の span の中だけ、EC の下でも span を作る(Step 5 で入れた) |
 | transformations・naming の裏のスレッド | 定期の同期・問い合わせ | Process の呼び出しのトレースに含めない。運ばない |
 

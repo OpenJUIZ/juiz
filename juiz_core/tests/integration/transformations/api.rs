@@ -1,6 +1,6 @@
 //! Transformations の API (Step 3、issue #370) のテスト
 //!
-//! 同じ確認を、CoreBroker・ローカルブローカー (MessengerBrokerProxy)・HTTP ブローカー (CRUDBrokerProxy) の
+//! 同じ確認を、CoreBroker・ローカルブローカー・HTTP ブローカー (どちらも CRUDBrokerProxy) の
 //! BrokerProxy で行う。ブローカーごとに別の木 (`map_<種類>` → `base_<種類>` → `camera_<種類>`) を使う。
 //! 数値は仕様 docs/spec/transformations.md §3.5 の例。HTTP の JSON と OpenAPI・type/list も確かめる。
 //! qmp は brokers/qmp_broker/tests/qmp_transformations_api_test.rs。

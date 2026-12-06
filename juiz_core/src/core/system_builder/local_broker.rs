@@ -1,31 +1,18 @@
 use juiz_sdk::anyhow::Context;
-use std::sync::{mpsc, Arc, Mutex};
 
 use crate::{
     brokers::{
         broker_factories_wrapper::BrokerFactoriesWrapper,
-        local_broker::{
-            create_local_broker_factory, BrokerSideSenderReceiverPair,
-            ProxySideSenderReceiverPair,
-        },
-        local_broker_proxy::create_local_broker_proxy_factory,
+        local::{create_local_broker_factory, create_local_broker_proxy_factory, local_channel},
     },
     prelude::*,
 };
 
 pub(super) fn setup_local_broker_factory(system: &mut System) -> JuizResult<()> {
     log::trace!("system_builder::setup_local_broker_factory() called");
-    let (c_sender, c_receiver) = mpsc::channel::<(CapsuleMap, crate::telemetry::TraceContext)>();
-    let (p_sender, p_receiver) = mpsc::channel::<CapsulePtr>();
-    let lbf = create_local_broker_factory(
-        system.core_broker().clone(),
-        Arc::new(Mutex::new(BrokerSideSenderReceiverPair(
-            p_sender, c_receiver,
-        ))),
-    )?;
-    let lbpf = create_local_broker_proxy_factory(Arc::new(Mutex::new(
-        ProxySideSenderReceiverPair(c_sender, p_receiver),
-    )))?;
+    let (sender, receiver) = local_channel();
+    let lbf = create_local_broker_factory(system.core_broker().clone(), receiver)?;
+    let lbpf = create_local_broker_proxy_factory(sender)?;
     let _wrapper =
         system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, lbf, lbpf)?)?;
     Ok(())
