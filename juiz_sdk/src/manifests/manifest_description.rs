@@ -19,7 +19,6 @@ impl<'de> Deserialize<'de> for Description {
     where
         D: serde::Deserializer<'de>,
     {
-        // println!("deserialize!()");
         struct DescriptionVisitor;
 
         impl<'de> Visitor<'de> for DescriptionVisitor {
@@ -33,7 +32,6 @@ impl<'de> Deserialize<'de> for Description {
             where
                 E: serde::de::Error,
             {
-                // println!("visit_str({value}) called");
                 Ok(Description {
                     text: value.to_owned(),
                 })
@@ -43,7 +41,6 @@ impl<'de> Deserialize<'de> for Description {
             where
                 E: serde::de::Error,
             {
-                // println!("visit_string({value}) called");
                 Ok(Description { text: value })
             }
 

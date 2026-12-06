@@ -810,6 +810,7 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
 }
 
 /// エラーの文面を `<error>` にする (ブローカーをまたいで比べるとき)
+#[cfg(test)]
 fn without_error_text(v: &Value) -> Value {
     match v {
         Value::Array(a) => Value::Array(a.iter().map(without_error_text).collect()),

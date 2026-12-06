@@ -90,7 +90,7 @@ impl ProcessOperation {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))] // otel の feature でだけ使う
     fn index(&self) -> usize {
         *self as usize
     }
@@ -113,7 +113,7 @@ impl ConnectionOperation {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))] // otel の feature でだけ使う
     fn index(&self) -> usize {
         *self as usize
     }
@@ -176,7 +176,7 @@ pub enum TopicEvent {
 }
 
 impl TopicEvent {
-    #[allow(dead_code)]
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))] // otel の feature でだけ使う
     fn name(&self) -> &'static str {
         match self {
             TopicEvent::PushFailed => "juiz.topic.push_failed",
@@ -194,7 +194,7 @@ pub enum ProcessMark {
 }
 
 impl ProcessMark {
-    #[allow(dead_code)]
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))] // otel の feature でだけ使う
     fn key(&self) -> &'static str {
         match self {
             ProcessMark::MemoHit => "juiz.process.memo_hit",

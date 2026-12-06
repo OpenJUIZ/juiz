@@ -8,9 +8,6 @@ use quote::quote;
 use syn::{parse_macro_input, ItemFn, Stmt};
 
 use crate::util::parse_attr;
-// #use super::process_manifest::{construct_manif_tokenstream, manifest_tokenstream};
-// #use super::decorate_function_arg::{get_body_tokenstream, change_argument_to_capsule_map};
-//use super::gen_process_factory::factory_tokenstream;
 
 pub(crate) fn juiz_container_inner(attr: TokenStream, item: TokenStream) -> TokenStream {
     let manifest_attr = parse_attr(attr);

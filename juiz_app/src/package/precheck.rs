@@ -573,7 +573,7 @@ impl Env for RealEnv {
         }
     }
 
-    #[allow(unused_variables)]
+    #[cfg_attr(not(feature = "ipc-broker"), allow(unused_variables))]
     fn ipc_in_use(&mut self, name: &str) -> bool {
         #[cfg(feature = "ipc-broker")]
         return juiz_core::ipc::ipc_name_in_use(name);

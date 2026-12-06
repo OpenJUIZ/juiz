@@ -10,7 +10,6 @@ use juiz_sdk::manifests::BrokerIdentifier;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-//#[derive(Debug)]
 pub struct CRUDBroker {
     core_broker: CoreBrokerPtr,
     identifier: BrokerIdentifier,
@@ -397,7 +396,6 @@ impl CRUDDispatcher {
                 requesting_host_addr.to_string().as_str(),
             );
         }
-        //let (class_name, function_name, method_name, payload, param) = to_request(&val)?;
         match method_name.as_str() {
             "create" => self.create_class(class_name.as_str(), function_name.as_str(), cp),
             "delete" => self.delete_class(class_name.as_str(), function_name.as_str(), cp),

@@ -808,13 +808,6 @@ pub struct RustCabiContainer {
     _lib: Arc<Library>,
 }
 
-impl RustCabiContainer {
-    /// 型タグ (§8.2)
-    pub fn container_tag(&self) -> &str {
-        &self.container_tag
-    }
-}
-
 impl Drop for RustCabiContainer {
     fn drop(&mut self) {
         if !self.handle.is_null() {

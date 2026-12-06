@@ -475,7 +475,6 @@ enum SubCommands {
 }
 
 fn do_task_once(system: &mut System, args: Args) -> JuizResult<()> {
-    // println!("System started once");
     let language = args.module_language;
     let create_every = args.module_create;
     let ratio = args.ratio;
@@ -613,7 +612,6 @@ fn do_task_once(system: &mut System, args: Args) -> JuizResult<()> {
 }
 
 fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
-    // println!("System started");
     let language = args.module_language;
     let create = args.module_create;
     let ratio = args.ratio;
@@ -641,7 +639,6 @@ fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
             )?;
             if execute {
                 let identifier = prof.identifier();
-                //let identifier = obj_get_str(&prof, "identifier")?;
                 let process_proxy = system
                     .core_broker()
                     .lock()?
@@ -650,9 +647,6 @@ fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
                 if let Some(ratio_hz) = ratio {
                     let duration = Duration::from_secs_f64(1.0 / ratio_hz);
                     loop {
-                        // let ratio_sec = (1.0 / ratio_hz).floor() as u64;
-                        // let ratio_nanosec = ((1.0 / ratio_hz).fract() * 1000000000) as u64;
-
                         std::thread::sleep(duration);
                         let v = process_proxy.lock_mut()?.execute()?;
                         if print {
@@ -681,15 +675,11 @@ fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
         if create {
             let type_name = cm.type_name.clone();
             let name = format!("{}0", type_name);
-            //let  mut cp = CapsuleMap::new();
-            //cp.insert("name".to_owned(), jvalue!(name).into());
-            //cp.insert("type_name".to_owned(), jvalue!(type_name).into());
             let cm2 = cm.clone().name(name.as_str());
             let cont_prof = system
                 .core_broker()
                 .lock_mut()?
                 .container_create(&cm2, CapsuleMap::new())?;
-            //container_id = Some(obj_get_str(&cont_prof, "identifier")?.to_owned());
             container_id = Some(cont_prof.identifier());
         }
         if let Some(container_process_path) = args.container_process {
@@ -710,7 +700,6 @@ fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
                         .name(format!("{}0", type_name).as_str()),
                 )?;
                 if execute {
-                    // let identifier = obj_get_str(&prof, "identifier")?;
                     let identifier = prof.identifier();
                     let process_proxy = system
                         .core_broker()
@@ -782,7 +771,6 @@ fn create_process_by_pm(system: &mut System, pm: &ProcessManifest) -> JuizResult
     let prof = system.core_broker().lock_mut()?.process_create(
         &ProcessManifest::new(type_name.as_str()).name(format!("{}0", type_name).as_str()),
     )?;
-    //let pid = Some(obj_get_str(&prof, "identifier")?.to_owned());
     let pid = Some(prof.identifier());
     system
         .core_broker()
@@ -792,18 +780,14 @@ fn create_process_by_pm(system: &mut System, pm: &ProcessManifest) -> JuizResult
 }
 
 fn create_container_by_cm(system: &mut System, cm: &ContainerManifest) -> JuizResult<ContainerPtr> {
-    //let type_name = cm.type_name.clone();
     let name = format!("{}0", cm.type_name);
     let cm2 = cm.clone().name(name.as_str());
     let cp = CapsuleMap::new();
-    // cp.insert("name".to_owned(), jvalue!(name).into());
-    // cp.insert("type_name".to_owned(), jvalue!(type_name).into());
 
     let cont_prof = system
         .core_broker()
         .lock_mut()?
         .container_create(&cm2, cp)?;
-    // let container_id = Some(obj_get_str(&cont_prof, "identifier")?.to_owned());
     let container_id = Some(cont_prof.identifier());
     system
         .core_broker()
@@ -822,7 +806,6 @@ fn create_container_process_by_cid_and_pm(
         &cid,
         &ProcessManifest::new(type_name.as_str()).name(format!("{}0", type_name).as_str()),
     )?;
-    // let pid = Some(obj_get_str(&prof, "identifier")?.to_owned());
     let pid = prof.identifier();
     system
         .core_broker()
@@ -1149,21 +1132,18 @@ fn run(mut args: Args) -> JuizResult<()> {
     let ratio = args.ratio;
     // サブコマンドが指定されていない場合は単純に起動。
     if args.subcommand.is_none() {
-        //let daemonize = ratio.is_some() || args.daemonize;
         if args.daemonize || ratio.is_some() {
             return System::new(manifest)?
                 .set_working_dir(working_dir)
                 .set_naming_probe(Box::new(name::AppProbe), name::app_kinds())
                 .start_http_broker(flag_start)
                 .setup()?
-                //.add_subsystem_by_id(Some(server))?
                 .run_and_do(|system| do_task(system, args));
         } else {
             return System::new(manifest)?
                 .set_working_dir(working_dir)
                 .start_http_broker(flag_start)
                 .setup()?
-                //.add_subsystem_by_id(Some(server))?
                 .run_and_do_once(|system| do_task_once(system, args));
         }
     }
@@ -1226,9 +1206,6 @@ fn run(mut args: Args) -> JuizResult<()> {
         | SubCommands::Associate { .. } => {
             unreachable!()
         }
-        /* _ => {
-            return Ok(())
-        } */
     }
 }
 

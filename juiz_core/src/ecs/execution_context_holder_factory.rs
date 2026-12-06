@@ -8,12 +8,12 @@ use super::{
     execution_context_holder::ExecutionContextHolder,
 };
 
-#[allow(unused)]
 pub struct ExecutionContextHolderFactory {
     core: ObjectCore,
     ec_factory: Arc<Mutex<dyn ExecutionContextFactory>>,
+    /// 読まないが、ファクトリが生きている間はプラグインのライブラリを読み込んだままにするために持つ
+    #[allow(dead_code)]
     plugin: Option<RustPlugin>,
-    //tokio_runtime: &'static tokio::runtime::Runtime,
 }
 
 impl ExecutionContextHolderFactory {
@@ -41,7 +41,6 @@ impl ExecutionContextHolderFactory {
         let namespace = juiz_sdk::identifier::namespace_from_manifest(&manifest)?;
         Ok(ExecutionContextHolder::new(
             f.type_name(),
-            //self.tokio_runtime,
             f.create(manifest)?,
             auto_start,
             namespace.as_str(),

@@ -10,20 +10,13 @@ use juiz_sdk::connection_identifier::ConnectionIdentifier;
 use crate::brokers::{create_broker_proxy_factory_impl, BrokerProxy, BrokerProxyFactory};
 use crate::{core::CoreWorker, prelude::*};
 
-//use reqwest::Response;
 use crate::brokers::{CRUDBrokerProxy, CRUDBrokerProxyHolder};
 use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan};
 use reqwest::blocking::{RequestBuilder, Response};
 use thiserror::Error;
 
-// #[cfg(feature="opencv4")]
-// use opencv::imgcodecs::*;
-
 #[derive(Error, Debug, PartialEq)]
 pub(crate) enum HTTPBrokerError {
-    #[error("General Error")]
-    GeneralError {},
-
     #[error("HTTPStatusError (status_code={status_code:}), message_body={message}")]
     HTTPStatusError {
         status_code: reqwest::StatusCode,
@@ -465,15 +458,6 @@ fn capsule_map_to_multipart(payload: &CapsuleMap, boundary: &str) -> JuizResult<
     Ok(body)
 }
 
-// #[cfg(feature="opencv4")]
-// fn image_png_response_to_capsule_ptr(mut response: Response) -> JuizResult<CapsulePtr> {
-//         let mut buf: Vec<u8> = Vec::new();
-//         let _result = response.read_to_end(&mut buf)?;
-//         Ok(imdecode(&opencv::core::Vector::<u8>::from_iter(buf), IMREAD_COLOR)?.into())
-
-// }
-
-// #[cfg(not(feature="opencv4"))]
 fn image_png_response_to_capsule_ptr(mut response: Response) -> JuizResult<CapsulePtr> {
     let mut buf: Vec<u8> = Vec::new();
     let _result = response.read_to_end(&mut buf)?;

@@ -59,7 +59,6 @@ pub(super) fn type_check(arg_type: &ArgumentType, value: &Value) -> JuizResult<(
     fn ret_err() -> JuizResult<()> {
         Err(anyhow!(JuizError::ArguemntTypeIsInvalidError {}))
     }
-    // println!("type_check({arg_type:?}, {value:?}) called");
     match arg_type {
         ArgumentType::Bool => {
             if value.is_boolean() {

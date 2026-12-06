@@ -62,7 +62,6 @@ pub(crate) struct RunOptions {
     /// `--otel-endpoint <URL>`(docs/spec/telemetry.md §4.2)
     pub otel_endpoint: Option<String>,
     /// `--launched`(§17.3)。関連付けからの起動と、基礎を別窓で起動するとき(§15.7)に付く。窓のタイトルと止め方を出し、エラーで終わったら待つ
-    #[allow(dead_code)]
     pub launched: bool,
 }
 

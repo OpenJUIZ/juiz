@@ -11,8 +11,6 @@ pub trait Container: Display + Debug + mopa::Any {
 
     fn profile(&self) -> JuizResult<ContainerProfile>;
 
-    // fn manifest(&self) -> &ContainerManifest;
-
     fn process(&self, name_or_id: &String) -> Option<ProcessPtr>;
 
     fn processes(&self) -> Vec<ProcessPtr>;

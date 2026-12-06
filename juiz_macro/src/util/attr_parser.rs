@@ -141,7 +141,6 @@ pub(crate) fn toplevel_key_value(
                                                 }
                                                 proc_macro::TokenTree::Literal(literal) => {
                                                     let key = kident.to_string();
-                                                    //slet k = literal.0.kind;
                                                     let val = match litrs::Literal::parse(
                                                         literal.to_string().as_str(),
                                                     )? {
@@ -175,7 +174,6 @@ pub(crate) fn toplevel_key_value(
                                                             json!(byte_string_lit.value())
                                                         }
                                                     };
-                                                    //let val = literal.to_string();
                                                     value.insert(key, val.into());
                                                 }
                                                 _var => {
@@ -220,6 +218,5 @@ pub(crate) fn parse_attr(attr: TokenStream) -> Value {
     let m = va.as_object_mut().unwrap();
     let _ = toplevel_key_value(&mut c, m, true);
     while toplevel_key_value(&mut c, m, false).unwrap() {}
-    // println!("value is {va:?}");
     va
 }

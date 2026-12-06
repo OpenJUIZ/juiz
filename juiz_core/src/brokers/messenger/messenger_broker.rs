@@ -12,7 +12,6 @@ use std::sync::atomic::Ordering::SeqCst;
 
 use super::super::crud_broker::CRUDBroker;
 
-#[allow(dead_code)]
 #[derive(Debug)]
 pub struct MessengerBroker {
     core: ObjectCore,
@@ -201,18 +200,13 @@ impl Broker for MessengerBroker {
                             }
                         }
                     };
-                    //sender_receiver.get_mut()
-                    //match juiz_lock(&sender_receiver) {
                     match messenger_core.lock() {
                         Err(_) => {},
                         Ok(sndr_recvr) => {
-                            // log::trace!("In MessengerBroker::routine(), calling sndr_recvr.receive_and_send() funciton.");
                             match sndr_recvr.receive_and_send(timeout, func) {
                                     Err(e) => {
                                         log::error!("Error. Core.receive_and_send failed. in MessengerBroker::routine(). Error is {}", e);
-                                        //log::trace!("In MessengerBroker::routine(), sndr_recvr.receive_and_send() exit.");
                                     }, Ok(_) => {
-                                        //log::trace!("In MessengerBroker::routine(), sndr_recvr.receive_and_send() exit.");
                                     }
                             }
                         }

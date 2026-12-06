@@ -45,7 +45,6 @@ pub(crate) fn juiz_component_process_inner(attr: TokenStream, item: TokenStream)
     // ここからmanifest関数を自動生成する。
     // まず土台となる関数定義
     let manifest2_tokenstream = component_manifest_tokenstream(function_name.clone());
-    //let manifest2_tokenstream = manifest_tokenstream();
     let mut manifest2_item_fn: ItemFn = syn::parse_macro_input!(manifest2_tokenstream as ItemFn);
 
     let return_manifest = component_construct_manif_tokenstream(

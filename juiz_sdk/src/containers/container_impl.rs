@@ -14,9 +14,7 @@ use std::{
     ops::{Deref, DerefMut},
 };
 
-#[allow(unused)]
 pub struct ContainerImpl<S: 'static> {
-    // core: ObjectCore,
     /// インスタンスの manifest (docs/spec/manifest-profile.md §3 の 2)。profile は問い合わせのたびに作る
     manifest: ContainerManifest,
     /// profile に載せる CompositeContainer のスロット (issue #168)
@@ -53,10 +51,8 @@ fn _identifier_from_manifest(manifest: &Value) -> Identifier {
 
 impl<S: 'static> ContainerImpl<S> {
     pub fn new(manifest: ContainerManifest, t: Box<S>) -> JuizResult<Self> {
-        //println!("new(manifest:{manifest:?}");
         let identifier = manifest.identifier()?;
         Ok(ContainerImpl {
-            // core: ObjectCore::create(JuizObjectClass::Container("ContainerImpl"), manifest.type_name.to_owned(), manifest.name.as_ref().unwrap().to_owned()),
             pose: ContainerPoseHandle::new(identifier.clone()),
             identifier,
             manifest: Self::checked_manifest(manifest)?,
@@ -73,8 +69,6 @@ impl<S: 'static> ContainerImpl<S> {
         t: Box<S>,
         parent_container: ContainerPtr,
     ) -> JuizResult<Self> {
-        //let type_name = obj_get_str(&manifest, "type_name")?;
-        //let object_name = obj_get_str(&manifest, "name")?;
         let identifier = manifest.identifier()?;
         Ok(ContainerImpl {
             pose: ContainerPoseHandle::new(identifier.clone()),
@@ -221,21 +215,6 @@ impl<S: 'static> DerefMut for ContainerImpl<S> {
     }
 }
 
-// impl<S: 'static> JuizObjectCoreHolder for ContainerImpl<S> {
-//     fn core(&self) -> &ObjectCore {
-//         &self.core
-//     }
-// }
-
-// impl<S: 'static> JuizObject for ContainerImpl<S> {
-//     fn profile_full(&self) -> JuizResult<Value> {
-//         log::trace!("ContainerImpl({})::profile_full() called", self.identifier());
-//         let ids = self.processes().iter().map(|p| -> JuizResult<Identifier> { Ok(p.identifier().to_string()) }).collect::<JuizResult<Vec<Identifier>>>()?;
-//         obj_merge(self.core.profile_full()?, &jvalue!({
-//             "processes": ids}))
-//     }
-// }
-
 impl<S: 'static> Container for ContainerImpl<S> {
     fn identifier(&self) -> ContainerIdentifier {
         self.identifier.clone()
@@ -292,9 +271,7 @@ impl<S: 'static> Container for ContainerImpl<S> {
 
         match self.process(name_or_id) {
             Some(p) => {
-                //let _ = p.write().unwrap().purge()?;
                 let _res = self.processes.remove(&p.identifier().to_string());
-                //log::trace!("ContainerImpl::purge_process({}) result: {:?}", name_or_id, res.is_some());
                 Ok(())
             }
             None => {

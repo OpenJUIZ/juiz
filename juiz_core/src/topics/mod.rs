@@ -19,8 +19,6 @@ pub mod shared_memory;
 pub use external::{ExternalTopicWriter, TopicPort};
 pub use shared_memory::{SharedMemoryConfig, SharedMemoryStats, TopicSharedMemory};
 
-pub type TopicName = String;
-
 /// 転送先のサブシステムへの push が失敗し続けたら、この時間で転送先から外す (issue #301)
 pub const PUSH_FAILURE_DROP_AFTER: Duration = Duration::from_secs(30);
 /// 外すには、続けてこの回数以上失敗していることも要る (一度だけの失敗で外さないため)
@@ -87,9 +85,7 @@ impl Default for PushFailures {
 }
 
 #[derive(Clone)]
-#[allow(unused)]
 pub struct Topic {
-    name: TopicName,
     subsystem_proxies: Vec<SubSystemProxy>,
     /// 型付きの publish 側 (Process の ID → 戻り値の型)。接続時の型検査に使う (issue #193)
     typed_publishers: HashMap<String, TypeSchema>,
@@ -105,11 +101,9 @@ pub struct Topic {
     external_publishers: HashMap<String, TypeSchema>,
 }
 
-#[allow(unused)]
 impl Topic {
-    pub fn new(name: &str) -> Self {
+    pub fn new() -> Self {
         Self {
-            name: name.to_owned(),
             subsystem_proxies: Vec::new(),
             typed_publishers: HashMap::new(),
             typed_subscribers: HashMap::new(),
@@ -119,17 +113,11 @@ impl Topic {
             external_publishers: HashMap::new(),
         }
     }
-
-    pub fn name(&self) -> &str {
-        self.name.as_str()
-    }
 }
 
 #[derive(Clone)]
-#[allow(unused)]
 pub struct TopicPtr {
     name: String,
-    system_uuid: Uuid,
     topic: Arc<RwLock<Topic>>,
     ptr: ProcessPtr,
     /// 共有メモリの数え上げ。送り手 (Topic) と受け手 (IPC ブローカー) が足す
@@ -184,7 +172,7 @@ impl TopicPtr {
             .use_memo(false)
             .add_object_arg("input", "", jvalue!({}));
 
-        let topic = Arc::new(RwLock::new(Topic::new(name)));
+        let topic = Arc::new(RwLock::new(Topic::new()));
         let my_topic_name = name.to_owned();
         let my_topic = topic.clone();
         let my_uuid = system_uuid.clone();
@@ -303,11 +291,9 @@ impl TopicPtr {
         };
         TopicPtr {
             name: name.to_owned(),
-            system_uuid,
             topic,
             shm_stats: Arc::new(SharedMemoryStats::default()),
             ptr: ProcessPtr::new(
-                //ProcessImpl::clousure_new_with_class_name(JuizObjectClass::Topic("Topic"), manifest, Box::new(topic_func)).unwrap()))
                 ProcessImpl::new_passthrough_with_class_name(
                     JuizObjectClass::Topic("Topic"),
                     manifest,
@@ -366,7 +352,7 @@ impl TopicPtr {
         let r = self
             .ptr
             .lock()
-            .and_then(|mut p| p.push_by("input", capsule))
+            .and_then(|p| p.push_by("input", capsule))
             .and_then(|_| Ok(()));
         PUSHED_FROM.with(|c| c.set(None));
         log::trace!("push(uuid={pushed_system_uuid:?}) exit");
@@ -607,26 +593,6 @@ impl TopicPtr {
             })),
         }
     }
-
-    /*
-    pub fn register_publisher_subsystem(&self, subsystem_proxy: SubSystemProxy) -> JuizResult<()> {
-        log::trace!("register_publisher_subsystem(name={}, subsystem_proxy={}) called", self.name(), subsystem_proxy.uuid());
-        match self.topic.write() {
-            Ok(mut t) => {
-                for subsystem in t.subsystem_proxies.iter() {
-                    if subsystem.uuid() == subsystem_proxy.uuid() { // もうすでにpublish登録している
-                        return Ok(())
-                    }
-                }
-                t.subsystem_proxies.push(subsystem_proxy);
-                Ok(())
-            },
-            Err(_e) => {
-                Err(anyhow!(JuizError::ObjectLockError { target: "Topic".to_owned() }))
-            }
-        }
-    }
-    */
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ use crate::brokers::broker_proxy::TopicBrokerProxy;
 
 use super::CallbackContainerType;
 
-pub(crate) fn create_read_calbacks() -> CallbackContainerType {
+pub(crate) fn create_read_callbacks() -> CallbackContainerType {
     let mut topic_cbs = CallbackContainerType::new();
     topic_cbs.insert("list", |cb, _args| {
         log::debug!("[READ  ] topic/list called");
@@ -26,7 +26,7 @@ pub(crate) fn create_read_calbacks() -> CallbackContainerType {
     topic_cbs
 }
 
-pub(crate) fn create_update_calbacks() -> CallbackContainerType {
+pub(crate) fn create_update_callbacks() -> CallbackContainerType {
     let mut topic_cbs = CallbackContainerType::new();
     topic_cbs.insert("push", |cb, args| {
         log::debug!("[UPDATE] topic/push called");

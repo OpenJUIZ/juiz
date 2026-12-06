@@ -90,8 +90,6 @@ pub(crate) fn juiz_component_container_process_inner(
     let fts = component_factory_tokenstream(ast.sig.ident.clone(), factory_name, readonly);
     let factory_item_fn = proc_macro2::TokenStream::from(fts);
 
-    // println!("{}", manifest2_item_fn.to_token_stream().to_string());
-    //println!("ast: {}", ast.to_token_stream().to_string());
     // 最後の最後に全部の関数を並べる。
     quote! {
         #factory_item_fn

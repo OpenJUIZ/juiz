@@ -4,7 +4,6 @@ pub(crate) fn parse_arg_map(ast: &ItemFn) -> Vec<(TypePath, syn::Ident)> {
     let mut arg_map: Vec<(TypePath, syn::Ident)> = Vec::new();
     for input in ast.sig.inputs.iter() {
         if let syn::FnArg::Typed(pat_type) = input {
-            // println!("Typed: {:?}", pat_type);
             let arg_name = if let syn::Pat::Ident(arg_name) = pat_type.pat.as_ref() {
                 arg_name.ident.clone()
             } else {
@@ -33,7 +32,6 @@ pub(crate) fn parse_arg_map_skip_first(ast: &ItemFn) -> Vec<(TypePath, syn::Iden
     let _ = inputs_iter.next();
     for input in inputs_iter {
         if let syn::FnArg::Typed(pat_type) = input {
-            //println!("Typed: {:?}", pat_type);
             let arg_name = if let syn::Pat::Ident(arg_name) = pat_type.pat.as_ref() {
                 arg_name.ident.clone()
             } else {

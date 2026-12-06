@@ -12,8 +12,6 @@ pub(crate) fn factory_tokenstream(function_ident: syn::Ident) -> proc_macro::Tok
     );
     // まず土台となる関数定義
     quote! {
-        // use juiz_sdk::factory::process_factory;
-
         #build_info
         #cabi
 
@@ -42,8 +40,6 @@ pub(crate) fn component_factory_tokenstream(
     );
     // まず土台となる関数定義
     quote! {
-        // use juiz_sdk::factory::process_factory;
-
         #build_info
         #cabi
 

@@ -10,11 +10,12 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use super::broker_ptr::BrokerPtr;
 
-#[allow(dead_code)]
 pub struct BrokerFactoriesWrapper {
     type_name: String,
     pub broker_factory: Arc<Mutex<dyn BrokerFactory>>,
     pub broker_proxy_factory: Arc<Mutex<dyn BrokerProxyFactory>>,
+    /// 読まないが、ファクトリが生きている間はプラグインのライブラリを読み込んだままにするために持つ
+    #[allow(dead_code)]
     plugin: Option<RustPlugin>,
 }
 

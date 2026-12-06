@@ -39,14 +39,6 @@ impl ProcessFactoryImpl {
             function: Arc::new(function),
         })
     }
-
-    // fn apply_default_manifest(&self, manifest: Value) -> Result<Value, JuizError> {
-    //     let mut new_manifest = self.manifest.clone();
-    //     for (k, v) in manifest.as_object().unwrap().iter() {
-    //         new_manifest.as_object_mut().unwrap().insert(k.to_owned(), v.clone());
-    //     }
-    //     return Ok(new_manifest);
-    // }
 }
 
 impl JuizObjectCoreHolder for ProcessFactoryImpl {
@@ -71,7 +63,6 @@ impl JuizObject for ProcessFactoryImpl {
                 "language": self.manifest.language,
             }),
         )?;
-        //obj_merge_mut(&mut v, &self.manifest.clone().into())?;
         Ok(v)
     }
 }

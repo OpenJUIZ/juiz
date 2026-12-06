@@ -5,9 +5,7 @@ use juiz_sdk::manifests::ContainerIdentifier;
 
 use crate::prelude::*;
 
-#[allow(unused)]
 pub struct ContainerProxy {
-    // core: ObjectCore,
     broker_proxy: Arc<RwLock<dyn BrokerProxy>>,
     identifier: ContainerIdentifier,
     class_name_str: String,
@@ -35,7 +33,6 @@ impl ContainerProxy {
         log::trace!("ContainerProxy::new({class_name:?}, {identifier}, broker_proxy) called");
         let class_name_str = "container";
         Ok(ContainerProxy {
-            //core: ObjectCore::new(identifier.to_string(), class_name, identifier.type_name.as_str(), identifier.name.as_str(), identifier.broker_name.as_str(), identifier.broker_type_name.as_str()),
             broker_proxy,
             pose: juiz_sdk::transformations::ContainerPoseHandle::new(identifier.clone()),
             identifier,
@@ -44,21 +41,6 @@ impl ContainerProxy {
     }
 }
 
-// impl JuizObjectCoreHolder for ContainerProxy {
-//     fn core(&self) -> &ObjectCore {
-//         &self.core
-//     }
-// }
-
-// impl JuizObject for ContainerProxy {
-
-//     fn profile_full(&self) -> JuizResult<Value> {
-//         let id = self.identifier();
-//         log::trace!("ContainerProxy({id})::profile_full() called");
-//         juiz_lock(&self.broker_proxy)?.container_profile(&self.identifier())
-//     }
-// }
-
 impl Display for ContainerProxy {
     fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         todo!()
@@ -66,10 +48,6 @@ impl Display for ContainerProxy {
 }
 
 impl Container for ContainerProxy {
-    // fn manifest(&self) -> ContainerManifest {
-    //     todo!()
-    // }
-
     fn process(&self, _name_or_id: &String) -> Option<ProcessPtr> {
         todo!()
     }

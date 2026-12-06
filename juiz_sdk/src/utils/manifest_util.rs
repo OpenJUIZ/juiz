@@ -66,7 +66,6 @@ pub fn id_from_manifest_and_class_name(
 
     let type_name = obj_get_str(manifest, "type_name").context("id_from_manifest() failed. 'id' or 'identifier' can't be found. Now the manifest must have class_name, type_name, and name. But type_name is not found.")?;
     let name = obj_get_str(manifest, "name").context("id_from_manifest() failed. 'id' or 'identifier' can't be found. Now the manifest must have class_name, type_name, and name. But name is not found.")?;
-    //let class_name = obj_get_str(manifest, "class_name").context("id_from_manifest() failed. 'id' or 'identifier' can't be found. Now the manifest must have class_name, type_name, and name. But class_name is not found.")?;
 
     match obj_get_str(manifest, "broker_type") {
         Err(_) => Ok(construct_id(class_name, type_name, name, "core", "core")),

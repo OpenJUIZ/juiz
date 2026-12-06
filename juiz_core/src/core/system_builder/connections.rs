@@ -6,7 +6,6 @@ pub(super) fn setup_connections(system: &System, manifest: &Value) -> JuizResult
     log::trace!("【呼出】system_builder::setup_connections({manifest})");
     for c in get_array(manifest)?.iter() {
         log::debug!("【setup_connections】Value({c})より接続作成");
-        //let p_type_name = obj_get_str(c, "type_name")?;
         let mut mut_manifest = c.clone();
         let connection_manifest: ConnectionManifest = serde_json::from_value(c.clone()).or_else(|_e| -> anyhow::Result<ConnectionManifest> {
             log::debug!("【setup_connections】接続マニフェストが不正。source/destination書式がある可能性有り。確認開始");

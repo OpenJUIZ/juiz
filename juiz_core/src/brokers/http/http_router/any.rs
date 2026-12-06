@@ -5,7 +5,6 @@ use axum::{
     routing, Json, Router,
 };
 use juiz_sdk::anyhow;
-use reqwest::StatusCode;
 use std::{
     net::SocketAddr,
     sync::{Arc, Mutex},
@@ -192,7 +191,6 @@ fn construct_capsule_map(
     for (k, v) in query.transformations_params() {
         capsule_map.set_param(k, v.as_str());
     }
-    // println!("HEADER>>>> {headers:?}");
     if let Some(host) = host {
         capsule_map.set_param("accessed_broker_id", format!("http://{host}").as_str());
         capsule_map.set_param("accessed_broker_type", "http");
@@ -249,7 +247,6 @@ pub async fn object_patch_handler(
     query: Query<FullQuery>,
     headers: HeaderMap,
     uri: Uri,
-    // multipart: Multipart,
     remote_addr: ConnectInfo<SocketAddr>,
     State(crud_broker): State<Arc<Mutex<CRUDBroker>>>,
     Json(body): Json<Value>,
@@ -317,7 +314,6 @@ pub async fn object_put_handler(
     query: Query<FullQuery>,
     headers: HeaderMap,
     uri: Uri,
-    //multipart: Multipart,
     remote_addr: ConnectInfo<SocketAddr>,
     State(crud_broker): State<Arc<Mutex<CRUDBroker>>>,
     multipart: Multipart,
@@ -371,7 +367,6 @@ pub async fn object_put_handler(
 #[utoipa::path(
     get,
     path = "/api/{class_name}/{function_name}",
-    //context_path = "{full_path}", 
     params(
         //FullQuery
         ("query" = FullQuery, Query, deprecated = false, description = ""),
@@ -390,7 +385,6 @@ pub async fn object_get_handler(
     remote_addr: ConnectInfo<SocketAddr>,
     State(crud_broker): State<Arc<Mutex<CRUDBroker>>>,
 ) -> impl IntoResponse {
-    //let host = "";
     let full_path = "";
     let map = full_query_to_map(&query);
     log::trace!(

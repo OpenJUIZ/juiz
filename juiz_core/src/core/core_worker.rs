@@ -43,7 +43,6 @@ use super::{
 };
 use juiz_sdk::anyhow::anyhow;
 
-// #[derive(Debug)]
 pub struct CoreWorker {
     store: CoreStore,
     system_uuid: Uuid,
@@ -193,10 +192,8 @@ impl CoreWorker {
         identifier: &ProcessIdentifier,
         create_when_not_found: bool,
     ) -> JuizResult<ProcessPtr> {
-        // println!("process_from_identifier({:?})", identifier.to_string());
         if identifier.broker_type_name == "core" {
             let p = Ok(self.store().processes.get(&identifier.to_string())?.clone());
-            // println!("process_from_identifier() -> {p:?}");
             return p;
         }
         self.process_proxy_from_identifier(identifier, create_when_not_found)
@@ -242,11 +239,6 @@ impl CoreWorker {
             broker_proxy,
         )?)
     }
-
-    // pub fn process_proxy_from_manifest(&mut self, manifest: ProcessManifest, create_when_not_found: bool) -> JuizResult<ProcessPtr> {
-    //     //self.process_proxy_from_identifier(&id_from_manifest_and_class_name(manifest, "Process")?, create_when_not_found)
-    //     self.process_proxy_from_identifier(&manifest.identifier()?, create_when_not_found)
-    // }
 
     /// BrokerProxyを作成、もしくはキャッシュから読み出す
     ///
@@ -961,7 +953,6 @@ impl CoreWorker {
             .collect::<Vec<ProcessIdentifier>>();
         for pid in ids.iter() {
             self.destroy_container_process_ref(pid)?;
-            //container_lock_mut(&mut cont.clone())?.purge_process(pid)?;
         }
         // Transform・Pose 通知を外し、Anchor ならスレッドを止める (docs/spec/transformations.md §10)
         self.store()
@@ -997,7 +988,6 @@ impl CoreWorker {
             "CoreBroker::create_container_process_ref(manifest={:?}) called",
             manifest
         );
-        //let typ_name = type_name(&manifest)?;
         let arc_pf = match self.store().container_processes.factory(manifest.type_name.as_str())
             .with_context(||{format!("store.container_processes.factory({}) in create_container_process_ref() in core_worker.rs", manifest.type_name.as_str())}) {
             Ok(v) => Ok(v),
@@ -1122,10 +1112,6 @@ impl CoreWorker {
             .clone())
     }
 
-    // pub fn container_from_manifest(&mut self, manifest: &Value) -> JuizResult<ContainerPtr> {
-    //     self.container_from_identifier(&id_from_manifest_and_class_name(manifest, "Container")?)
-    // }
-
     pub fn container_process_from_id(&self, id: &ProcessIdentifier) -> JuizResult<ProcessPtr> {
         Ok(self
             .store()
@@ -1157,7 +1143,6 @@ impl CoreWorker {
         identifier: &ContainerIdentifier,
     ) -> JuizResult<ContainerPtr> {
         log::info!("CoreBroker::container_proxy_from_identifier({identifier}) called");
-        //let id_struct = IdentifierStruct::try_from(identifier.clone())?;
         if identifier.broker_name == "core" && identifier.broker_type_name == "core" {
             return self.container_from_identifier(identifier);
         }
@@ -1183,15 +1168,9 @@ impl CoreWorker {
         _container: ContainerPtr,
     ) -> JuizResult<Vec<ProcessPtr>> {
         for _p in self.store().container_processes.objects().into_iter() {
-            //let c = (p as Arc<RwLock<ContainerProcessImpl>>).container;
         }
         todo!();
-        //self.container_process_from_id(&id_from_manifest_and_class_name(manifest, "ContainerProcess")?)
     }
-
-    // pub fn container_process_from_manifest(&self, manifest: &Value) -> JuizResult<ProcessPtr> {
-    //     self.container_process_from_id(&id_from_manifest_and_class_name(manifest, "ContainerProcess")?)
-    // }
 
     pub fn any_process_from_identifier(
         &self,
@@ -1219,24 +1198,10 @@ impl CoreWorker {
             .or_else(|_| self.container_process_from_typename_and_name(type_name, name))
     }
 
-    // pub fn any_process_from_manifest(&self, manifest: &Value, create_when_not_found: bool) -> JuizResult<ProcessPtr> {
-    //     match id_from_manifest(manifest) {
-    //         Ok(id) => {
-    //             return self.any_process_from_identifier(&id, create_when_not_found);
-    //         },
-    //         Err(_) => {
-    //             let type_name = obj_get_str(manifest, "type_name")?;
-    //             let name = obj_get_str(manifest, "name")?;
-    //             self.any_process_from_typename_and_name(type_name, name)
-    //         }
-    //     }
-    // }
-
     pub fn container_process_proxy_from_identifier(
         &mut self,
         identifier: &ProcessIdentifier,
     ) -> JuizResult<ProcessPtr> {
-        // let id_struct = IdentifierStruct::try_from(identifier.clone())?;
         if identifier.broker_name == "core" && identifier.broker_type_name == "core" {
             return self.container_process_from_id(identifier);
         }
@@ -1257,10 +1222,6 @@ impl CoreWorker {
         )?)
     }
 
-    // pub fn container_process_proxy_from_manifest(&mut self, manifest: &Value) -> JuizResult<ProcessPtr> {
-    //     self.container_process_proxy_from_identifier(&id_from_manifest_and_class_name(manifest, "ContainerProcess")?)
-    // }
-
     pub fn any_process_proxy_from_identifier(
         &mut self,
         identifier_ref: &ProcessIdentifier,
@@ -1271,18 +1232,11 @@ impl CoreWorker {
         identifier.class_name = "process".to_owned();
         let p = self.process_proxy_from_identifier(&identifier, create_when_not_found);
         if p.is_ok() {
-            // println!("Found: {identifier:?}");
             return p;
         }
-        //println!("Not Found: {identifier:?} / {p:?}");
         identifier.class_name = "container_process".to_owned();
         self.container_process_proxy_from_identifier(&identifier)
     }
-
-    // pub fn any_process_proxy_from_manifest(&mut self, manifest: &Value, create_when_not_found: bool) -> JuizResult<ProcessPtr> {
-    //     let identifier = identifier_from_manifest("core", "core", "Process", manifest)?;
-    //     self.any_process_proxy_from_identifier(&identifier, create_when_not_found)
-    // }
 
     pub fn create_ec_ref(
         &mut self,
@@ -1419,7 +1373,6 @@ impl CoreWorker {
         let schema = crate::types::argument_schema(&profile, arg_name).cloned();
         topic.check_subscriber(schema.as_ref())?;
         let process_id = process.identifier().to_string();
-        //let p = self.process_from_id(&id)?.clone();
         self.connect_from_topic(process, arg_name, topic.clone())?;
         topic.set_subscriber_type(&process_id, arg_name, schema)?;
         Ok(())
@@ -1427,9 +1380,6 @@ impl CoreWorker {
 
     fn connect_to_topic(&mut self, process: ProcessPtr, topic: TopicPtr) -> JuizResult<()> {
         log::trace!("connect_to_topic");
-        // let topic_publish_connection_manifest = jvalue!({
-        //     "type": "push",
-        // });
         let topic_publish_connection_manifest = ConnectionManifest::new(
             ConnectionType::Push,
             process.identifier(),
@@ -1451,9 +1401,6 @@ impl CoreWorker {
         topic: TopicPtr,
     ) -> JuizResult<()> {
         log::trace!("connect_from_topic");
-        // let topic_subscribe_connection_manifest = jvalue!({
-        //     "type": "push",
-        // });
         // Topic の値は subscribes で指定された引数に渡す
         let topic_subscribe_connection_manifest = ConnectionManifest::new(
             ConnectionType::Push,
@@ -1512,7 +1459,6 @@ impl CoreWorker {
                 panic!("invalid langauge {language}")
             }
         };
-        // let plugin = JuizObjectPlugin::new_rust(PathBuf::from(filepath))?;
         let cont_factory_ptr = register_container_factory(
             self,
             current_dir().map_or_else(|_| None, |wd| Some(wd)),
@@ -1540,7 +1486,6 @@ impl CoreWorker {
                 panic!("invalid langauge {language}")
             }
         };
-        //let plugin = JuizObjectPlugin::new_rust(PathBuf::from(filepath))?;
         let contproc_factory_ptr = register_container_process_factory(
             self,
             current_dir().map_or_else(|_| None, |wd| Some(wd)),
@@ -1648,8 +1593,6 @@ impl CoreWorker {
         connection_identifier: &ConnectionIdentifier,
         create_when_not_found: bool,
     ) -> JuizResult<ConnectionProfile> {
-        //let source_id = &connection_identifier.source_identifier;
-        //let destination_id = &connection_identifier.destination_identifier;
         // 処理 → 話題の接続では送り先が話題 (型名 topic) で、processes には無い。
         // そのときは送り元の出力側の接続から探す (issue #121)
         let dst_id = &connection_identifier.destination_identifier;
@@ -1763,7 +1706,6 @@ fn gen_identifier(mut manifest: Value) -> JuizResult<Value> {
 
 fn check_has_type_name(manifest: Value) -> JuizResult<Value> {
     let manifest_updated = manifest.clone();
-    // let _ = obj_get_str(&manifest,"name")?;
     let _ = obj_get_str(&manifest, "type_name")?;
     return Ok(manifest_updated);
 }

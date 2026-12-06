@@ -2,9 +2,6 @@ use crate::prelude::*;
 use juiz_sdk::{anyhow::anyhow, manifests::ContainerProfile};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-//pub type ContainerConstructFunction<T>=fn(ContainerManifest) -> JuizResult<Box<T>>;
-//pub type ContainerConstructFunctionTrait<T>=dyn Fn(ContainerManifest) -> JuizResult<Box<T>>;
-
 pub trait ContainerFactory: JuizObject + 'static {
     fn create_container(
         &self,
@@ -20,8 +17,6 @@ pub trait ContainerFactory: JuizObject + 'static {
         None
     }
 }
-
-//pub type ContainerFactoryPtr = Arc<Mutex<dyn ContainerFactory>>;
 
 #[derive(Clone)]
 pub struct ContainerFactoryPtr {

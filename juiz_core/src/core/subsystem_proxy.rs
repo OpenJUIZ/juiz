@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 
-#[allow(unused)]
 #[derive(Clone)]
 pub struct SubSystemProxy {
     uuid: Uuid,
@@ -25,11 +24,6 @@ impl Display for SubSystemProxy {
     }
 }
 
-#[allow(unused)]
-fn assert_subsystem_manifest(manifest: Value) -> JuizResult<Value> {
-    Ok(manifest)
-}
-
 impl SubSystemProxy {
     pub fn new(system_uuid: Uuid, broker_proxy: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<Self> {
         let profile = broker_proxy.read().unwrap().profile_full()?;
@@ -44,7 +38,6 @@ impl SubSystemProxy {
         self.broker_proxy.clone()
     }
 
-    #[allow(unused)]
     pub fn uuid(&self) -> &Uuid {
         &self.uuid
     }

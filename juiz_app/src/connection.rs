@@ -89,7 +89,6 @@ pub(crate) fn on_connection_inner(
             case,
         } => {
             log::trace!("connection connect command is selected. args={args:?}");
-            //let manifest2 = yaml_conf_load(filepath.clone())?;
             System::new(manifest)?
                 .set_working_dir(working_dir)
                 .start_http_broker(args.start_http_broker)
@@ -117,12 +116,10 @@ pub(crate) fn on_connection_inner(
         }
         ConnectionSubCommands::List { long } => {
             log::trace!("connection list command is selected. args={args:?}");
-            // let manifest2 = yaml_conf_load(filepath.clone())?;
             System::new(manifest)?
                 .set_working_dir(working_dir)
                 .start_http_broker(args.start_http_broker)
                 .setup()?
-                //.add_systemproxy_by_id(Some(server.clone()))?
                 .run_and_do_once(|system| on_connection_list(system, server, recursive, long))
         }
     }
@@ -151,7 +148,6 @@ fn on_connection_create(
         source_id.try_into()?,
         arg_name,
         destination_id.try_into()?,
-        // None,
     )
     .with_case(case);
     system

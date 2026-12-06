@@ -3,14 +3,10 @@ use libloading::{Library, Symbol};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::Arc;
-//use super::cpp_container_factory_impl::CppContainerFactoryImpl;
-//use super::cpp_container_process_factory_impl::CppContainerProcessFactoryImpl;
-//use crate::brokers::http::http_router::container;
 use crate::containers::{
     bind_container_function, bind_container_function_readonly, container_factory_create,
     container_process_factory_create_from_trait,
 };
-//use crate::plugin::cpp::cpp_container_factory_impl::CppContainerStruct;
 use crate::prelude::*;
 use crate::plugin::open_library;
 use crate::processes::process_factory_create_from_trait;
@@ -135,9 +131,6 @@ impl Drop for CppContainerStruct {
     }
 }
 
-/*
-pub type Symbol<'lib, T> = libloading::Symbol<'lib, libloading::Symbol<'lib, T>>;
-*/
 impl CppPlugin {
     /// プラグインのファイルのパス
     pub fn path(&self) -> &std::path::Path {
@@ -404,7 +397,6 @@ impl CppPlugin {
             bind_container_function(move |c: &mut ContainerImpl<CppContainerStruct>, a| constructor(c, a))
         };
         container_process_factory_create_from_trait(container_process_manifest.into(), binded)
-        //Ok(ContainerProcessFactoryPtr::new(CppContainerProcessFactoryImpl::new2(self.get_manifest().clone().try_into()?, f)?))
     }
 
     pub fn load_symbol<T>(&self, symbol_name: &[u8]) -> JuizResult<libloading::Symbol<'_, T>> {

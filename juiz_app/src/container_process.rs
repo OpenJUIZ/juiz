@@ -153,7 +153,6 @@ fn on_container_process_list(
 }
 
 fn on_container_process_info(system: &mut System, id: String) -> JuizResult<()> {
-    //println!("processes:");
     let pid = id.try_into()?;
     let p = system
         .core_broker()
@@ -180,7 +179,6 @@ fn on_container_process_call(
     _fileout: Option<String>,
     print: bool,
 ) -> JuizResult<()> {
-    //println!("processes:");
     let p = system
         .core_broker()
         .lock_mut()?
@@ -189,7 +187,6 @@ fn on_container_process_call(
     match p {
         Ok(ps) => {
             let argv = load_str(arg.as_str())?;
-            // println!("Value is {argv:?}");
             let value = ps.lock()?.call(argv.try_into()?)?;
             if print {
                 println!("{value}");

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Display, iter::Map, process::Output};
+use std::{collections::HashMap, fmt::Display};
 
 use serde::{Deserialize, Serialize};
 
@@ -93,13 +93,13 @@ impl OutputManifest {
     pub fn as_struct(&self) -> Option<&StructManifest> {
         match self {
             OutputManifest::Struct(s) => Some(s),
-            OutputManifest::Primitive(p) => None,
+            OutputManifest::Primitive(_) => None,
         }
     }
 
     pub fn as_primitive(&self) -> Option<&PrimitiveManifest> {
         match self {
-            OutputManifest::Struct(s) => None,
+            OutputManifest::Struct(_) => None,
             OutputManifest::Primitive(p) => Some(p),
         }
     }

@@ -1,4 +1,3 @@
-//pub type CapsulePtr = Arc<Mutex<Capsule>>;
 
 use anyhow::anyhow;
 use image::DynamicImage;
@@ -7,8 +6,6 @@ use std::{
     fmt::Display,
     sync::{Arc, Mutex, MutexGuard},
 };
-// #[cfg(feature="opencv4")]
-// pub use opencv::core::Mat;
 
 use serde_json::Map;
 
@@ -99,17 +96,6 @@ impl CapsulePtr {
         }
     }
 
-    // #[cfg(feature="opencv4")]
-    // pub fn is_mat(&self) -> JuizResult<bool> {
-    //     match self.value.lock() {
-    //         Ok(c) => {
-    //             Ok(c.is_mat())
-    //         },
-    //         Err(_e) => Err(anyhow::Error::from(JuizError::MutexLockFailedError { error: "CapsulePtr.is_empty() lock error.".to_owned() })),
-    //     }
-    // }
-
-    // #[cfg(not(feature="opencv4"))]
     pub fn is_image(&self) -> JuizResult<bool> {
         match self.value.lock() {
             Ok(c) => Ok(c.is_image()),
@@ -293,20 +279,6 @@ impl CapsulePtr {
         }
     }
 
-    // #[cfg(feature="opencv4")]
-    // pub fn lock_as_mat<T, F>(&self, func: F) -> JuizResult<T> where F: FnOnce(&opencv::prelude::Mat) -> T{
-    //     match self.value.lock() {
-    //         Ok(c) => {
-    //             match c.as_mat() {
-    //                 Some(v) => Ok(func(v)),
-    //                 None => todo!(),
-    //             }
-    //         }
-    //         Err(_e) => Err(anyhow::Error::from(JuizError::MutexLockFailedError { error: "CapsulePtr.lock_as_value() lock error.".to_owned() })),
-    //     }
-    // }
-
-    // #[cfg(not(feature="opencv4"))]
     pub fn lock_as_image<T, F>(&self, func: F) -> JuizResult<T>
     where
         F: FnOnce(&DynamicImage) -> T,
@@ -383,7 +355,6 @@ impl CapsulePtr {
         Ok(())
     }
 
-    #[allow(unused)]
     pub fn get_class_name(&self) -> JuizResult<String> {
         self.get_option("class_name")
     }
@@ -391,7 +362,6 @@ impl CapsulePtr {
 
 impl From<Value> for CapsulePtr {
     fn from(mut value: Value) -> Self {
-        // log::trace!("From<Value>({value:?}) -> CapsulePtr called");
         match value.as_object_mut() {
             None => Self {
                 value: Arc::new(Mutex::new(value.into())),
@@ -408,14 +378,6 @@ impl From<Value> for CapsulePtr {
     }
 }
 
-// #[cfg(feature="opencv4")]
-// impl From<Mat> for CapsulePtr {
-//     fn from(value: Mat) -> Self {
-//         Self{value: Arc::new(Mutex::new(value.into()))}
-//     }
-// }
-
-// #[cfg(not(feature="opencv4"))]
 impl From<DynamicImage> for CapsulePtr {
     fn from(value: DynamicImage) -> Self {
         Self {

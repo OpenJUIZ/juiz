@@ -78,7 +78,6 @@ pub(crate) fn create_callback_container() -> ClassCallbackContainerType {
         let v = Value::try_from(args)?;
         log::debug!(" - value: {v:?}");
         return v.try_into();
-        //return args.get("map")?.try_into().or_else(|e|{Err(anyhow::Error::from(e))})
     }
 
     fn _extract_create_parameter(args: CapsuleMap) -> JuizResult<Value> {
@@ -86,7 +85,6 @@ pub(crate) fn create_callback_container() -> ClassCallbackContainerType {
         let v = Value::try_from(args)?;
         log::debug!(" - value: {v:?}");
         return Ok(v);
-        //return args.get("map")?.try_into().or_else(|e|{Err(anyhow::Error::from(e))})
     }
 
     let mut create_cb_container: HashMap<&str, HashMap<&str, CBFnType>> =
@@ -148,7 +146,7 @@ pub(crate) fn read_callback_container() -> ClassCallbackContainerType {
 
     read_cb_container.insert("broker", broker::create_read_callbacks());
 
-    read_cb_container.insert("topic", topic::create_read_calbacks());
+    read_cb_container.insert("topic", topic::create_read_callbacks());
 
     // コネクション関連
     read_cb_container.insert("connection", connection::create_read_callbacks());
@@ -209,7 +207,7 @@ pub(crate) fn update_callback_container() -> ClassCallbackContainerType {
     update_cb_container.insert("execution_context", ec::create_update_callbacks());
 
     // トピック関連
-    update_cb_container.insert("topic", topic::create_update_calbacks());
+    update_cb_container.insert("topic", topic::create_update_callbacks());
 
     // Transformations (issue #370)
     let mut container_update = CallbackContainerType::new();

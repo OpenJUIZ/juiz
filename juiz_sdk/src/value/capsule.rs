@@ -1,8 +1,5 @@
 use std::{collections::HashMap, fmt::Display, mem::swap};
 
-// #[cfg(feature="opencv4")]
-// use opencv::core::Mat;
-
 use crate::prelude::*;
 use super::native::*;
 use image::DynamicImage;
@@ -13,8 +10,6 @@ pub enum CapsuleValue {
     Empty(()),
     Value(Value),
 
-    // #[cfg(feature="opencv4")]
-    // Mat(Mat),
     Image(DynamicImage),
 
     /// 言語のネイティブ値。共通形式が要るときだけ encode する (docs/spec/lazy-evaluation.md)
@@ -36,11 +31,6 @@ impl From<Value> for CapsuleValue {
         Self::Value(value)
     }
 }
-
-// #[cfg(feature="opencv4")]
-// impl From<Mat> for CapsuleValue {
-//     fn from(value: Mat) -> Self { Self::Mat( value ) }
-// }
 
 impl From<DynamicImage> for CapsuleValue {
     fn from(value: DynamicImage) -> Self {
@@ -142,22 +132,6 @@ impl CapsuleValue {
         self.try_to_value().ok().flatten()
     }
 
-    // #[cfg(feature="opencv4")]
-    // pub fn is_mat(&self) -> bool {
-    //     match self {
-    //         Self::Mat(_) => return true,
-    //         _ => return false
-    //     }
-    // }
-
-    // #[cfg(feature="opencv4")]
-    // pub fn as_mat(&self) -> Option<&Mat> {
-    //     match self {
-    //         Self::Mat(v) => Some(v),
-    //         _ => None
-    //     }
-    // }
-
     /// Native は kind() で答え、encode しない
     pub fn is_image(&self) -> bool {
         match self {
@@ -193,13 +167,6 @@ impl CapsuleValue {
     pub fn to_image(self) -> Option<DynamicImage> {
         self.try_to_image().ok().flatten()
     }
-    /*
-    pub fn to_mat(&self) -> Option<Mat> {
-        match self {
-            Self::Mat(v) => Some(v.clone()),
-            _ => None
-        }
-    }*/
 }
 
 /// Process の関数が返す値を表す型。実体は Capsule です。
@@ -265,10 +232,6 @@ impl TryFrom<Capsule> for Value {
     type Error = anyhow::Error;
 
     fn try_from(value: Capsule) -> Result<Self, Self::Error> {
-        //match value.as_value() {
-        //    Some(v) => {}, //Ok(v),
-        //    None => return Err(anyhow::Error::from(JuizError::CapsuleIsNotValueTypeError{}))
-        //};
         let option = value.option;
         match value.value.try_to_value()? {
             Some(_v) => Ok(jvalue!({
@@ -281,16 +244,6 @@ impl TryFrom<Capsule> for Value {
         }
     }
 }
-
-// #[cfg(feature="opencv4")]
-// impl From<Mat> for Capsule {
-//     fn from(mat_value: Mat) -> Self {
-//         Self{
-//             value: CapsuleValue::from(mat_value),
-//             option: HashMap::new(),
-//         }
-//     }
-// }
 
 impl From<NativeCell> for Capsule {
     fn from(value: NativeCell) -> Self {
@@ -309,19 +262,6 @@ impl From<DynamicImage> for Capsule {
         }
     }
 }
-
-/*
-impl TryInto<Mat> for Capsule {
-    type Error = anyhow::Error;
-
-    fn try_into(self) -> Result<Mat, Self::Error> {
-        //match self.to_mat() {
-        //    Some(v) => Ok(v),
-        //    None => Err(anyhow::Error::from(JuizError::CapsuleIsNotValueTypeError{}))
-        //}
-        todo!()
-    }
-}*/
 
 impl Capsule {
     pub fn is_empty(&self) -> bool {
@@ -385,12 +325,6 @@ impl Capsule {
         self.value.as_native()
     }
 
-    // #[cfg(feature="opencv4")]
-    // pub fn is_mat(&self) -> bool { self.value.is_mat() }
-
-    // #[cfg(feature="opencv4")]
-    // pub fn as_mat(&self) -> Option<&opencv::core::Mat> { self.value.as_mat() }
-
     pub fn is_image(&self) -> bool {
         self.value.is_image()
     }
@@ -406,7 +340,6 @@ impl Capsule {
     pub fn try_to_image(self) -> JuizResult<Option<DynamicImage>> {
         self.value.try_to_image()
     }
-    //pub fn to_mat(&self) -> Option<opencv::core::Mat> { self.value.to_mat() }
 
     pub fn to_image(self) -> Option<DynamicImage> {
         self.value.to_image()

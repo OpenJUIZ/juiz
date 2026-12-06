@@ -24,8 +24,6 @@ pub trait ContainerProcessFactory: JuizObject + Debug + 'static {
     fn body(&self) -> JuizResult<BindedContainerFunctionType>;
 }
 
-// pub type ContainerProcessFactoryPtr = Arc<Mutex<dyn ContainerProcessFactory>>;
-
 #[derive(Clone, Debug)]
 pub struct ContainerProcessFactoryPtr {
     identifier: Identifier,

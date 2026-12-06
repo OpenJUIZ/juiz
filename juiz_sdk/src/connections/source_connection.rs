@@ -7,7 +7,5 @@ pub trait SourceConnection: Connection {
 
     fn invoke_source(&mut self) -> JuizResult<CapsulePtr>;
 
-    // fn source_process_id(&self) -> &Identifier;
-
     fn pull(&self) -> JuizResult<CapsulePtr>;
 }

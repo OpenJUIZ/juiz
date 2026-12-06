@@ -58,11 +58,6 @@ impl BrokerProxyFactory for BrokerProxyFactoryImpl {
             manifest
         );
         (self.create_function)(core_broker, manifest)
-        /*
-        let object_name = obj_get_str(&manifest, "name").context("BrokerProxyFactoryImpll::create_broker_proxy")?;
-        let class_name = "BrokerProxy";
-        let type_name = self.type_name();
-        */
     }
 
     fn profile_full(&self) -> JuizResult<Value> {

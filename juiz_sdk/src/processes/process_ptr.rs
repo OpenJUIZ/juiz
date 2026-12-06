@@ -8,7 +8,6 @@ use super::Process;
 #[derive(Clone)]
 pub struct ProcessPtr {
     identifier: ProcessIdentifier,
-    // type_name: String,
     ptr: Arc<RwLock<dyn Process>>,
 }
 
@@ -26,7 +25,6 @@ impl ProcessPtr {
         let identifier = proc.identifier();
         ProcessPtr {
             identifier,
-            //  type_name: proc.type_name().to_owned(),
             ptr: Arc::new(RwLock::new(proc)),
         }
     }

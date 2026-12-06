@@ -91,7 +91,6 @@ impl ObjectCore {
         broker_name: &str,
         broker_type_name: &str,
     ) -> ObjectCore {
-        //let identifier = identifier_new(broker_type_name, broker_name, class_name.as_str(), type_name, object_name);
         ObjectCore {
             identifier,
             class_name,

@@ -13,15 +13,12 @@ use juiz_sdk::connections::{
 };
 use juiz_sdk::utils::{check_manifest_before_call, fill_default_arguments};
 
-//use crate::value::CapsuleMap;
 use super::inlet::Inlet;
 use super::outlet::Outlet;
 use crate::processes::{ProcessBodyFunctionTrait, ProcessBodyFunctionType};
 use crate::telemetry::{self, ProcessMark, ProcessOperation, ProcessSpanInfo};
-//use crate::manifests::ProcessManifest;
 
 pub struct ProcessImpl {
-    // core: ObjectCore,
     /// インスタンスの manifest。呼び出し前の検査と既定値の補いに使う
     /// (docs/spec/manifest-profile.md §3 の 2)。profile は問い合わせのたびに manifest と状態から作る
     manifest: ProcessManifest,
@@ -50,15 +47,6 @@ impl std::fmt::Debug for ProcessImpl {
             .finish()
     }
 }
-
-// pub fn argument_manifest(process_manifest: &ProcessManifest) -> &Vec<ArgumentManifest> {//JuizResult<&Map<String, Value>>{
-//     // obj_get_obj(process_manifest, "arguments")
-//     &process_manifest.arguments
-// }
-
-// pub fn process_from_clousure(manif: ProcessManifest, func: impl Fn(CapsuleMap) -> JuizResult<Capsule> + 'static, connection_factory: Box<impl ConnectionFactory + 'static>) -> JuizResult<impl Process> {
-//     ProcessImpl::new_from_clousure(manif, func, connection_factory)
-// }
 
 fn _process_from_clousure_new_with_class_name(
     class_name: JuizObjectClass,
@@ -111,7 +99,6 @@ impl ProcessImpl {
         log::debug!("ProcessImplオブジェクト (prof={process_profile:}) を作成します。");
         let identifier = manifest.identifier()?;
         Ok(Self {
-            //core: ObjectCore::create(class_name, manifest.type_name.clone(), manifest.name.as_ref().unwrap()),
             function: func,
             passthrough_function: None,
             span_info: ProcessSpanInfo::new(&manifest, &identifier),
@@ -155,8 +142,6 @@ impl ProcessImpl {
         func: ProcessBodyFunctionType,
         connection_factory: Box<impl ConnectionFactory + 'static>,
     ) -> JuizResult<Self> {
-        // log::trace!("ProcessImpl::new_with_class(manifest={manif:})が呼ばれました");
-        // log::debug!("ProcessImplオブジェクトを作成します。");
         ProcessImpl::new_from_clousure_and_class_name(class_name, manif, func, connection_factory)
     }
 
@@ -172,10 +157,6 @@ impl ProcessImpl {
             connection_factory,
         )
     }
-
-    // pub fn new_from_clousure(manif: ProcessManifest, func: impl Fn(CapsuleMap) -> JuizResult<Capsule> + 'static, connection_factory: Box<impl ConnectionFactory + 'static>) -> JuizResult<Self> {
-    //     ProcessImpl::new_from_clousure_and_class_name(JuizObjectClass::Process("ProcessImpl"), manif, func, connection_factory)
-    // }
 
     pub fn new_from_clousure_ref(
         manif: ProcessManifest,
@@ -204,7 +185,6 @@ impl ProcessImpl {
             .collect::<Vec<Inlet>>()
     }
 
-    #[allow(unused)]
     pub fn inlet(&self, name: &str) -> JuizResult<&Inlet> {
         self.inlets
             .iter()
@@ -397,16 +377,6 @@ impl ProcessImpl {
         }
     }
 
-    /// invokeをするが、inletのうちarg_nameで指定されるものに関してはデータ収集を行わずに引数valueとして受け取った値を入力として使う
-    ///
-    /// これは後段のsource_connectionからpushされた場合に使う。
-    ///
-    //fn invoke_exclude<'b>(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {
-    //    log::trace!("Processimpl({})::invoke_exclude(arg_name={}) called", self.identifier(), arg_name);
-    //    // invoke_excludeは後ろからpushされた時にのみ呼ばれるので、必ず引数はupdateされている。なのでcallする。
-    //    return Ok(self.outlet.set_value(self.call(self.collect_values_exclude(arg_name, value))?));
-    //}
-
     fn execute_body(&self) -> JuizResult<ResponsePtr> {
         log::trace!("【呼出】Processimpl({})::execute()", self.identifier());
         // run_on: updated で新しい入力がなければ何もしない。本体を呼ばず、memo も
@@ -534,7 +504,6 @@ impl Process for ProcessImpl {
             "【呼出】ProcessImpl(id={:}).try_connect_to(destination=Process())",
             self.identifier()
         );
-        // let destination_id = destination.identifier().clone();
         let con = self
             .connection_factory
             .create_destination_connection(destination, connection_manifest.clone());

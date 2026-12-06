@@ -662,13 +662,10 @@ pub trait BrokerProxy:
             self.container_process_list(recursive, caller_broker_profile)?;
         processes.append(&mut container_processes);
         Ok(processes)
-        //Ok(value_merge(processes, &container_processes)?.into())
     }
 
     fn any_process_profile(&self, id: &ProcessIdentifier) -> JuizResult<ProcessProfile> {
         log::info!("BrokerProxy::any_process_profile({id}) called");
-        //let id_struct = IdentifierStruct::try_from(id.clone())?;
-        //log::info!("id_struct{:?}", id_struct);
         if id.class_name == "process" {
             return self.process_profile(id);
         }
@@ -683,7 +680,6 @@ pub trait BrokerProxy:
 
     fn any_process_call(&self, id: &ProcessIdentifier, args: CapsuleMap) -> JuizResult<CapsulePtr> {
         log::info!("BrokerProxy::any_process_profile_call({id}) called");
-        //let id_struct = IdentifierStruct::try_from(id.clone())?;
         if id.class_name == "process" {
             return self.process_call(id, args);
         }

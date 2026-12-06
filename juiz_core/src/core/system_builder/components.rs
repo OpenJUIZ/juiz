@@ -44,24 +44,7 @@ fn setup_component(system: &System, name: &String, v: &Value, option: &Value) ->
         working_dir,
         plugin,
     )?;
-    // let component_manifest = plugin.load_component_manifest(system.get_working_dir())?;
-    // for container_profile in component_manifest.containers.iter() {
-    //     log::debug!(" - ContainerFactory ({container_profile:?}) Loading...");
-    //     register_container_factory(system.core_broker().lock_mut()?.worker_mut(), system.get_working_dir(), plugin.clone(), container_profile.factory.as_str())?;
-    //     log::info!(" - ContainerFactory ({container_profile:?}) Loaded");
-    //     for container_process_profile in container_profile.processes.iter() {
-    //         log::debug!(" - ContainerProcessFactory ({container_process_profile:?}) Loading...");
-    //         register_container_process_factory(system.core_broker().lock_mut()?.worker_mut(), system.get_working_dir(), plugin.clone(), container_process_profile.factory.as_str())?;
-    //         log::debug!(" - ContainerProcessFactory ({container_process_profile:?}) Loaded");
 
-    //     }
-    // }
-    // for process_manifest in component_manifest.processes.iter() {
-    //     log::debug!(" - ProcessFactory ({process_manifest:?}) Loading...");
-    //     let working_dir = system.get_working_dir();
-    //     register_process_factory(system.core_broker().lock_mut()?.worker_mut(), working_dir, plugin.clone(), process_manifest.factory.as_str())?;
-    //     log::info!(" - ProcessFactory ({process_manifest:?}) Loaded");
-    // }
     Ok(())
 }
 
@@ -70,8 +53,6 @@ pub(crate) fn register_component(
     working_dir: Option<PathBuf>,
     plugin: JuizObjectPlugin,
 ) -> JuizResult<ComponentManifest> {
-    //let language = obj_get_str(v, "language").or::<JuizResult<&str>>(Ok("rust")).unwrap();
-    //let plugin = JuizObjectPlugin::new(language, name, v, manifest_entry_point, option)?;
     let component_manifest = plugin.load_component_manifest(working_dir.clone())?;
     for container_profile in component_manifest.containers.iter() {
         log::debug!(" - ContainerFactory ({container_profile:?}) Loading...");

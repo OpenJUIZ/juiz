@@ -193,7 +193,6 @@ impl CRUDBrokerProxyHolder {
             }
             ids.push(id_struct.into());
         }
-        // log::trace!("convert_identifier_name({ids:?})");
         Ok(jvalue!(ids))
     }
 
@@ -228,16 +227,6 @@ impl JuizObjectCoreHolder for CRUDBrokerProxyHolder {
 }
 
 impl JuizObject for CRUDBrokerProxyHolder {
-    // fn profile_full(&self) -> JuizResult<Value>{
-    //     Ok(jvalue!({
-    //         "identifier": self.identifier(),
-    //         "class_name": self.class_name().as_str(),
-    //         "type_name": self.type_name(),
-    //         "name": self.name(),
-    //         "broker_type_name": self.broker_type(),
-    //         "broker_name": self.broker_name().to_owned() + "hogehogefoo",
-    //     }).into())
-    // }
 }
 
 impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
@@ -934,7 +923,6 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
         } else {
             topic_param(&[("topic_name", name)])
         };
-        //let uuid_str = if let Some(uuid) = pushed_system_uuid { uuid.to_string() } else { "".to_owned() };
         self.broker
             .update("topic", "push", args, param_var)
             .and_then(|_| Ok(()))
@@ -1027,31 +1015,6 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
             .into_iter()
             .map(|v| ConnectionIdentifier::try_from(v.clone()))
             .collect::<JuizResult<Vec<ConnectionIdentifier>>>()?)
-
-        // let id_vec = get_array(&connection_list_value)?.into_iter().map(|v| {
-        //     let id_str = v.as_str().ok_or(JuizError::ValueIsNotStringError {  })?.to_owned();
-        //     let (src_id, dst_id, arg_name) = connection_identifier_split(id_str)?;
-        //     let mut src_id_struct = IdentifierStruct::try_from(src_id)?;
-        //     let mut dst_id_struct = IdentifierStruct::try_from(dst_id)?;
-        //     //log::warn!("CONNECTIN: {src_id_struct:?}, {dst_id_struct:?}");
-        //     if src_id_struct.broker_type_name == "core" {
-        //         src_id_struct.broker_name = self.broker_name().to_owned();
-        //         src_id_struct.broker_type_name = self.broker_type().to_owned();
-        //         //log::warn!(" SRC: {dst_id_struct:?}");
-        //     }
-        //     if dst_id_struct.broker_type_name == "core" {
-
-        //         dst_id_struct.broker_name = self.name().to_owned();
-        //         dst_id_struct.broker_type_name = self.type_name().to_owned();
-        //         //log::warn!(" SELF: {self:?}");
-        //         log::warn!(" DST : {dst_id_struct:?}");
-        //     }
-        //     //let connection_id = connection_identifier_new(&src_id_struct.to_identifier(), &dst_id_struct.to_identifier(), arg_name.as_str());
-        //     Ok(ConnectionIdentifier::new(src_id_struct.to_identifier(), arg_name.as_str(), dst_id_struct.to_identifier()))
-        //     //Ok(connection_id)
-        // }).collect::<JuizResult<Vec<ConnectionIdentifier>>>()?;
-        // Ok(id_vec.into())
-        // Ok(connection_list_value)
     }
 
     fn connection_profile(&self, id: &ConnectionIdentifier) -> JuizResult<ConnectionProfile> {

@@ -77,15 +77,6 @@ impl CapsuleMap {
         }
     }
 
-    /*
-    pub(crate) fn get_ptrref(&self, key: &str) -> JuizResult<&CapsulePtr> {
-        match self.map.get(key) {
-            Some(v) => Ok(v),
-            None => Err(anyhow::Error::from(JuizError::CapsuleMapDoesNotContainValueError{key: key.to_owned()}))
-        }
-    }
-    */
-
     pub(crate) fn get_mutref(&mut self, key: &str) -> JuizResult<&mut CapsulePtr> {
         match self.map.get_mut(key) {
             Some(v) => Ok(v),
