@@ -2131,6 +2131,63 @@
   },
   {
     "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Value(1) is not object type., Value(1) is not object type.\"}",
+    "function": "add_subsystem",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "profile": 1
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  InvalidArgumentError: Invalid argument. Message:'system/add_mastersystem requires profile.subsystem object', InvalidArgumentError: Invalid argument. Message:'system/add_mastersystem requires profile.subsystem object'\"}",
+    "function": "add_mastersystem",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "profile": 1
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  InvalidArgumentError: Invalid argument. Message:'system/add_mastersystem requires profile.subsystem.broker_name string', InvalidArgumentError: Invalid argument. Message:'system/add_mastersystem requires profile.subsystem.broker_name string'\"}",
+    "function": "add_mastersystem",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "profile": {
+          "subsystem": {
+            "uuid": "x"
+          }
+        }
+      }
+    }
+  },
+  {
+    "class": "system",
+    "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  InvalidArgumentError: Invalid argument. Message:'system/add_mastersystem: profile.subsystem.broker_name (localhost) has no port', InvalidArgumentError: Invalid argument. Message:'system/add_mastersystem: profile.subsystem.broker_name (localhost) has no port'\"}",
+    "function": "add_mastersystem",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "profile": {
+          "subsystem": {
+            "broker_name": "localhost",
+            "broker_type": "nothing"
+          }
+        }
+      }
+    }
+  },
+  {
+    "class": "system",
     "error": "HTTPStatusError (status_code=500 Internal Server Error), message_body={\"message\":\"Internal Server Error:  Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples., Plugin file(golden_missing_plugin) is not found. Build the Rust plugin first with `cargo build`. For juiz's own tests, `scripts/test.sh` builds all the examples.\"}",
     "function": "load_process",
     "op": "update",
@@ -4182,6 +4239,58 @@
           "namespace": "",
           "type_name": "increment_process"
         }
+      }
+    }
+  },
+  {
+    "class": "process",
+    "function": "notify_connected_from",
+    "op": "update",
+    "param": {},
+    "payload": {
+      "args": {
+        "arg_name": "arg1",
+        "connection_type": "Pull",
+        "destination_process_id": {
+          "broker_name": "<addr>",
+          "broker_type_name": "<broker>",
+          "class_name": "process",
+          "container_name": null,
+          "name": "inc1",
+          "namespace": "",
+          "type_name": "increment_process"
+        },
+        "source_process_id": {
+          "broker_name": "<addr>",
+          "broker_type_name": "<broker>",
+          "class_name": "process",
+          "container_name": null,
+          "name": "nothing",
+          "namespace": "",
+          "type_name": "increment_process"
+        }
+      }
+    },
+    "response": {
+      "arg_name": "arg1",
+      "connection_type": "Pull",
+      "destination_process_id": {
+        "broker_name": "core",
+        "broker_type_name": "core",
+        "class_name": "process",
+        "container_name": null,
+        "name": "inc1",
+        "namespace": "",
+        "type_name": "increment_process"
+      },
+      "source_process_id": {
+        "broker_name": "<addr>",
+        "broker_type_name": "<broker>",
+        "class_name": "process",
+        "container_name": null,
+        "name": "nothing",
+        "namespace": "",
+        "type_name": "increment_process"
       }
     }
   },

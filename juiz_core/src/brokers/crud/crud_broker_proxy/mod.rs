@@ -1293,6 +1293,8 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
 
 impl BrokerProxy for CRUDBrokerProxyHolder {
     fn is_in_charge_for_process(&self, _id: &Identifier) -> JuizResult<bool> {
-        todo!()
+        Err(crate::brokers::unsupported_by_proxy(
+            "CRUDBrokerProxyHolder::is_in_charge_for_process",
+        ))
     }
 }

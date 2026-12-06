@@ -436,10 +436,15 @@ impl JuizObject for CoreBroker {
             .iter()
             .map(|p| p.profile_full())
             .collect::<JuizResult<Vec<Value>>>()?;
+        let subsystem_profiles = self
+            .subsystem_proxies
+            .iter()
+            .map(|p| p.profile_full())
+            .collect::<JuizResult<Vec<Value>>>()?;
         let mut v = obj_merge(v, &jvalue!({
             "system_store" : self.system_store.profile_full()?,
             "mastersystem": master_profiles,
-            "subsystems": self.subsystem_proxies.iter().map(|p|{p.profile_full().unwrap()}).collect::<Vec<Value>>()
+            "subsystems": subsystem_profiles
         }))?;
         // juiz run でパッケージから起動したときは、その名前と版を載せる (docs/spec/app-package.md §10.1)
         if let Some(package) = self.worker().store().manifest_ref().get("package") {
@@ -571,12 +576,11 @@ impl SystemBrokerProxy for CoreBroker {
                 .map(|res| {
                     res.map(|e| {
                         jvalue!({
-                            "path": cwd.join(e.path().to_str().unwrap()),
+                            "path": cwd.join(e.path()).to_string_lossy(),
                             "is_dir": e.path().is_dir()
                         })
                     })
-                    .or::<JuizError>(Ok(jvalue!("Error")))
-                    .unwrap()
+                    .unwrap_or_else(|_| jvalue!("Error"))
                 })
                 .collect::<Vec<Value>>();
             entries.push(jvalue!({
@@ -589,12 +593,11 @@ impl SystemBrokerProxy for CoreBroker {
                 .map(|res| {
                     res.map(|e| {
                         jvalue!({
-                            "path": e.path().to_str().unwrap(),
+                            "path": e.path().to_string_lossy(),
                             "is_dir": e.path().is_dir()
                         })
                     })
-                    .or::<JuizError>(Ok(jvalue!("Error")))
-                    .unwrap()
+                    .unwrap_or_else(|_| jvalue!("Error"))
                 })
                 .collect::<Vec<Value>>();
             Ok(entries.into())
@@ -746,6 +749,20 @@ pub(crate) struct AddSubsystemPlan {
     my_brokers: Vec<(String, String)>,
 }
 
+/// 相手から受け取った UUID の値 (文字列) を読む。文字列でない・UUID の形でないときはエラー (issue #745)
+fn parse_uuid_value(uuid_value: &Value) -> JuizResult<Uuid> {
+    let uuid_str = uuid_value.as_str().ok_or_else(|| {
+        anyhow!(JuizError::InvalidArgumentError {
+            message: format!("uuid ({uuid_value}) is not a string")
+        })
+    })?;
+    Uuid::parse_str(uuid_str).map_err(|e| {
+        anyhow!(JuizError::InvalidArgumentError {
+            message: format!("uuid ({uuid_str}) is invalid: {e}")
+        })
+    })
+}
+
 impl AddSubsystemPlan {
     /// 相手の UUID を得る。profile に含まれていなければ相手に問い合わせる。
     fn query_uuid(&self) -> JuizResult<Uuid> {
@@ -756,8 +773,8 @@ impl AddSubsystemPlan {
                 juiz_borrow(&self.bp)?.system_uuid()?
             }
         };
-        let uuid_str = uuid_value.as_str().unwrap();
-        let uuid: Uuid = Uuid::parse_str(uuid_str).unwrap();
+        let uuid = parse_uuid_value(&uuid_value)?;
+        let uuid_str = uuid.to_string();
         log::debug!("【system_add_subsystem】UUID ({uuid_str}) 取得に成功しました。");
         Ok(uuid)
     }
@@ -774,13 +791,7 @@ impl AddSubsystemPlan {
         // 自分が保持しているbrokerの中に、サブシステム追加時にリクエストがあった
         // type_nameと同じtype_nameを持っているものがいるかどうかを検索する
         // つまり、リクエストされたプロトコルに対応しているかどうかを確認している。
-        let broker_type = ssprofile
-            .as_object()
-            .unwrap()
-            .get("type_name")
-            .unwrap()
-            .as_str()
-            .unwrap();
+        let broker_type = get_str(&ssprofile, "type_name")?;
         let mut broker_name: Option<String> = None;
         for (broker_broker_type, name) in self.my_brokers.iter() {
             log::debug!("system includes broker ({broker_broker_type})");
@@ -788,12 +799,12 @@ impl AddSubsystemPlan {
                 broker_name = Some(name.clone());
             }
         }
-        if broker_name.is_none() {
+        let Some(broker_name) = broker_name else {
             log::error!("Broker (type={broker_type}) can not be found.");
             return Err(anyhow!(JuizError::InvalidArgumentError {
                 message: "system_add_subsystem() failed. Invalid argument".to_owned()
             }));
-        }
+        };
         log::debug!("In system_add_subsystem({profile}), now connecting to subsystem({ssprofile}) with broker(type_name={broker_type})");
         // 確認のためのリクエストでなければ
         if !self.confirmation_request {
@@ -803,7 +814,7 @@ impl AddSubsystemPlan {
                 "subsystem": {
                     "uuid": self.my_uuid.to_string(),
                     "broker_type": broker_type,
-                    "broker_name": broker_name.unwrap(),
+                    "broker_name": broker_name,
                 }
             });
             log::info!("In system_add_subsystem({profile}), sending back master_profile: {master_profile:}");
@@ -845,26 +856,19 @@ impl AddMastersystemPlan {
                 log::debug!("【system_add_mastersystem】引数にuuidが含まれていません。これはアプリケーションから呼ばれた最初のリクエストと判断し、サブシステムに対してリクエストを送ります。");
                 let mut b = juiz_write(&self.bp)?;
                 let bprof = b.profile_full()?;
-                let broker_type_name = bprof
-                    .as_object()
-                    .unwrap()
-                    .get("type_name")
-                    .unwrap()
-                    .as_str()
-                    .unwrap();
-                let broker_prof = self
+                let broker_type_name = get_str(&bprof, "type_name")?;
+                // 相手のブローカーと同じ種類の自分のブローカー。無ければ相手は自分に繋ぎ返せない
+                let idstruct: IdentifierStruct = self
                     .my_broker_ids
                     .iter()
-                    .find(|x| {
-                        let idstruct: IdentifierStruct =
-                            IdentifierStruct::from_broker_identifier(x).unwrap();
-                        idstruct.broker_type_name == broker_type_name
-                    })
-                    .unwrap()
-                    .clone();
-                log::debug!("【system_add_mastersystem】broker_profileは{broker_prof:?}");
-                let idstruct: IdentifierStruct =
-                    IdentifierStruct::from_broker_identifier(&broker_prof).unwrap();
+                    .filter_map(|x| IdentifierStruct::from_broker_identifier(x).ok())
+                    .find(|idstruct| idstruct.broker_type_name == broker_type_name)
+                    .ok_or_else(|| {
+                        anyhow!(JuizError::InvalidArgumentError {
+                            message: format!("system_add_mastersystem() failed. This system has no broker of type ({broker_type_name})")
+                        })
+                    })?;
+                log::debug!("【system_add_mastersystem】broker は{idstruct:?}");
 
                 let broker_name = idstruct.object_name;
                 let request = jvalue!({
@@ -885,8 +889,8 @@ impl AddMastersystemPlan {
                 b.system_uuid()?
             }
         };
-        let uuid_str = uuid_value.as_str().unwrap();
-        let uuid: Uuid = Uuid::parse_str(uuid_str).unwrap();
+        let uuid = parse_uuid_value(&uuid_value)?;
+        let uuid_str = uuid.to_string();
         log::debug!("【system_add_mastersystem】UUID({uuid_str})の取得に成功しました。");
         Ok(uuid)
     }
@@ -896,15 +900,11 @@ impl CoreBroker {
     /// サブシステムの追加の準備。相手には問い合わせない。
     fn prepare_add_subsystem(&self, profile: Value) -> JuizResult<AddSubsystemPlan> {
         // 相手方のBrokerProxyを作成し、相手のUUIDが渡されていればそれを使う。
-        let (confirmation_request, uuid_value, bp) = match profile
-            .as_object()
-            .unwrap()
-            .get("mastersystem")
-        {
+        let (confirmation_request, uuid_value, bp) = match get_hashmap(&profile)?.get("mastersystem") {
             Some(msv) => {
                 log::debug!("【system_add_subsystem】渡されたprofileにmastersystem情報({msv:})が含まれていました。BrokerProxyを作成します。");
                 let bp = self.system_store.create_broker_proxy(self.worker(), &msv)?;
-                match msv.as_object().unwrap().get("uuid") {
+                match msv.get("uuid") {
                     Some(v) => Ok((true, Some(v.clone()), bp)),
                     None => {
                         log::error!("【system_add_subsystem】UUID取得に失敗しました。");
@@ -1226,7 +1226,12 @@ impl ProcessBrokerProxy for CoreBroker {
         connection_manifest_ref: &ConnectionManifest,
     ) -> JuizResult<ConnectionProfile> {
         log::trace!("【呼出】process_notify_connected_from({connection_manifest_ref})");
-        let connection_manifest = connection_manifest_ref.clone();
+        // この要求は destination を持つ System に届く (try_connect_to が source を core にするのと対)。
+        // ブローカー付きの ID のままだと自分自身への Proxy を作って自分に要求を送り直し、
+        // 処理中の要求の応答を待って止まる (issue #756)
+        let mut connection_manifest = connection_manifest_ref.clone();
+        connection_manifest.destination_process_id.broker_type_name = "core".to_owned();
+        connection_manifest.destination_process_id.broker_name = "core".to_owned();
         let source_process = self.worker_mut().any_process_proxy_from_identifier(&connection_manifest.source_process_id, true).or_else(|e|{
             log::error!("【process_notify_connected_from】any_process_proxy_from_identifier(source={:})が失敗しました。エラー({e})", connection_manifest.source_process_id);
             Err(e)
@@ -1292,7 +1297,7 @@ impl ProcessBrokerProxy for CoreBroker {
                 log::trace!("【完了】process_destroy({})", identifier);
                 Ok(prof)
             }
-            Err(_) => todo!(),
+            Err(e) => Err(e),
         }
     }
 
@@ -1391,8 +1396,7 @@ impl ContainerBrokerProxy for CoreBroker {
         let name = manifest
             .name
             .clone()
-            .or(Some(format!("{}0", type_name)))
-            .unwrap();
+            .unwrap_or_else(|| format!("{}0", type_name));
         // manifest のネームスペースと Anchor の rate も使う (args に無ければ、issue #370)
         let mut args = args;
         if !manifest.namespace.is_empty() && args.get("namespace").is_err() {
@@ -1713,7 +1717,7 @@ impl TopicBrokerProxy for CoreBroker {
                 }
             }
         }
-        let my_uuid = Uuid::parse_str(self.system_uuid()?.as_str().unwrap())?;
+        let my_uuid = parse_uuid_value(&self.system_uuid()?)?;
         // ここでシステムとマスターシステムに問い合わせて、subscribe要求があれば、自身にTopicを追加して、
         // Systemに対するProxyを新しく生成したTopicに登録してデータがリレーされるようにする
         for (ssp, next_via) in self.topic_request_targets(my_uuid, opt_system_uuid, via) {
@@ -1740,12 +1744,7 @@ impl TopicBrokerProxy for CoreBroker {
     ) -> JuizResult<Value> {
         log::trace!("topic_request_publish(name={name}, uuid={opt_system_uuid:?}, via={via:?}) called");
 
-        let opt_parent_system = if opt_system_uuid.is_some() {
-            let uuid = opt_system_uuid.unwrap();
-            self.find_subsystem_by_uuid(uuid)
-        } else {
-            None
-        };
+        let opt_parent_system = opt_system_uuid.and_then(|uuid| self.find_subsystem_by_uuid(uuid));
 
         //まず、自分がpublisherならばtrueを返す準備。
         let mut do_publish = false;
@@ -1763,7 +1762,7 @@ impl TopicBrokerProxy for CoreBroker {
 
         // マスターシステムとサブシステムに問い合わせる。publisher として true を返してきたら、
         // 自分の local に TopicPtr を作り、呼び出し元のシステムへデータがリレーされるようにする
-        let my_uuid = Uuid::parse_str(self.system_uuid()?.as_str().unwrap())?;
+        let my_uuid = parse_uuid_value(&self.system_uuid()?)?;
         for (ssp, next_via) in self.topic_request_targets(my_uuid, opt_system_uuid, via) {
             let result = juiz_write(&ssp.broker_proxy()).and_then(|mut bp| {
                 bp.topic_request_publish_via(name, Some(my_uuid), &next_via)
@@ -1846,7 +1845,7 @@ impl CoreBroker {
 impl ExecutionContextBrokerProxy for CoreBroker {
     fn ec_list(&self, recursive: bool) -> JuizResult<Value> {
         let mut ids = self.worker().store().ecs.list_ids()?;
-        let ids_arr = ids.as_array_mut().unwrap();
+        let ids_arr = get_array_mut(&mut ids)?;
         if recursive {
             // マスターシステムもたどる (issue #559)
             for (ssp, next_via) in self.list_walk_targets()?.iter() {

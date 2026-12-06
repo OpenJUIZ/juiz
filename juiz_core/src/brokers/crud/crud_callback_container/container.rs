@@ -60,10 +60,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
     cont_cbs.insert("list", |cb, args| {
         log::debug!("[READ  ] container/list called");
         let recursive: bool = bool::from_str(
-            args.get_param("recursive")
-                .and_then(|v| Some(v.clone()))
-                .or_else(|| Some("false".to_owned()))
-                .unwrap()
+            args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned())
                 .as_str(),
         )?;
         let filter = NamespaceFilter::from_args(&args)?;

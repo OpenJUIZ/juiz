@@ -40,10 +40,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
     system_callbacks.insert("filesystem_list", |cb, _args| {
         log::debug!("[READ  ] system/filesystem_list called");
         let param = _args.get_params();
-        let mut path = ".".to_owned();
-        if param.contains_key("path") {
-            path = param.get("path").unwrap().clone();
-        }
+        let path = param.get("path").cloned().unwrap_or_else(|| ".".to_owned());
         Ok(value_to_capsule(
             cb.lock()?.system_filesystem_list(PathBuf::from(path))?,
         ))
@@ -59,11 +56,8 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
         let mut manif: Value = args.get("profile")?.extract_value()?;
         match manif.as_object_mut() {
             Some(obj) => {
-                let accessed_broker_id = if param.contains_key("accessed_broker_id") {
-                    jvalue!(param.get("accessed_broker_id").unwrap().clone())
-                } else {
-                    jvalue!("")
-                };
+                let accessed_broker_id =
+                    jvalue!(param.get("accessed_broker_id").cloned().unwrap_or_default());
                 obj.insert("accessed_broker_id".to_owned(), accessed_broker_id);
             }
             None => {}
@@ -85,11 +79,8 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
         let mut manif: Value = args.get("profile")?.extract_value()?;
         match manif.as_object_mut() {
             Some(obj) => {
-                let accessed_broker_id = if param.contains_key("accessed_broker_id") {
-                    jvalue!(param.get("accessed_broker_id").unwrap().clone())
-                } else {
-                    jvalue!("")
-                };
+                let accessed_broker_id =
+                    jvalue!(param.get("accessed_broker_id").cloned().unwrap_or_default());
                 obj.insert("accessed_broker_id".to_owned(), accessed_broker_id);
             }
             None => {}

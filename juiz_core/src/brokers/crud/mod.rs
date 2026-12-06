@@ -3,6 +3,7 @@ pub mod crud_broker_holder;
 pub mod crud_broker_proxy;
 mod crud_callback_container;
 pub mod localize_identifier;
+pub(crate) mod master_broker_name;
 
 pub use crud_broker::CRUDBroker;
 pub use crud_broker_holder::CRUDBrokerHolder;

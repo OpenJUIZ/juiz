@@ -26,7 +26,7 @@ impl Display for SubSystemProxy {
 
 impl SubSystemProxy {
     pub fn new(system_uuid: Uuid, broker_proxy: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<Self> {
-        let profile = broker_proxy.read().unwrap().profile_full()?;
+        let profile = juiz_borrow(&broker_proxy)?.profile_full()?;
         Ok(SubSystemProxy {
             uuid: system_uuid,
             broker_proxy,
@@ -43,26 +43,22 @@ impl SubSystemProxy {
     }
 
     pub fn profile_full(&self) -> JuizResult<Value> {
-        self.broker_proxy.read().unwrap().profile_full()
+        juiz_borrow(&self.broker_proxy)?.profile_full()
     }
 
     pub fn subsystems(&self) -> JuizResult<Value> {
         let prof = self.profile_full()?;
-        let r = prof
-            .as_object()
-            .and_then(|prof_obj| -> Option<Vec<Value>> {
-                match prof_obj.get("subsystems") {
-                    Some(obj) => match obj.as_array() {
-                        Some(v) => Some(v.clone()),
-                        None => {
-                            log::error!("profile of subsystem is not array type.");
-                            Some(Vec::new())
-                        }
-                    },
-                    None => Some(Vec::new()),
+        // 相手から受け取った profile なので、形が違っても panic せずに空として扱う (issue #745)
+        let r = match prof.as_object().and_then(|o| o.get("subsystems")) {
+            Some(obj) => match obj.as_array() {
+                Some(v) => v.clone(),
+                None => {
+                    log::error!("profile of subsystem is not array type.");
+                    Vec::new()
                 }
-            })
-            .unwrap();
+            },
+            None => Vec::new(),
+        };
         Ok(jvalue!(r))
     }
 }

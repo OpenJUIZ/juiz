@@ -1167,9 +1167,10 @@ impl CoreWorker {
         &self,
         _container: ContainerPtr,
     ) -> JuizResult<Vec<ProcessPtr>> {
-        for _p in self.store().container_processes.objects().into_iter() {
-        }
-        todo!();
+        // 使われていない。panic させずにエラーを返す (issue #745)
+        Err(juiz_sdk::anyhow::anyhow!(
+            "CoreWorker::container_processes_by_container is not implemented"
+        ))
     }
 
     pub fn any_process_from_identifier(

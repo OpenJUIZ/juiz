@@ -3,6 +3,7 @@
 pub(crate) mod broker_api;
 mod core_api;
 mod http_api;
+mod http_bad_input;
 mod http_concurrency;
 mod http_image;
 mod http_router;

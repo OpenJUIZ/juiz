@@ -27,11 +27,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
     });
     ec_cbs.insert("list", |cb, args| {
         log::debug!("[READ  ] ec/list called");
-        let recursive_str = args
-            .get_param("recursive")
-            .and_then(|v| Some(v.clone()))
-            .or_else(|| Some("false".to_owned()))
-            .unwrap();
+        let recursive_str = args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned());
         let recursive: bool = FromStr::from_str(recursive_str.as_str())?;
         let filter = NamespaceFilter::from_args(&args)?;
         let ids = cb.lock()?.ec_list(recursive)?;

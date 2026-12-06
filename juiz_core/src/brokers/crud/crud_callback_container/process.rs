@@ -50,18 +50,21 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         log::debug!(
             "[READ  ] process/listが呼ばれました。accessed_broker_idは{accessed_broker_id:?}です。"
         );
-        let caller_broker_profile = accessed_broker_id.and_then(|id| {
-            Some(jvalue!(
+        // 3 つそろっているときだけ使う。欠けた要求で panic しない (issue #745)
+        let caller_broker_profile = match (
+            accessed_broker_id,
+            args.get_param("accessed_broker_type"),
+            args.get_param("accessed_broker_name"),
+        ) {
+            (Some(id), Some(type_name), Some(name)) => Some(jvalue!(
                 {"identifier": id,
-                "type_name": args.get_param("accessed_broker_type").unwrap(),
-                "name": args.get_param("accessed_broker_name").unwrap(),
-            }))
-        });
+                "type_name": type_name,
+                "name": name,
+            })),
+            _ => None,
+        };
         let recursive: bool = bool::from_str(
-            args.get_param("recursive")
-                .and_then(|v| Some(v.clone()))
-                .or_else(|| Some("false".to_owned()))
-                .unwrap()
+            args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned())
                 .as_str(),
         )?;
         let filter = NamespaceFilter::from_args(&args)?;
@@ -206,7 +209,11 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .get("arg_name")?
             .extract_value()?
             .as_str()
-            .unwrap()
+            .ok_or_else(|| {
+                anyhow!(JuizError::InvalidArgumentError {
+                    message: "process/push_by requires string argument 'arg_name'".to_owned()
+                })
+            })?
             .to_owned();
         Ok(cb.lock_mut()?.process_push_by(&id, arg_name, value)?)
     });

@@ -129,7 +129,7 @@ impl TryFrom<Value> for ConnectionProfile {
                     case: case_from_value(vobj.get("case"))?,
                 })
             }
-            None => todo!(),
+            None => Err(err_handle()),
         }
     }
 }
