@@ -9,12 +9,9 @@ use juiz_sdk::{
 };
 use std::sync::{Arc, RwLock};
 
-#[allow(unused)]
 pub struct ProcessProxy {
-    // core: ObjectCore,
     broker_proxy: Arc<RwLock<dyn BrokerProxy>>,
     identifier: ProcessIdentifier,
-    //profile: ProcessProfile,
     class_name_str: String,
 }
 
@@ -25,7 +22,6 @@ impl ProcessProxy {
         broker_proxy: Arc<RwLock<dyn BrokerProxy>>,
     ) -> JuizResult<ProcessPtr> {
         log::trace!("【呼出】ProcessProxy::new({class_name:}, {identifier}, broker_proxy)");
-        // let id_struct = IdentifierStruct::try_from(identifier.clone())?;
         let class_name_str = match class_name {
             JuizObjectClass::Process(_) => Ok("process"),
             JuizObjectClass::ContainerProcess(_) => Ok("container_process"),
@@ -43,20 +39,6 @@ impl ProcessProxy {
         }))
     }
 }
-
-// impl JuizObjectCoreHolder for ProcessProxy {
-//     fn core(&self) -> &ObjectCore {
-//         &self.core
-//     }
-// }
-// impl JuizObject for ProcessProxy {
-
-//     fn profile_full(&self) -> JuizResult<Value> {
-//         let id = self.identifier();
-//         log::trace!("ProcessProxy({id})::profile_full() called");
-//         juiz_lock(&self.broker_proxy)?.any_process_profile(self.identifier())
-//     }
-// }
 
 impl std::fmt::Debug for ProcessProxy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

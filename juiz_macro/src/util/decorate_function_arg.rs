@@ -66,8 +66,6 @@ pub(crate) fn change_container_process_argument_to_capsule_map(
     ast.sig.inputs.push(fst_arg);
     ast.sig.inputs.push(u.first().unwrap().clone());
 
-    //println!("ast: {}", ast.to_token_stream().to_string());
-    //println!("arg_map: {arg_map:?}");
     arg_map
 }
 

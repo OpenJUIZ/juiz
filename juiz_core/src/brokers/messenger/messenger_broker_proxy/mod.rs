@@ -108,7 +108,6 @@ impl MessengerBrokerProxy {
         log::trace!(
             "MessengerBrokerProxy::send_recv_and({class_name}, {function_name}, arguments) called"
         );
-        //let SendReceivePair(sndr, recvr) = self.messenger.send_receive()?;
 
         let value = self.messenger.send_and_receive(self.construct_capsule_map(
             method_name,
@@ -117,7 +116,6 @@ impl MessengerBrokerProxy {
             arguments,
             params
         ), Duration::new(3, 0)).context("MessengerBrokerProxyCore.send_and_receive() failed in MessengerBrokerProxy.send_recv_and()")?;
-        //let value = (recvr)(timeout)?;
         log::trace!("MessengerBrokerProxy::send_recv_and() received value {value:?}");
         let response_function_name_result = self.extract_function_param(&value); //obj_get_str(&value, "function_name")?;
         log::trace!("reponse_function_name is {response_function_name_result:?}");
@@ -477,14 +475,6 @@ impl ProcessBrokerProxy for MessengerBrokerProxy {
         &mut self,
         connection_manifest: &ConnectionManifest,
     ) -> JuizResult<ConnectionProfile> {
-        //    fn process_try_connect_to(&mut self, source_process_id: &ProcessIdentifier, arg_name: &str, destination_process_id: &ProcessIdentifier, connection_type: String, connection_id: Option<String>) -> JuizResult<Value> {
-        // let connection_manifest = ConnectionManifest::new(
-        //     connection_type.as_str().into(),
-        //     source_process_id.clone(),
-        //     arg_name.to_owned(),
-        //     destination_process_id.clone(),
-        //     connection_id,
-        // );
         let capsule = self.send_recv_and(
             "UPDATE",
             "process",
@@ -500,14 +490,6 @@ impl ProcessBrokerProxy for MessengerBrokerProxy {
         &mut self,
         connection_manifest: &ConnectionManifest,
     ) -> JuizResult<ConnectionProfile> {
-        // fn process_notify_connected_from(&mut self, source_process_id: &Identifier, arg_name: &str, destination_process_id: &Identifier, connection_type: String, connection_id: Option<String>) -> JuizResult<Value> {
-        // let connection_manifest = ConnectionManifest::new(
-        //     connection_type.as_str().into(),
-        //     source_process_id.clone(),
-        //     arg_name.to_owned(),
-        //     destination_process_id.clone(),
-        //     connection_id,
-        // );
         let value = self.send_recv_and(
             "UPDATE",
             "process",
@@ -1193,8 +1175,4 @@ impl BrokerProxy for MessengerBrokerProxy {
             })
         })
     }
-
-    //fn profile_full(&self) -> crate::JuizResult<crate::Value> {
-    //    self.send_recv_and("profile", jvalue!({}), |value| Ok(obj_get(&value, "return")?.clone()))
-    //}
 }

@@ -17,7 +17,6 @@ use juiz_sdk::manifests::ContainerProfile;
 use juiz_sdk::process_identifier::ProcessIdentifier;
 use juiz_sdk::topic_identifier::TopicIdentifier;
 
-// #[derive(Debug)]
 pub struct CoreStore {
     manifest: Value,
     broker_factories_manifests: HashMap<Identifier, Value>,
@@ -66,11 +65,8 @@ impl CoreStore {
             topic_settings: HashMap::new(),
             topic_ports: Vec::new(),
             service_ports: Vec::new(),
-            //processes: RwObjectCollection::new("process"),
             processes: ObjectCollection::new("process"),
-            //containers: RwObjectCollection::new("container"),
             containers: ObjectCollection::new("container"),
-            //container_processes: RwObjectCollection::new("container_process"),
             container_processes: ObjectCollection::new("container_process"),
             ecs: MutexObjectCollection::new("ecs"),
             transformations,

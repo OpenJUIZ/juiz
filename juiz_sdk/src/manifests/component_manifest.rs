@@ -54,7 +54,6 @@ impl ComponentManifest {
     }
 
     pub fn add_container(mut self, container: ContainerManifest) -> Self {
-        // println!("add_container({})", container);
         self.containers.push(container);
         self
     }
@@ -80,51 +79,3 @@ impl ComponentManifest {
         }
     }
 }
-
-// impl TryFrom<Value> for ComponentManifest {
-//     type Error = anyhow::Error;
-
-//     fn try_from(value: Value) -> Result<Self, Self::Error> {
-//         let desc = match obj_get_str(&value, "description") {
-//             Ok(v) => v,
-//             Err(_) => ""
-//         };
-//         let mut p = ComponentManifest::new(obj_get_str(&value, "type_name")?).description(desc);
-//         match obj_get_str(&value, "language") {
-//             Ok(lang) => {
-//                 p = p.language(lang);
-//             },
-//             Err(_) => {}
-//         }
-//         match obj_get_array(&value, "containers") {
-//             Ok(value_array) => {
-//                 for v in value_array.iter() {
-//                     p = p.add_container(v.clone().try_into()?);
-//                 }
-//             }
-//             Err(_) => {}
-//         }
-//         match obj_get_array(&value, "processes") {
-//             Ok(value_array) => {
-//                 for v in value_array.iter() {
-//                     p = p.add_process(v.clone().try_into()?);
-//                 }
-//             }
-//             Err(_) => {}
-//         }
-//         Ok(p)
-//     }
-// }
-
-// impl Into<Value> for ComponentManifest {
-//     fn into(self) -> Value {
-//         let v = jvalue!({
-//             "type_name": self.type_name,
-//             "language": self.language,
-//             "description": self.description.to_str(),
-//             "processes": self.processes.iter().map(|c| { c.clone().into() }).collect::<Vec<Value>>(),
-//             "containers": self.containers.iter().map(|c| { c.clone().into() }).collect::<Vec<Value>>(),
-//         });
-//         v
-//     }
-// }

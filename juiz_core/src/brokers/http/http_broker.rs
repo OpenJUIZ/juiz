@@ -3,7 +3,6 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
 };
-//use axum::extract::path::ErrorKind;
 use tokio::net::TcpListener;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
@@ -31,7 +30,7 @@ async fn check_server_is_juiz(host: String, port: i64) -> Occupant {
 ///
 /// feature "webui" が無いとき、option.http_broker.webui が false のとき、
 /// static_filepaths で /ui に別のディレクトリを割り当てているときは配信しない。
-#[allow(unused_variables)]
+#[cfg_attr(not(feature = "webui"), allow(unused_variables))]
 fn serve_webui(broker_manifest: &Value, static_filepaths: &Option<Vec<(String, PathBuf)>>) -> bool {
     #[cfg(feature = "webui")]
     {
@@ -53,7 +52,7 @@ fn serve_webui(broker_manifest: &Value, static_filepaths: &Option<Vec<(String, P
 }
 
 /// 管理画面の URL を起動時に表示する (issue #117)
-#[allow(unused_variables)]
+#[cfg_attr(not(feature = "webui"), allow(unused_variables))]
 fn announce_webui(host: &str, port: i64) {
     #[cfg(feature = "webui")]
     {
@@ -148,7 +147,6 @@ async fn on_start_inner(broker_manifest: Value, crud_broker: Arc<Mutex<CRUDBroke
     let port = obj_get_i64(&broker_manifest, "port")
         .or::<i64>(Ok(8080))
         .unwrap();
-    //let address = format!("{:}:{:}", host, port);
     log::debug!("HTTPブローカ起動試行中(host={host}, port={port}, {broker_manifest:?}))");
     let static_filepaths: Option<Vec<(String, PathBuf)>> =
         match obj_get_obj(&broker_manifest, "static_filepaths") {

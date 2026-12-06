@@ -72,7 +72,6 @@ where
     }
 
     pub fn register(&mut self, p: Arc<RwLock<T>>) -> JuizResult<Arc<RwLock<T>>> {
-        // let id = proc_lock(&p)?.identifier().clone();
         let id = p.read().unwrap().identifier().clone();
         log::trace!(
             "RWStoreWorker({})::register(Object(id={:?})) called",
@@ -113,12 +112,6 @@ where
         match self.objects.get(id) {
             Some(p) => Ok(Arc::clone(p)),
             None => {
-                //log::error!("RWStoreWorker({})::get(id={:?}) failed.", self.name, id);
-                //log::trace!(" Error Additional Info - CoreStore includes processes[");
-                //for (k, _v) in self.objects.iter() {
-                //    log::trace!("    - {:?}", k);
-                //}
-                //log::trace!("]");
                 Err(anyhow::Error::from(JuizError::ObjectCanNotFoundByIdError {
                     id: id.clone(),
                 }))
@@ -152,16 +145,6 @@ where
         let o_hashmap = get_hashmap_mut(&mut prof)?;
         self.objects.iter().for_each(|(identifier, arc_obj)| {
             log::trace!(" - {identifier}");
-            /*
-            match juiz_try_lock(&arc_obj) {
-                Err(e) => {
-                    o_hashmap.insert(identifier.clone(), jvalue!(format!("Err({})", e)));
-                },
-                Ok(p) => {
-                    o_hashmap.insert(identifier.clone(), p.profile_full().unwrap().try_into().unwrap());
-                }
-            }
-            */
             o_hashmap.insert(
                 identifier.clone(),
                 arc_obj
@@ -180,14 +163,6 @@ where
         let mut prof = jvalue!([]);
         let o_array = get_array_mut(&mut prof)?;
         self.objects.iter().for_each(|(identifier, _arc_obj)| {
-            /*match juiz_lock(&arc_obj) {
-                Err(e) => {
-                    o_array.push(jvalue!(format!("Err({})", e)));
-                },
-                Ok(_p) => {
-                    o_array.push(jvalue!(identifier));
-                }
-            }*/
             o_array.push(jvalue!(identifier));
         });
         Ok(prof)

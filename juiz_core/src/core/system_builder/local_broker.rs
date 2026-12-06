@@ -5,7 +5,7 @@ use crate::{
     brokers::{
         broker_factories_wrapper::BrokerFactoriesWrapper,
         local_broker::{
-            create_local_broker_factory, BrokerSideSenderReceiverPair, ByteSenderReceiverPair,
+            create_local_broker_factory, BrokerSideSenderReceiverPair,
             ProxySideSenderReceiverPair,
         },
         local_broker_proxy::create_local_broker_proxy_factory,
@@ -17,19 +17,15 @@ pub(super) fn setup_local_broker_factory(system: &mut System) -> JuizResult<()> 
     log::trace!("system_builder::setup_local_broker_factory() called");
     let (c_sender, c_receiver) = mpsc::channel::<(CapsuleMap, crate::telemetry::TraceContext)>();
     let (p_sender, p_receiver) = mpsc::channel::<CapsulePtr>();
-    let (_c_b_sender, c_b_receiver) = mpsc::channel::<Vec<u8>>();
-    let (p_b_sender, _p_b_receiver) = mpsc::channel::<Vec<u8>>();
     let lbf = create_local_broker_factory(
         system.core_broker().clone(),
         Arc::new(Mutex::new(BrokerSideSenderReceiverPair(
             p_sender, c_receiver,
         ))),
-        Arc::new(Mutex::new(ByteSenderReceiverPair(p_b_sender, c_b_receiver))),
     )?;
     let lbpf = create_local_broker_proxy_factory(Arc::new(Mutex::new(
         ProxySideSenderReceiverPair(c_sender, p_receiver),
     )))?;
-    //juiz_lock(system.core_broker())?.store_mut().broker_proxies.register_factory(lbpf.clone())?;
     let _wrapper =
         system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, lbf, lbpf)?)?;
     Ok(())

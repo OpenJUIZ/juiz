@@ -13,8 +13,6 @@ use super::{connection_type::ConnectionType, ConnectionManifest};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ConnectionProfile {
-    // pub identifier: Option<String>,
-    // pub identifier: Option<ConnectionIdentifier>,
     pub connection_type: ConnectionType,
     pub source_process_id: ProcessIdentifier,
     pub destination_process_id: ProcessIdentifier,
@@ -42,9 +40,6 @@ impl Into<Value> for ConnectionProfile {
         if let Some(case) = self.case {
             map.insert("case".to_owned(), case.into());
         }
-        //if self.identifier.is_some() {
-        //    map.insert("identifier".to_owned(), self.identifier.unwrap().into());
-        //}
         map.into()
     }
 }
@@ -67,7 +62,6 @@ impl TryFrom<CapsuleMap> for ConnectionProfile {
     fn try_from(value: CapsuleMap) -> Result<Self, Self::Error> {
         Ok(ConnectionProfile {
             connection_type: value.get_str("type")?.as_str().try_into()?,
-            //identifier: value.get_str("identifier").ok(),
             source_process_id: value.get_str("source")?.try_into()?,
             destination_process_id: value.get_str("destination")?.try_into()?,
             arg_name: value.get_str("arg_name")?,

@@ -67,31 +67,8 @@ impl Inlet {
         &self.name
     }
 
-    // pub fn source_connection_by_identifier(&mut self, identifier: &Identifier) -> Option<&Box<dyn SourceConnection>> {
-    //     for c in self.source_connections.iter() {
-    //         if c.identifier() == identifier {
-    //             return Some(c)
-    //         }
-    //     }
-    //     return None
-    // }
-
     pub fn source_connections(&self) -> &Vec<Box<dyn SourceConnection>> {
         return &self.source_connections;
-    }
-
-    // pub fn source_connections_mut(&mut self) -> &mut Vec<Box<dyn SourceConnection>> {
-    //     return &mut self.source_connections
-    // }
-    #[allow(unused)]
-    pub fn profile_full(&self) -> JuizResult<Value> {
-        Ok(jvalue!({
-            "name": self.name,
-            "source_connections": self.source_connections.iter().map(|sc| -> Value {
-                sc.profile().into()
-            }).collect::<Vec<Value>>()
-        })
-        .into())
     }
 
     /// 次の実行で使われる値 (p_apply で拘束した値か、push で届いた値)。
@@ -113,7 +90,6 @@ impl Inlet {
         if self.updated.load(Ordering::Acquire) {
             return Ok(true);
         }
-        //self.source_connections.iter().find_map(|sc| { if sc.is_source_updated() })
         for sc in self.source_connections.iter() {
             // apply の上流は値を届けたときに updated フラグを立てるので、上流の is_updated は数えない。
             // 数えると、上流が一度も動いていない間は memo が使えず、apply の輪では is_updated が

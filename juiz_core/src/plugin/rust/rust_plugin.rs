@@ -18,9 +18,6 @@ use crate::{
     containers::{container_factory_create, container_process_factory_create},
     prelude::*,
 };
-// use super::plugin::Plugin;
-
-pub trait PluginManager {}
 
 /// Process・Container・ContainerProcess・Component をどの入口で読むか (docs/spec/rust-plugin-abi.md §11)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -48,10 +45,8 @@ impl RustPluginAbi {
     }
 }
 
-#[allow(unused)]
 pub struct RustPlugin {
     path: PathBuf,
-    plugin_manager: Option<Arc<Mutex<dyn PluginManager>>>,
     lib: Arc<Library>,
     abi: RustPluginAbi,
     /// Rust ABI で読んだことを一度だけ知らせるため
@@ -62,7 +57,6 @@ impl std::fmt::Debug for RustPlugin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RustPlugin")
             .field("path", &self.path)
-            .field("plugin_manager", &"{}".to_owned())
             .field("lib", &self.lib)
             .field("abi", &self.abi)
             .finish()
@@ -97,22 +91,9 @@ impl RustPlugin {
         unsafe {
             match open_library(&path) {
                 Ok(lib) => {
-                    type FunctionType = libloading::Symbol<
-                        'static,
-                        unsafe extern "Rust" fn() -> Arc<Mutex<dyn PluginManager>>,
-                    >;
-                    let symbol_name = "plugin_manager";
-                    let plugin_manager = match lib.get::<FunctionType>(symbol_name.as_bytes()) {
-                        Ok(func) => {
-                            log::info!("PluginManagerをロード完了");
-                            Some(func())
-                        }
-                        Err(_) => None,
-                    };
                     log::info!("RustPlugin({:?})をロード完了", path);
                     Ok(RustPlugin {
                         lib: Arc::new(lib),
-                        plugin_manager,
                         path,
                         abi,
                         told_rust_abi: AtomicBool::new(false),
@@ -329,7 +310,6 @@ impl RustPlugin {
             "【呼出】load_broker_factory() for RustPlugin(path={:?}) called",
             self.path
         );
-        //log::trace!("BrokerFactory (type_name={:?}) created.", juiz_lock(&bf)?.type_name());
         type BrokerFactorySymbolType<'a> = libloading::Symbol<
             'a,
             unsafe extern "Rust" fn(CoreBrokerPtr) -> JuizResult<Arc<Mutex<dyn BrokerFactory>>>,

@@ -13,7 +13,6 @@ mod argument_profile;
 mod argument_type;
 
 mod manifest_description;
-// pub mod container_process_manifest;
 mod broker_identifier;
 mod broker_manifest;
 mod broker_profile;

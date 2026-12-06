@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::record::write_new;
 use super::*;
-use crate::prelude::*;
 
 /// 生きていない pid (どの OS でも割り当てられない大きさ)
 const DEAD_PID: u32 = 2_000_000_000;

@@ -7,7 +7,6 @@ pub struct ObjectCollection<T, TF> {
     name: String,
     factories: HashMap<String, TF>,
     objects: HashMap<Identifier, T>,
-    //objects: Rc<RefCell<HashMap<Identifier, Arc<Mutex<T>>>>>,
 }
 
 impl<T, TF> ObjectCollection<T, TF> {
@@ -108,11 +107,6 @@ impl<T, TF> ObjectCollection<T, TF> {
         self.get(&id)
     }
 
-    // pub fn deregister(&mut self, p: Arc<Mutex<T>>) -> JuizResult<Arc<Mutex<T>>> {
-    //     let id = p.lock().unwrap().identifier().clone();
-    //     self.deregister_by_id(&id)
-    // }
-
     pub fn deregister_by_id(&mut self, id: &Identifier) -> JuizResult<T> {
         log::trace!(
             "ObjectCollection({})::deregister_by_id(Object(id={:?})) called",
@@ -137,16 +131,13 @@ impl<T, TF> ObjectCollection<T, TF> {
     pub fn get_with_error_ignore<'a>(&'a self, id: &Identifier) -> JuizResult<&'a T> {
         match self.objects.get(id) {
             Some(p) => {
-                // println!("Found: key: {id:?}");
                 Ok(p)
             }
             None => {
                 log::trace!("ObjectCollection({})::get(id={:?}) failed.", self.name, id);
                 log::trace!(" - CoreStore includes processes[");
-                // println!("E: key: {id:?}");
                 for (k, _v) in self.objects.iter() {
                     log::trace!("    - {:?}", k);
-                    // println!(" - {:?}", k);
                 }
                 log::trace!("]");
                 Err(anyhow::Error::from(JuizError::ObjectCanNotFoundByIdError {
@@ -159,16 +150,13 @@ impl<T, TF> ObjectCollection<T, TF> {
     pub fn get<'a>(&'a self, id: &Identifier) -> JuizResult<&'a T> {
         match self.objects.get(id) {
             Some(p) => {
-                // println!("Found: key: {id:?}");
                 Ok(p)
             }
             None => {
                 log::error!("ObjectCollection({})::get(id={:?}) failed.", self.name, id);
                 log::debug!(" - ObjectCollection({}) includes processes[", self.name);
-                // println!("E: key: {id:?}");
                 for (k, _v) in self.objects.iter() {
                     log::debug!("    - {:?}", k);
-                    // println!(" - {:?}", k);
                 }
                 log::debug!("]");
                 Err(anyhow::Error::from(JuizError::ObjectCanNotFoundByIdError {

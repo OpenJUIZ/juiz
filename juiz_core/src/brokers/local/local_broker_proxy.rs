@@ -15,7 +15,6 @@ use crate::brokers::{
     BrokerProxyFactory, MessengerBrokerProxyCore, MessengerBrokerProxyCoreFactory,
 };
 
-//pub type LocalBrokerProxy = MessengerBrokerProxy;
 pub struct LocalBrokerProxyCore {
     sender_receiver: Arc<Mutex<ProxySideSenderReceiverPair>>,
 }
@@ -64,9 +63,6 @@ impl MessengerBrokerProxyCore for LocalBrokerProxyCore {
 }
 
 impl LocalBrokerProxyCore {
-    // pub fn new(sender_receiver: Arc<Mutex<ProxySideSenderReceiverPair>> ) -> LocalBrokerProxyCore {
-    //     LocalBrokerProxyCore{sender_receiver}
-    // }
 }
 
 pub fn create_local_broker_proxy_factory(

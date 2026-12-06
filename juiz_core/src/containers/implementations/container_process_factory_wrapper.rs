@@ -6,7 +6,6 @@ use crate::containers::BindedContainerFunctionType;
 use crate::plugin::{JuizObjectPlugin, Plugin};
 use crate::prelude::*;
 
-#[allow(dead_code)]
 pub struct ContainerProcessFactoryWrapper {
     core: ObjectCore,
     container_process_factory: ContainerProcessFactoryPtr,
@@ -50,7 +49,6 @@ impl JuizObjectCoreHolder for ContainerProcessFactoryWrapper {
 
 impl JuizObject for ContainerProcessFactoryWrapper {
     fn profile_full(&self) -> JuizResult<Value> {
-        //let prof = self.rust_plugin.as_ref().and_then(|p|{ Some(p.profile_full().unwrap()) }).or( Some(self.python_plugin.as_ref().unwrap().profile_full().unwrap()) );
         let prof = match &self.plugin {
             JuizObjectPlugin::Rust(p) => p.profile_full().unwrap(),
             JuizObjectPlugin::Python(p) => p.profile_full().unwrap(),
@@ -64,7 +62,6 @@ impl JuizObject for ContainerProcessFactoryWrapper {
                 "plugin": prof,
                 "language": lang,
                 "container_process_factory": container_prof,
-                //container_processes: RefCell<Vec<Arc<Mutex<dyn ContainerProcess>>>>
             }),
         )?
         .into())
@@ -91,7 +88,6 @@ impl ContainerProcessFactory for ContainerProcessFactoryWrapper {
 
     fn destroy_container_process(&mut self, p: ProcessPtr) -> JuizResult<ProcessProfile> {
         let prof = p.lock()?.profile()?;
-        // let id = obj_get_str(&prof, "identifier")?;
         let id = prof.identifier();
         log::trace!(
             "ContainerProcessFactoryWrapper::destroy_container_process(identifier={}) called",

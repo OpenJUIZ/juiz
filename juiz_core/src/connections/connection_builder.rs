@@ -1,5 +1,4 @@
 pub mod connection_builder {
-
     use crate::prelude::*;
 
     use juiz_sdk::{
@@ -26,7 +25,6 @@ pub mod connection_builder {
             .lock()?
             .worker()
             .any_process_from_identifier(&manifest.destination_process_id, true)?;
-        //let arg_name =  manifest.arg_name.clone();
         connect(src, dst, manifest).context("connection_builder::connect()")
     }
 

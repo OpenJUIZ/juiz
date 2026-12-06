@@ -29,13 +29,10 @@ pub trait Process: Send + Sync + mopa::Any + std::fmt::Debug + 'static {
 
     fn is_updated(&self) -> JuizResult<bool>;
 
-    //fn is_updated_exclude(& self, inlet_name: &str) -> JuizResult<bool>;
-
     fn identifier(&self) -> ProcessIdentifier;
 
     fn profile(&self) -> JuizResult<ProcessProfile>;
 
-    // fn profile_full(&self) -> JuizResult<Value>;
     /*
      * invokeは自身の入力側接続をすべてinvokeしてデータを収集した後に、収集したデータで自身をcallして結果を返す。
      * 出力はmemo化されるので、配下がupdateされなければメモを返す。
@@ -43,8 +40,6 @@ pub trait Process: Send + Sync + mopa::Any + std::fmt::Debug + 'static {
      * TODO:
      */
     fn invoke<'b>(&self) -> JuizResult<ResponsePtr>;
-
-    //fn invoke_exclude<'b>(&self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr>;
 
     /*
      * executeは自信をinvokeしてから、自分の出力側接続先をすべてexecuteする。

@@ -513,16 +513,6 @@ impl ProcessManifest {
     }
 
     pub fn identifier(&self) -> JuizResult<ProcessIdentifier> {
-        // if let Some(name) = self.name.as_ref() {
-        //     Ok(identifier_new(
-        //         self.broker_type_name.as_str(),
-        //         self.broker_name.as_str(),
-        //         "Process",
-        //         self.type_name.as_str(),
-        //         name.as_str()))
-        // } else {
-        //     Err(anyhow!(JuizError::ProcessManifestInvalidError{message:"ProcessManifest::identifier() failed.".to_owned()}))
-        // }
         if self.container_name.is_some() {
             Ok(ProcessIdentifier::new_container_process_id(
                 self.broker_name.clone(),
@@ -601,63 +591,6 @@ impl ProcessManifest {
     }
 }
 
-// #[allow(dead_code)]
-// fn arguments_to_object(args: Vec<ArgumentManifest>) -> Value {
-//     let mut v : serde_json::Map<String, Value> = serde_json::Map::new();
-//     for a in args.into_iter() {
-//         v.insert(a.name.clone(), a.into());
-//     }
-//     v.into()
-// }
-
-// fn arguments_to_array(args: Vec<ArgumentManifest>) -> Value {
-//     args.into_iter().map(|arg| -> Value {
-//         arg.into()
-//     }).collect()
-// }
-
-// /// ```
-// /// use juiz_core::prelude::*;
-// /// fn main() -> JuizResult<()> {
-// ///     let manifest = ProcessManifest::new("hoge_type")
-// ///         .description("hoge manifest")
-// ///         .add_int_arg("arg0", "int_arg", 1.into());
-// ///     let value: Value = manifest.into();
-// ///     assert_eq!(obj_get_str(&value, "type_name")?, "hoge_type");
-// ///     assert_eq!(obj_get_str(&value, "description")?, "hoge manifest");
-// ///     let arr: &Vec<Value> = obj_get_array(&value, "arguments")?;
-// ///     assert_eq!(obj_get_str(&arr[0] , "type")?, "int");
-// ///     assert_eq!(obj_get_str(&arr[0] , "name")?, "arg0");
-// ///     assert_eq!(obj_get_str(&arr[0] , "description")?, "int_arg");
-// ///     Ok(())
-// /// }
-// /// ```
-// impl Into<Value> for ProcessManifest {
-//     fn into(self) -> Value {
-//         let mut v = jvalue!({
-//             "type_name": self.type_name,
-//             "description": self.description.to_str(),
-//             "language": self.language,
-//             "arguments": arguments_to_array(self.arguments),
-//             "publishes": self.publishes.iter().map(|v|{ v.clone().into() }).collect::<Vec<Value>>(),
-//             "subscribes": self.subscribes.iter().map(|(k,v)|{ (k.clone(), v.clone().into() ) }).collect::<Map<String, Value>>(),
-//             "factory": self.factory,
-//         });
-//         let map = v.as_object_mut().unwrap();
-//         if let Some(container_name) = self.container_name {
-//             map.insert("container_name".to_owned(), container_name.into());
-//         }
-//         if let Some(container_type) = self.container_type {
-//             map.insert("container_type".to_owned(), container_type.into());
-//         }
-//         if let Some(name) = self.name {
-//             map.insert("name".to_owned(), name.into());
-//         }
-
-//         v
-//     }
-// }
-
 /// ```
 /// use juiz_sdk::prelude::*;
 /// fn main() -> JuizResult<()> {
@@ -680,7 +613,6 @@ impl ProcessManifest {
 /// ```
 impl TryFrom<Value> for ProcessManifest {
     fn try_from(value: Value) -> anyhow::Result<Self> {
-        // println!("try_from({value:?})");
         let desc = match obj_get_str(&value, "description") {
             Ok(v) => v,
             Err(_) => "",

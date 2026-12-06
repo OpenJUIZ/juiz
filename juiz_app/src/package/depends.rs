@@ -78,9 +78,10 @@ pub(crate) trait NameList {
 }
 
 /// 登録を引かない [`NameList`](登録の無い古い動作。テスト用)
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) struct NoNames;
 
+#[cfg(test)]
 impl NameList for NoNames {
     fn bases(&self, _name: &str, _req: &VersionReq) -> Vec<Candidate> {
         Vec::new()

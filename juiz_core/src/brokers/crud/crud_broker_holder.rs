@@ -8,13 +8,11 @@ use crate::prelude::*;
 
 use juiz_sdk::anyhow::anyhow;
 use tokio::runtime;
-#[allow(unused)]
 pub struct CRUDBrokerHolder<F, Fut>
 where
     F: Fn(Value, Arc<Mutex<CRUDBroker>>) -> Fut + Send + Sync + Copy + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    // core: ObjectCore,
     impl_class_name: String,
     type_name: String,
     manifest: Value,
@@ -38,7 +36,6 @@ where
             .field("crud_broker", &self.crud_broker)
             .field("thread_handle", &self.thread_handle)
             .field("tokio_runtime", &self.tokio_runtime)
-            // .field("on_start_function", &self.on_start_function)
             .field("identifier", &self.identifier)
             .finish()
     }
@@ -56,12 +53,10 @@ where
         on_start_function: F,
         manifest: Value,
     ) -> JuizResult<Self> {
-        // let object_name = obj_get_str(&manifest, "name")?;
         Ok(CRUDBrokerHolder {
             impl_class_name: impl_class_name.to_owned(),
             type_name: type_name.to_owned(),
             identifier: "".to_owned(),
-            // core: ObjectCore::create(JuizObjectClass::Broker(impl_class_name), type_name, object_name),
             crud_broker: Arc::new(Mutex::new(CRUDBroker::new(core_broker, manifest.clone())?)),
             thread_handle: None,
             tokio_runtime: runtime::Builder::new_multi_thread()
@@ -72,19 +67,6 @@ where
             manifest,
         })
     }
-
-    // fn profile(&self) -> JuizResult<Value> {
-    //     log::trace!("CRUDBrokerHolder::profile_full() called");
-    //     let name = self.crud_broker.lock().unwrap().name();
-    //     let identifier = self.crud_broker.lock().unwrap().identifier();
-    //     Ok(jvalue!({
-    //         "identifier": identifier,
-    //         "class_name": self.class_name().as_str(),
-    //         "type_name": self.type_name(),
-    //         "name": name,
-    //     })
-    //     .into())
-    // }
 }
 
 impl<F, Fut> Broker for CRUDBrokerHolder<F, Fut>

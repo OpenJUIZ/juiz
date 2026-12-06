@@ -235,18 +235,6 @@ pub(crate) fn _create_identifier(
     identifier_new("core", "core", class_name, type_name, object_name)
 }
 
-pub(crate) fn _create_factory_identifier(class_name: &str, type_name: &str) -> Identifier {
-    identifier_new("core", "core", class_name, type_name, type_name)
-}
-
-#[allow(unused)]
-pub(crate) fn create_identifier_from_manifest(
-    class_name: &str,
-    manifest: &Value,
-) -> JuizResult<Identifier> {
-    identifier_from_manifest("core", "core", class_name, manifest)
-}
-
 #[derive(PartialEq, Debug)]
 pub struct IdentifierStruct {
     pub identifier: Identifier,
@@ -258,14 +246,6 @@ pub struct IdentifierStruct {
     pub broker_name: String,
     pub broker_type_name: String,
 }
-
-/*
-impl From<Identifier> for IdentifierStruct {
-    fn from(identifier: Identifier) -> Self {
-        digest_identifier(&identifier).unwrap()
-    }
-}
-    */
 
 impl TryFrom<Identifier> for IdentifierStruct {
     type Error = anyhow::Error;
@@ -426,11 +406,8 @@ impl IdentifierStruct {
             Ok(re) => {
                 match re.captures(identifier) {
                     Some(caps) => {
-                        //let class_name = caps[3].to_owned();
                         let broker_type_name = caps[5].to_owned();
                         let broker_name = caps[4].to_owned();
-                        // let broker_name = caps[2].to_owned();
-                        //let broker_type_name = caps[1].to_owned();
                         Ok(IdentifierStruct {
                             identifier: identifier.clone(),
                             class_name: "broker".to_owned(),

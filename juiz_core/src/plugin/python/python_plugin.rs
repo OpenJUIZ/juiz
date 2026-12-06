@@ -23,9 +23,6 @@ use std::{
     sync::Arc,
 };
 
-// #[cfg(feature="opencv4")]
-// use crate::opencv::prelude::*;
-
 pub struct PythonPlugin {
     path: PathBuf,
     pythonpaths: Option<Vec<PathBuf>>,
@@ -44,9 +41,6 @@ pub struct PythonContainerStruct {
     pub pyobj: Py<PyAny>,
 }
 
-/*
-pub type Symbol<'lib, T> = libloading::Symbol<'lib, libloading::Symbol<'lib, T>>;
-*/
 impl PythonPlugin {
     /// プラグインのファイルのパス
     pub fn path(&self) -> &std::path::Path {
@@ -193,7 +187,6 @@ if not r"{path_str:}" in sys.path:
                 }
                 Err(_e) => {
                     let attrs = module.dir()?;
-                    // println!("attrs: {attrs:?}");
                     if attrs.is_instance_of::<PyList>() {
                         let attr_list = attrs.cast::<PyList>().map_err(PyErr::from)?;
                         let attr_name_list = attr_list
@@ -211,7 +204,6 @@ if not r"{path_str:}" in sys.path:
                                 ))
                             })
                             .collect::<anyhow::Result<Vec<(String, Py<PyAny>)>>>();
-                        //println!("attrs: {attrs:?}");
                         let procs = attrs
                             .as_ref()
                             .unwrap()
@@ -221,7 +213,6 @@ if not r"{path_str:}" in sys.path:
                                     .contains("juiz.decorators.JuizProcess object")
                             })
                             .collect::<Vec<&(String, Py<PyAny>)>>();
-                        //println!("procs: {procs:?}");
                         let conts = attrs
                             .as_ref()
                             .unwrap()
@@ -231,7 +222,6 @@ if not r"{path_str:}" in sys.path:
                                     .contains("juiz.decorators.JuizContainer object")
                             })
                             .collect::<Vec<&(String, Py<PyAny>)>>();
-                        //println!("conts: {conts:?}");
                         let cont_procs = attrs
                             .as_ref()
                             .unwrap()
@@ -241,7 +231,6 @@ if not r"{path_str:}" in sys.path:
                                     .contains("juiz.decorators.JuizContainerProcess object")
                             })
                             .collect::<Vec<&(String, Py<PyAny>)>>();
-                        //println!("cont_procs: {cont_procs:?}");
                         let procs_vec = procs
                             .iter()
                             .map(|(_proc_name, proc_obj)| {
@@ -290,7 +279,6 @@ if not r"{path_str:}" in sys.path:
                                         proc_obj.push(manif_value.clone());
                                     }
                                 }
-                                // println!("manif_value: {manif_value:}");
                                 Ok(manif_value)
                             })
                             .collect::<anyhow::Result<Vec<Value>>>()?;
@@ -302,7 +290,6 @@ if not r"{path_str:}" in sys.path:
                             "processes": procs_vec,
                             "containers": conts_vec,
                         });
-                        //println!("manual_manifest: {manual_manifest_dic:}");
                         Ok(manual_manifest_dic)
                     } else {
                         Err(anyhow!(
@@ -312,7 +299,6 @@ if not r"{path_str:}" in sys.path:
                     //todo!("ここでcomponent_manifestを自動生成したい")
                 }
             }
-            //            let manifest_func: Py<PyAny> = module.getattr(symbol_name)?.into();
         }) {
             Ok(manifest) => Ok(manifest),
             Err(e) => {
@@ -330,7 +316,6 @@ if not r"{path_str:}" in sys.path:
     ) -> JuizResult<ProcessFactoryPtr> {
         log::trace!("【呼出】PythonPlugin({:?})::load_process_factory(working_dir={working_dir:?}, symbol_name='{symbol_name}, type_name_opt={type_name_opt:?}')", self.path);
         self.init_path(working_dir.clone())?;
-        // let type_name = self.path.file_stem().unwrap().to_str().unwrap();
         let type_name = match type_name_opt {
             Some(v) => v,
             None => {
@@ -348,15 +333,10 @@ if not r"{path_str:}" in sys.path:
         let py_app = read_python_source(&fullpath)?;
         let pyfunc2 = Python::attach(|py| -> PyResult<Py<PyAny>> {
             let module = module_from_code(py, &py_app, fullpath.to_str().unwrap(), "")?;
-            //let tuple = module.getattr(symbol_name)?.into_py(py).call0(py)?;
-            // manifest = pyany_to_value(pytuple.get_item(0)?)?;
             let proc_object = module.getattr(type_name)?.unbind(); // .call0(py)?;
-                                                                   //println!("tuple: {:?}", tuple.to_string());
-                                                                   //let pytuple = tuple.extract::<&PyTuple>(py)?;
             let manifest_object = proc_object.getattr(py, "manifest")?.call0(py)?;
             manifest = pyany_to_value(manifest_object.bind(py))?;
             let pyfunc = proc_object;
-            //Ok(tuple)
             Ok(pyfunc)
         })?;
         let signature = get_python_function_signature(&pyfunc2)?;
@@ -380,13 +360,6 @@ if not r"{path_str:}" in sys.path:
         process_factory_create_from_trait(result_process_manifest?, function)
     }
 
-    // pub fn load_container_factory_with_manifest(&self, working_dir: Option<PathBuf>, manifest: Value) -> JuizResult<ContainerFactoryPtr> {
-    //     Ok(ContainerFactoryPtr::new(PythonContainerFactoryImpl::new(
-    //         manifest,
-    //         working_dir.unwrap_or(env!("CARGO_MANIFEST_DIR").into()).join(self.path.clone())
-    //     )?))
-    // }
-
     pub fn load_container_process_factory(
         &self,
         working_dir: Option<PathBuf>,
@@ -399,7 +372,6 @@ if not r"{path_str:}" in sys.path:
             Some(v) => v,
             None => self.path.file_stem().unwrap().to_str().unwrap(),
         };
-        // self.load_container_process_factory_with_manifest(working_dir.clone(), cp_profile.clone(), symbol_name)
         let fullpath = self.full_path(&working_dir);
         let mut manifest = jvalue!({});
         let py_app = read_python_source(&fullpath)?;
@@ -429,13 +401,11 @@ if not r"{path_str:}" in sys.path:
         let function = move |container: &ContainerImpl<PythonContainerStruct>,
                              argument: CapsuleMap|
               -> JuizResult<Capsule> {
-            // println!("container process impl called: {argument:?}");
             Python::attach(|py| {
                 let start_index = 1;
                 let v = capsulemap_to_pytuple(py, &argument, &signature, start_index)?;
                 let elements = arg_to_pyargs(container, &v);
                 let return_value = python_process_call(py, &pyfunc2, PyTuple::new(py, elements)?);
-                // println!("return_value : {return_value:?}");
                 return_value
             })
             .or_else(|e| Err(anyhow!(e)))
@@ -456,14 +426,6 @@ if not r"{path_str:}" in sys.path:
         })
     }
 
-    // fn load_container_process_factory_with_manifest(&self, working_dir: Option<PathBuf>, manifest: Value, symbol_name: &str) -> JuizResult<ContainerProcessFactoryPtr> {
-    //     Ok(ContainerProcessFactoryPtr::new(PythonContainerProcessFactoryImpl::new(
-    //         manifest,
-    //         working_dir.unwrap_or(env!("CARGO_MANIFEST_DIR").into()).join(self.path.clone()),
-    //         symbol_name
-    //     )?))
-    // }
-
     pub fn load_container_factory(
         &self,
         working_dir: Option<PathBuf>,
@@ -478,23 +440,13 @@ if not r"{path_str:}" in sys.path:
             Some(v) => v,
             None => self.path.file_stem().unwrap().to_str().unwrap(),
         };
-        //let type_name = ;
         let fullpath = self.full_path(&working_dir);
         let mut manifest = jvalue!({});
         let py_app = read_python_source(&fullpath)?;
         let pyfunc2 = Python::attach(|py| -> PyResult<Py<PyAny>> {
             let module = module_from_code(py, &py_app, fullpath.to_str().unwrap(), "")?;
-            //let tuple = module.getattr(symbol_name)?.into_py(py).call0(py)?;
-            //let pytuple = tuple.extract::<&PyTuple>(py)?;
-            //manifest = pyany_to_value(pytuple.get_item(0)?)?;
-            //let pyfunc = pytuple.get_item(1)?.extract::<&PyFunction>()?;
-
-            //let tuple = module.getattr(symbol_name)?.into_py(py).call0(py)?;
 
             let proc_object = module.getattr(type_name)?.unbind(); // .call0(py)?;
-                                                                   // println!("loaded proc_object: {proc_object:?}");
-                                                                   //println!("tuple: {:?}", tuple.to_string());
-                                                                   //let pytuple = tuple.extract::<&PyTuple>(py)?;
             let manifest_object = proc_object.getattr(py, "manifest")?.call0(py)?;
             manifest = pyany_to_value(manifest_object.bind(py))?;
             let pyfunc = proc_object;
@@ -505,12 +457,8 @@ if not r"{path_str:}" in sys.path:
         let constructor =
             move |cm: ContainerManifest, argument: CapsuleMap| -> JuizResult<ContainerPtr> {
                 let pyobj = Python::attach(|py| {
-                    //    let v: Value = arg.into();
                     let start_index = 0;
                     let v = capsulemap_to_pytuple(py, &argument, &signature, start_index).unwrap();
-                    //let elements = arg_to_pyargs(container, &v);
-                    //let return_value = python_process_call(py, &pyfunc2, PyTuple::new_bound(py, v));
-                    //return_value
                     pyfunc2.call1(py, PyTuple::new(py, v)?)
                 })?;
                 let container = ContainerImpl::new(cm, Box::new(PythonContainerStruct { pyobj }))?;
@@ -630,18 +578,6 @@ def argument_info(func):
     })
 }
 
-// pub fn get_entry_point(fullpath: &PathBuf, symbol_name: &str) -> PyResult<Py<PyAny>> {
-//     Python::attach(|py| -> PyResult<Py<PyAny>> {
-//         let py_app = fs::read_to_string(fullpath).unwrap();
-//         let module = PyModule::from_code_bound(py, &py_app.to_string(), fullpath.to_str().unwrap(), "")?;
-//         module.getattr(symbol_name)?.into_py(py).call0(py)
-//     })
-// }
-
-pub fn check_object_is_ndarray(_py: &Python, value: &Bound<PyAny>) -> bool {
-    value.get_type().to_string() == "<class 'numpy.ndarray'>".to_owned()
-}
-
 fn function_argument_name_list(signature: &Value) -> JuizResult<Vec<String>> {
     Ok(get_array(signature)?
         .iter()
@@ -667,15 +603,6 @@ pub fn capsulemap_to_pytuple<'a>(
         index += 1;
     }
     return Ok(vec);
-    // value.iter().map(|(_k, v)| {
-    //     let arg_name = arg_name_list.get(index);
-    //     capsuleptr_to_pyany(py, v)
-
-    // } ).collect::<Vec<Py<PyAny>>>()
-}
-#[allow(unused)]
-pub fn value_to_pytuple<'a>(py: Python, value: &'a Value) -> Vec<Py<PyAny>> {
-    vec![value_to_pyany(py, value)]
 }
 
 fn valuearray_to_pyany(py: Python, arr: &Vec<Value>) -> Py<PyAny> {
@@ -812,39 +739,6 @@ fn image_to_pil(py: Python, image: &DynamicImage) -> PyResult<Py<PyAny>> {
     Ok(result?.unbind())
 }
 
-// pub fn python_process_call(py: Python, entry_point: &Py<PyAny>, arguments: Vec<Py<PyAny>>) -> JuizResult<Capsule> {
-//     match entry_point.call1(py, PyTuple::new_bound(py, arguments)) {
-//         Ok(result) => {
-//             Ok(pyany_to_value(result.extract::<&PyAny>(py)?)?.into())
-//         }
-//         Err(e) => {
-//             log::error!("Error calling python call. {e:}");
-//             Err(anyhow::Error::from(e))
-//         }
-//     }
-// }
-
-// #[cfg(feature="opencv4")]
-// pub fn python_process_call(py: Python, entry_point: &Py<PyAny>, pytuple: pyo3::Bound<PyTuple>) -> JuizResult<Capsule> {
-//     match entry_point.call1(py, pytuple) {
-//         Ok(v) => {
-//             let object = v.extract::<&PyAny>(py)?;
-//             Ok(if check_object_is_ndarray(&py, object) {
-//                 pyany_to_mat(py, object).unwrap()
-//             } else {
-//                 pyany_to_value(object)?.into()
-//             })
-//         },
-//         Err(e) => {
-//             let trace_str = e.traceback(py).and_then(|trace| { Some(format!("{:}", trace.format().unwrap())) }).or(Some("".to_owned())).unwrap();
-//             log::error!("Error in Python::attach for ContainerProcess.call(). Error({e:}). Traceback: {trace_str:}");
-//             Err(anyhow!(e))
-//         },
-//     }
-
-// }
-
-// #[cfg(not(feature="opencv4"))]
 pub fn python_process_call(
     py: Python,
     entry_point: &Py<PyAny>,
@@ -865,31 +759,6 @@ pub fn python_process_call(
         }
     }
 }
-
-// #[cfg(feature="opencv4")]
-// fn pytuple_to_mat(pytuple: &PyTuple) -> JuizResult<Capsule> {
-//     let shape = pytuple.get_item(0)?.extract::<&PyTuple>()?.into_iter().map(|v|{v.extract::<i32>().unwrap()}).collect::<Vec<i32>>();
-//     Ok(opencv::core::Mat::new_rows_cols_with_data(
-//         shape[0] * shape[2],
-//         shape[1],
-//         pytuple.get_item(1)?.extract::<&PyBytes>()?.as_bytes()
-//     )?.reshape(3, shape[0])?.try_clone()?.into())
-// }
-
-// // #[cfg(feature="opencv4")]
-// pub fn pyany_to_mat(py: Python, object: &PyAny) -> JuizResult<Capsule> {
-//     let py_app = r#"
-// import cv2
-// def to_tuple(mat):
-//     return (mat.shape, mat.data.tobytes())
-//     "#;
-//     let symbol_name = "to_tuple";
-//     let module = PyModule::from_code_bound(py, &py_app, "", "").or_else(|e| { Err(anyhow!(e))})?;
-//     let func: Py<PyAny> = module.getattr(symbol_name)?.into();
-//     let result = func.call1(py, PyTuple::new_bound(py,[object]))?;
-//     //log::error!("pyany_to_mat, resultis {result:?}/{:}", result.to_string());
-//     pytuple_to_mat(result.extract::<&PyTuple>(py)?)
-// }
 
 pub fn pyany_to_value(value: &Bound<PyAny>) -> PyResult<Value> {
     if value.is_instance_of::<PyBool>() {

@@ -194,10 +194,6 @@ impl ExecutionContextHolder {
                 }))
             })
     }
-
-    // pub fn identifier(&self) -> &Identifier {
-    //     self.object_core.identifier()
-    // }
 }
 
 impl JuizObjectCoreHolder for ExecutionContextHolder {

@@ -3,8 +3,6 @@ use serde_json::Map;
 use std::{collections::HashMap, fs};
 use yaml_rust2::{yaml::Hash, Yaml, YamlLoader};
 
-// use hashlink::LinkedHashMap;
-
 fn yaml_to_value(yv: &Yaml) -> JuizResult<Value> {
     match yv {
         Yaml::Real(v) => Ok(jvalue!(v.parse::<f64>().or_else(|_| {
@@ -48,7 +46,6 @@ fn yaml_array_to_value(vec_yaml: &Vec<Yaml>) -> JuizResult<Value> {
 }
 
 fn yaml_vec_to_value(yv: Vec<Yaml>) -> JuizResult<Value> {
-    // println!("yaml_to_value({yv:?}) called");
     if yv.len() == 1 {
         return yaml_to_value(yv.get(0).unwrap());
     } else if yv.len() == 0 {

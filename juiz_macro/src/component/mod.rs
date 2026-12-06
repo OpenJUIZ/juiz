@@ -22,7 +22,6 @@ pub(crate) fn juiz_component_manifest_inner(attr: TokenStream) -> TokenStream {
     let token_stream: TokenStream = quote! {
         #[no_mangle]
         pub unsafe extern "Rust" fn component_manifest() -> ComponentManifest {
-            //env_logger::init();
             let mut manif = ComponentManifest::new(#component_name);
         }
     }
@@ -62,14 +61,11 @@ pub(crate) fn juiz_component_manifest_inner(attr: TokenStream) -> TokenStream {
         None => Map::new(),
     };
     for (cont_name, cont_proc_list) in cont_attrs.iter() {
-        // let cont_name = cont_name.as_str().unwrap();
-        //println!("cont: {}", cont_name);
         let cont_manif_function_ident = format_ident!("{}_manifest", cont_name);
         let cont_manif_ident = format_ident!("{}_cont_manif", cont_name);
         let mut token_stream = quote! {
             let mut #cont_manif_ident = #cont_manif_function_ident();
         };
-        // item_fn.block.stmts.push(parse_macro_input!(token_stream01 as Stmt));
 
         let cont_proc_attrs: Vec<Value> = match cont_proc_list.as_array() {
             Some(arr) => arr.clone(),
@@ -80,16 +76,11 @@ pub(crate) fn juiz_component_manifest_inner(attr: TokenStream) -> TokenStream {
         for proc_attr in cont_proc_attrs.iter() {
             let proc_name = proc_attr.as_str().unwrap();
             let process_manif_function_ident = format_ident!("{}_manifest", proc_name);
-            //println!("proc:{}", proc_name);
             let token_stream02 = quote! {
-                //println!("cont_manif.add_process(proc_name)");
                 #cont_manif_ident = #cont_manif_ident.add_process(#process_manif_function_ident());
                 //
             };
-            //println!("token_stream02:{}", token_stream02.to_string());
-            //item_fn.block.stmts.push(parse_macro_input!(token_stream02 as Stmt));
             token_stream = quote! {
-
                 #token_stream
                 #token_stream02
             };
@@ -105,7 +96,6 @@ pub(crate) fn juiz_component_manifest_inner(attr: TokenStream) -> TokenStream {
             }
         }
         .into();
-        // "token_stream_asm: {}", token_stream_asm.to_string());
         item_fn
             .block
             .stmts
@@ -136,8 +126,6 @@ pub(crate) fn juiz_component_manifest_inner(attr: TokenStream) -> TokenStream {
 
         #item_fn
     };
-
-    // println!("{}", ts.to_string());
 
     ts.into()
 }

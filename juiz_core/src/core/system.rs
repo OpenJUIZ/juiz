@@ -46,7 +46,6 @@ const STOP_SIGNALS: &[i32] = &[
 /// (docs/spec/app-package.md §10.2)
 pub type SubsystemCheckFunctionType = dyn Fn(&System, &Value) -> JuizResult<()>;
 
-#[allow(dead_code)]
 pub struct System {
     core: ObjectCore,
     core_broker: CoreBrokerPtr,
@@ -106,7 +105,6 @@ impl System {
         let store = SystemStorePtr::new(SystemStore::new());
         Ok(System {
             core: ObjectCore::create(JuizObjectClass::System("System"), "system", "system"),
-            //manifest: updated_manifest.clone(),
             core_broker: CoreBrokerPtr::new(CoreBroker::new(updated_manifest, store.clone())?),
             sleep_time: time::Duration::from_millis(100),
             store,
@@ -237,26 +235,6 @@ impl System {
         self.working_dir.clone()
     }
 
-    // pub fn any_process_from_typename_and_name(&self, type_name: &str, name: &str) -> JuizResult<ProcessPtr> {
-    //     let result = self.process_from_typename_and_name(type_name, name);
-    //     if result.is_ok() {
-    //         return result;
-    //     }
-    //     self.container_process_from_typename_and_name(type_name, name)
-    // }
-
-    // pub fn process_proxy(&self, id: &Identifier) -> JuizResult<ProcessPtr> {
-    //     self.core_broker.lock_mut()?.process_proxy_from_identifier(id)
-    // }
-
-    // pub fn container_process_proxy(&self, id: &Identifier) -> JuizResult<ProcessPtr> {
-    //     self.core_broker.lock_mut()?.container_process_proxy_from_identifier(id)
-    // }
-
-    // pub fn ec_proxy(&self, id: &Identifier) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
-    //     self.core_broker.lock_mut()?.ec_proxy_from_identifier(id)
-    // }
-
     pub fn setup(mut self) -> JuizResult<Self> {
         log::trace!("【呼出】System::setup()");
         let manifest_copied = self.core_broker().lock()?.worker().manifest();
@@ -271,7 +249,6 @@ impl System {
             }
         }
         let option = self.get_opt();
-        //log::info!("option: {option:}");
         let _ = when_contains_do_mut(&manifest_copied, "plugins", |v| {
             system_builder::setup_plugins(&mut self, v, &option)
                 .context("system_builder::setup_plugins in System::setup() failed")
@@ -352,7 +329,6 @@ impl System {
                     .iter()
                     .map(|(type_name, broker)| {
                         log::debug!("ブローカ({type_name:})を開始します。");
-                        //store.register_broker(broker.clone());
                         let p = match broker.lock_mut() {
                             Ok(mut b) => {
                                 b.start()?;
@@ -394,7 +370,6 @@ impl System {
 
     pub fn wait_brokers_started(&self) -> JuizResult<()> {
         log::trace!("【呼出】wait_brokers_started()");
-        // std::thread::sleep(Duration::from_secs_f64(3.0));
         Ok(())
     }
 
@@ -493,7 +468,6 @@ impl System {
     /// set_spin_callback で設定した関数 (main_loop_ec が使う) を 1 回呼ぶ。
     ///
     pub fn spin(&mut self) -> () {
-        // log::debug!("System::spin() called");
         if self.spin_callback.is_some() {
             // spin の関数は main_loop_ec が置いたもの。EC の下の Process の span は EC の周期の span の中だけで作る (telemetry.md §6.5)
             let _ec = crate::telemetry::ec_scope();
@@ -509,7 +483,6 @@ impl System {
             self.cleanup()?;
             return Err(e);
         }
-        // self.setup().context("System::setup() in System::run() failed.")?;
         self.wait_for_signal()
             .context("System::wait_for_signal() in System::run() failed.")?;
         self.stop()?;
@@ -523,7 +496,6 @@ impl System {
         func: impl FnOnce(&mut System) -> JuizResult<()>,
     ) -> JuizResult<()> {
         log::trace!("【呼出】System::run_and_do()");
-        // self.setup().context("System::setup() in System::run_and_do() failed.")?;
         log::info!(
             "【run_and_do】Juizシステム({})スタートしました。",
             self.store.uuid()?
@@ -547,23 +519,16 @@ impl System {
         func: impl FnOnce(&mut System) -> JuizResult<()>,
     ) -> JuizResult<()> {
         log::trace!("【呼出】System::run_and_do_once()");
-        // self.setup().context("System::setup() in System::run_and_do_once() failed.")?;
         log::info!(
             "【run_and_do_once】Juizシステム({})スタートしました。",
             self.store.uuid()?
         );
         (func)(self).context("User function passed for System::run_and_do_once() failed.")?;
-        //self.wait_for_signal().context("System::wait_for_signal() in System::run_and_do() failed.")?;
         self.stop()?;
         log::debug!("【終了】System::run_and_do_once()");
         self.cleanup()?;
         Ok(())
     }
-
-    // pub fn broker_proxy(&self, manifest: &Value, create_when_not_found: bool) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
-    //     log::trace!("System::broker_proxy({}) called", manifest);
-    //     self.core_broker.lock_mut()?.broker_proxy_from_manifest(manifest, create_when_not_found)
-    // }
 
     /// type_name のブローカーのファクトリが登録済みか
     pub fn has_broker_factory(&self, type_name: &str) -> JuizResult<bool> {
@@ -648,18 +613,10 @@ impl System {
             .create_broker(&manifest)
             .context("BrokerFactoriesWrapper.create_broker() failed in System::create_broker()")?;
         self.register_broker(b)
-        //        Ok(b)
     }
 
     pub(crate) fn register_broker(&self, broker: BrokerPtr) -> JuizResult<BrokerPtr> {
-        //let type_name = broker.lock()?.type_name().to_owned();
-        //log::info!("System::register_broker(type_name={type_name:}) called");
-        //self.store.lock_mut()?.brokers.insert(type_name.clone(), broker.clone());
-        //let p: Value  = broker.lock()?.profile_full()?.try_into()?;
         self.store.lock_mut()?.register_broker(broker)
-        //log::info!(" - profile: {p}");
-        //self.core_broker().lock_mut()?.worker_mut().store_mut().register_broker_manifest(type_name.as_str(), p)?;
-        //Ok(broker)
     }
 
     pub fn create_broker_proxy(
@@ -670,7 +627,6 @@ impl System {
         if let Ok(type_name) = obj_get_str(manifest, "type_name") {
             self.load_installed_broker_factory(type_name)?;
         }
-        //self.core_broker().lock_mut().cre
         let bp = self
             .core_broker()
             .lock()?
@@ -715,7 +671,6 @@ impl System {
                 let Some(via) = plan.via_for(&*juiz_borrow(proxy)?) else {
                     continue;
                 };
-                // log::trace!("process_list for proxy ()");
                 log::debug!("BrokerProxyに対してprocess_listを試みます。");
                 for v in walk::with_via(&via, || juiz_borrow(proxy)?.process_list(recursive, None))?.iter() {
                     log::debug!(" - {v} が追加されます");
@@ -829,16 +784,6 @@ impl System {
         log::debug!("ids: {local_ecs:?}");
         return Ok(local_ecs);
     }
-
-    //
-    // pub fn ec_from_id(&self, id: &Identifier) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
-    //     log::trace!("System::ec_from_id(id={id:}) called");
-    //     let s = IdentifierStruct::try_from(id.clone()).unwrap();
-    //     if s.broker_type_name == "core" {
-    //         return self.core_broker().lock()?.worker().store().ecs.get(id);
-    //     }
-    //     self.ec_proxy(id)
-    // }
 }
 
 fn param_map(juiz_homepath: PathBuf) -> HashMap<&'static str, String> {

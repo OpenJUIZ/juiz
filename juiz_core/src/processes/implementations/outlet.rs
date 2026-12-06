@@ -31,16 +31,6 @@ impl Outlet {
         }
     }
 
-    // pub fn use_memo(&self) -> bool {
-    //     self.use_memo
-    // }
-    #[allow(unused)]
-    pub fn profile_full(&self) -> JuizResult<Value> {
-        Ok(jvalue!({
-            "destination_connections": self.destination_connections.iter().map(| (_name, dc) | -> Value { dc.profile().into() }).collect::<Vec<Value>>()
-        }).into())
-    }
-
     /// コネクションを足す。キーはコネクションの識別子なので、同じ名前の引数へ別々の Process に
     /// つないでも上書きしない (今までは引数名がキーで、Topic の subscribe 側が 1 つしか残らなかった、issue #193)
     pub(crate) fn insert(&mut self, con: Box<dyn DestinationConnection + 'static>) -> () {
@@ -74,24 +64,6 @@ impl Outlet {
     pub(crate) fn memo(&self) -> CapsulePtr {
         self.output_memo.clone() //.borrow()
     }
-
-    #[allow(dead_code)]
-    pub(crate) fn memo_mut(&self) -> CapsulePtr {
-        self.output_memo.clone() //borrow_mut()
-    }
-    /*
-    pub(crate) fn is_buffer_empty(&self) -> JuizResult<bool> {
-        Ok(self.output_memo.borrow().get_value()?.is_null())
-    }
-
-    pub(crate) fn get_value(&self) -> JuizResult<&Value> {
-        self.output_memo.borrow().get_value()
-    }
-
-    pub(crate) fn get_value_mut(&mut self) -> JuizResult<&mut Value> {
-        self.output_memo.borrow().get_value_mut()
-    }
-    */
 
     /// 出力バッファー (memo) にデータを書き込む
     pub(crate) fn set_value(&self, capsule: CapsulePtr) -> CapsulePtr {

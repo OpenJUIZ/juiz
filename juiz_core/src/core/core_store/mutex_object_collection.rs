@@ -14,7 +14,6 @@ where
     name: String,
     factories: HashMap<String, Arc<Mutex<TF>>>,
     objects: HashMap<Identifier, Arc<Mutex<T>>>,
-    //objects: Rc<RefCell<HashMap<Identifier, Arc<Mutex<T>>>>>,
 }
 
 impl<T, TF> MutexObjectCollection<T, TF>
@@ -183,14 +182,6 @@ where
         let mut prof = jvalue!([]);
         let o_array = get_array_mut(&mut prof)?;
         self.objects.iter().for_each(|(identifier, _arc_obj)| {
-            /*match juiz_lock(&arc_obj) {
-                Err(e) => {
-                    o_array.push(jvalue!(format!("Err({})", e)));
-                },
-                Ok(_p) => {
-                    o_array.push(jvalue!(identifier));
-                }
-            }*/
             o_array.push(jvalue!(identifier));
         });
         Ok(prof)

@@ -29,11 +29,8 @@ mod cross_system;
 mod models;
 pub(crate) use cross_system::remote_container_id;
 
-#[allow(unused)]
-// #[derive(Debug)]
 pub struct CoreBroker {
     core: ObjectCore,
-    manifest: Value,
     worker: CoreWorker,
     /// マスターシステム。星形につなぐと 1 つの System が複数の master を持つ (issue #478)
     master_system_proxies: Vec<SubSystemProxy>,
@@ -238,10 +235,12 @@ impl CoreBroker {
 
     pub fn new(manifest: Value, system_store: SystemStorePtr) -> JuizResult<CoreBroker> {
         let uuid = system_store.uuid()?;
+        let worker = CoreWorker::new(uuid, manifest.clone());
+        let core = ObjectCore::create(JuizObjectClass::BrokerProxy("CoreBroker"), "core", "core");
+        check_corebroker_manifest(manifest)?;
         Ok(CoreBroker {
-            worker: CoreWorker::new(uuid, manifest.clone()),
-            core: ObjectCore::create(JuizObjectClass::BrokerProxy("CoreBroker"), "core", "core"),
-            manifest: check_corebroker_manifest(manifest)?,
+            worker,
+            core,
             master_system_proxies: Vec::new(),
             subsystem_proxies: Vec::new(),
             system_store,
@@ -411,7 +410,6 @@ impl CoreBroker {
 
     pub fn reserve_master_broker(&mut self, master_info: Value) -> JuizResult<bool> {
         log::trace!("reserve_master_broker({master_info:}) called");
-        // let broker_type = obj_get_str(&master_info, "broker_type");
         self.worker_mut().reserve_master_broker(master_info)
     }
 }
@@ -582,7 +580,6 @@ impl SystemBrokerProxy for CoreBroker {
                 })
                 .collect::<Vec<Value>>();
             entries.push(jvalue!({
-                //"path": ".",
                 "is_dir": true,
                 "path": std::env::current_dir()?.join(path_buf)
             }));
@@ -1119,7 +1116,6 @@ impl ProcessBrokerProxy for CoreBroker {
 
     fn process_execute(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】process_execute({id:})");
-        //let idstruct = IdentifierStruct::try_from(id.clone())?;
         if id.broker_type_name == "core" {
             self.worker()
                 .store()
@@ -1231,8 +1227,6 @@ impl ProcessBrokerProxy for CoreBroker {
     ) -> JuizResult<ConnectionProfile> {
         log::trace!("【呼出】process_notify_connected_from({connection_manifest_ref})");
         let connection_manifest = connection_manifest_ref.clone();
-        // connection_manifest.destination_process_id.broker_type_name = "core".to_owned();
-        // connection_manifest.destination_process_id.broker_name = "core".to_owned();
         let source_process = self.worker_mut().any_process_proxy_from_identifier(&connection_manifest.source_process_id, true).or_else(|e|{
             log::error!("【process_notify_connected_from】any_process_proxy_from_identifier(source={:})が失敗しました。エラー({e})", connection_manifest.source_process_id);
             Err(e)
@@ -1674,7 +1668,6 @@ impl TopicBrokerProxy for CoreBroker {
     fn topic_list(&self) -> JuizResult<Vec<TopicIdentifier>> {
         let mut ids = self.worker().store().topics_list_ids()?;
         if true {
-            //for (_, proxy ) in self.store().broker_proxies.objects().iter() {
             for ssp in self.subsystem_proxies.iter() {
                 let proxy = ssp.broker_proxy();
 
@@ -1751,7 +1744,6 @@ impl TopicBrokerProxy for CoreBroker {
             let uuid = opt_system_uuid.unwrap();
             self.find_subsystem_by_uuid(uuid)
         } else {
-            // log::trace!("topic_request_publish was NOT requested by subsystem.");
             None
         };
 
@@ -1853,8 +1845,6 @@ impl CoreBroker {
 
 impl ExecutionContextBrokerProxy for CoreBroker {
     fn ec_list(&self, recursive: bool) -> JuizResult<Value> {
-        //Ok(self.store().ecs.list_ids()?.into())
-
         let mut ids = self.worker().store().ecs.list_ids()?;
         let ids_arr = ids.as_array_mut().unwrap();
         if recursive {
@@ -1964,36 +1954,6 @@ impl ConnectionBrokerProxy for CoreBroker {
         self.worker_mut().destroy_connection(id)
     }
 }
-
-// fn check_if_both_side_is_on_same_host(source_id: Identifier, destination_id: Identifier) -> JuizResult<(Identifier, Identifier)> {
-//     log::trace!("check_if_both_side_is_on_same_host({source_id}, {destination_id}) called");
-//     let mut source_id_struct = IdentifierStruct::try_from(source_id)?;
-//     let mut destination_id_struct = IdentifierStruct::try_from(destination_id)?;
-//     if (source_id_struct.broker_name == destination_id_struct.broker_name) &&
-//         (source_id_struct.broker_type_name == destination_id_struct.broker_type_name) {
-//         source_id_struct.broker_name = "core".to_owned();
-//         source_id_struct.broker_type_name = "core".to_owned();
-//         destination_id_struct.broker_name = "core".to_owned();
-//         destination_id_struct.broker_type_name = "core".to_owned();
-//     }
-//     Ok((source_id_struct.to_identifier(), destination_id_struct.to_identifier()))
-// }
-
-// fn check_connection_source_destination(manifest: &Value) -> JuizResult<(Identifier, Identifier)> {
-//     let source = obj_get(manifest, "source")?;
-//     let destination = obj_get(manifest, "destination")?;
-
-//     let source_id_result = obj_get_str(source, "identifier");
-//     let destination_id_result = obj_get_str(destination, "identifier");
-
-//     // まずIDが両方ともあったら、brokerが同じものを指していたらcore/coreに直して接続する
-//     if source_id_result.is_ok() && destination_id_result.is_ok() {
-//         return check_if_both_side_is_on_same_host(source_id_result.unwrap().to_owned(), destination_id_result.unwrap().to_owned());
-//     }
-
-//     // IDがない場合はProcessかContainerProcessかが曖昧だが一旦Processで
-//     return Ok((id_from_manifest(source)?, id_from_manifest(destination)?))
-// }
 
 impl CompositeBrokerProxy for CoreBroker {
     fn composite_create(&mut self, manifest: &CompositeManifest) -> JuizResult<ProcessManifest> {

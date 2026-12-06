@@ -1,5 +1,4 @@
 use juiz_sdk::anyhow::anyhow;
-use std::any::Any;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use uuid::Uuid;
@@ -11,7 +10,6 @@ use crate::prelude::*;
 
 use super::CoreWorker;
 
-#[allow(unused)]
 pub struct SystemStore {
     pub broker_factories: HashMap<String, Arc<Mutex<BrokerFactoriesWrapper>>>,
     pub brokers: HashMap<String, BrokerPtr>,

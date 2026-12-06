@@ -212,7 +212,6 @@ impl JuizObjectPlugin {
             }
             JuizObjectPlugin::Cpp(p) => {
                 p.load_container_factory(working_dir, symbol_name, type_name_opt)
-                //Ok(Arc::new(Mutex::new(CppContainerFactoryImpl::new_with_manifest(p.clone(), container_profile)?)))
             }
         }
     }
@@ -231,7 +230,6 @@ impl JuizObjectPlugin {
             }
             JuizObjectPlugin::Cpp(p) => {
                 p.load_container_process_factory(working_dir, symbol_name, type_name_opt)
-                //Ok(Arc::new(Mutex::new(CppContainerProcessFactoryImpl::new_with_manifest(p.clone(), symbol_name, manifest)?)))
             }
         }
     }

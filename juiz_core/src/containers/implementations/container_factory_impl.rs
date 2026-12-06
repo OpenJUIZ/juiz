@@ -9,7 +9,6 @@ pub type ContainerConstructor = dyn Fn(ContainerManifest, CapsuleMap) -> JuizRes
 pub struct ContainerFactoryImpl {
     core: ObjectCore,
     manifest: ContainerManifest,
-    // constructor: Arc<ContainerConstructFunctionTrait<T>>,
     binded_container_constructor: Arc<ContainerConstructor>,
 }
 
@@ -25,18 +24,9 @@ impl ContainerFactoryImpl {
                 manifest.type_name.clone().as_str(),
             ),
             manifest,
-            // constructor: Arc::new(constructor),
             binded_container_constructor: constructor,
         })
     }
-
-    // fn apply_default_manifest(&self, manifest: Value) -> Result<Value, JuizError> {
-    //     let mut new_manifest = self.manifest.clone();
-    //     for (k, v) in manifest.as_object().unwrap().iter() {
-    //         new_manifest.as_object_mut().unwrap().insert(k.to_owned(), v.clone());
-    //     }
-    //     return Ok(new_manifest);
-    // }
 }
 
 impl JuizObjectCoreHolder for ContainerFactoryImpl {
@@ -83,9 +73,7 @@ impl ContainerFactory for ContainerFactoryImpl {
         if args.get("name").is_err() {
             args.insert("name".to_owned(), jvalue!(name).into());
         }
-        //println!("create_container");
         // ここでデフォルトを与えていく
-        // println!("manifest========{:?}", self.manifest);
         for arg in self.manifest.arguments.iter() {
             match args.get(arg.name.as_str()) {
                 Ok(_) => {}

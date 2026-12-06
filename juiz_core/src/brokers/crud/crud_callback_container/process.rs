@@ -17,7 +17,6 @@ pub(crate) fn create_create_callbacks() -> CallbackContainerType {
         let profile: ProcessProfile = cb.lock_mut()?.process_create(&manifest)?;
         Ok(serde_json::to_value(profile)?.into())
     });
-    // create_cb_container.insert("process", process_callbacks);
     process_callbacks
 }
 
@@ -83,8 +82,6 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
                 .collect::<serde_json::Result<Value>>()?,
         )
         .into())
-
-        // Ok(Value::from(profiles.into_iter().map(|id| { serde_json::to_value(id) }).collect::<serde_json::Result<Value>>()?).into())
     });
     proc_cbs.insert("openapi_spec", |cb, args| {
         log::debug!("[READ  ] process/openapi_spec");

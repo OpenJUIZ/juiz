@@ -13,8 +13,6 @@ use super::connection_type::ConnectionType;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ConnectionManifest {
-    // pub identifier: Option<String>,
-    // pub identifier: Option<ConnectionIdentifier>,
     pub connection_type: ConnectionType,
     pub source_process_id: ProcessIdentifier,
     pub destination_process_id: ProcessIdentifier,
@@ -45,9 +43,6 @@ impl Into<Value> for ConnectionManifest {
         if let Some(case) = self.case {
             map.insert("case".to_owned(), case.into());
         }
-        //if self.identifier.is_some() {
-        //    map.insert("identifier".to_owned(), self.identifier.unwrap().into());
-        //}
         map.into()
     }
 }
@@ -64,7 +59,6 @@ impl TryFrom<CapsuleMap> for ConnectionManifest {
 
         Ok(ConnectionManifest {
             connection_type: value.get_str("connection_type")?.as_str().try_into()?,
-            //identifier: value.get_str("identifier").ok(),
             source_process_id,
             destination_process_id,
             arg_name: value.get_str("arg_name")?,

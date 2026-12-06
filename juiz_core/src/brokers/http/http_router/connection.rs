@@ -12,8 +12,6 @@ use utoipa::ToSchema;
 pub struct IdentifierManifest {
     // Identifier
     identifier: String,
-    //type_name: String,
-    //name: String,
 }
 
 #[allow(dead_code)]

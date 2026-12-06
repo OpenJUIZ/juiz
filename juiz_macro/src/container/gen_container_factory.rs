@@ -46,7 +46,6 @@ pub(crate) fn component_factory_tokenstream(
 
         #[no_mangle]
         pub unsafe extern "Rust" fn #factory_name_ident() -> JuizResult<ContainerFactoryStruct> {
-            // env_logger::init();
             Ok(juiz_sdk::factory::container_factory(#manifest_function_name_ident(), #function_ident))
         }
     }.into()

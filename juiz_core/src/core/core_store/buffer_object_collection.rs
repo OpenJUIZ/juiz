@@ -147,14 +147,6 @@ where
         self.read_objects()
             .iter()
             .for_each(|(identifier, _arc_obj)| {
-                /*match juiz_lock(&arc_obj) {
-                    Err(e) => {
-                        o_array.push(jvalue!(format!("Err({})", e)));
-                    },
-                    Ok(_p) => {
-                        o_array.push(jvalue!(identifier));
-                    }
-                }*/
                 o_array.push(jvalue!(identifier));
             });
         Ok(prof)

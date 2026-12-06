@@ -4,7 +4,6 @@ use crate::processes::ProcessBodyFunctionTrait;
 use std::cell::RefCell;
 use std::sync::Arc;
 
-#[allow(dead_code)]
 pub struct ProcessFactoryWrapper {
     core: ObjectCore,
     process_factory: ProcessFactoryPtr,

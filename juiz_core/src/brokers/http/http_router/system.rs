@@ -2,7 +2,7 @@ use juiz_sdk::value::jvalue;
 use utoipa::OpenApi;
 
 use super::{FullQuery, IdentifierQuery, PathQuery, RecursiveQuery, Value};
-use axum::{extract::Query, response::IntoResponse, Json};
+use axum::{extract::Query, Json};
 
 #[allow(unused)]
 #[utoipa::path(
@@ -131,7 +131,6 @@ pub fn system_openapi_handler() -> Json<juiz_sdk::serde_json::Value> {
                 }
             }
         }
-
     }))
 }
 

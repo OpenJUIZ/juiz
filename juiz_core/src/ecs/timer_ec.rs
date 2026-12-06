@@ -35,6 +35,7 @@ impl TimerEC {
         })))
     }
 
+    #[cfg(test)]
     pub fn period(&self) -> Duration {
         self.period
     }

@@ -3,8 +3,6 @@ mod process_factory;
 
 pub(crate) use implementations::{
     ProcessFactoryImpl,
-    // process_from_clousure_new_with_class_name,
-    // process_from_clousure,
     ProcessFactoryWrapper,
 };
 pub use juiz_sdk::processes::ProcessPtr;
@@ -16,7 +14,6 @@ pub use implementations::{
     CompositeChildFactory,
     CompositeProcessFactory,
     ProcessProxy,
-    // process_new,
 };
 
 use crate::prelude::*;

@@ -199,9 +199,9 @@ pub enum SharedRing {}
 pub struct TopicSharedMemory {
     pub config: SharedMemoryConfig,
     stats: Arc<SharedMemoryStats>,
-    #[allow(unused)]
+    #[cfg_attr(not(feature = "ipc-broker"), allow(dead_code))]
     ring: std::sync::Mutex<Option<Arc<SharedRing>>>,
-    #[allow(unused)]
+    #[cfg_attr(not(feature = "ipc-broker"), allow(dead_code))]
     warned_fallback: AtomicBool,
 }
 

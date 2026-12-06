@@ -5,7 +5,6 @@ mod container_process_factory_impl;
 mod container_process_factory_wrapper;
 mod container_process_ptr;
 mod container_proxy;
-mod container_stack_factory;
 
 use std::sync::Arc;
 

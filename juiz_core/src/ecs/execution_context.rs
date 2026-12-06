@@ -4,10 +4,6 @@ use crate::prelude::*;
 
 use super::execution_context_core::ExecutionContextCore;
 
-// pub trait ECServiceFunction : Fn()->JuizResult<()> + Send + Sync {
-
-// }
-
 pub trait ExecutionContext: Send + Sync {
     fn name(&self) -> &str;
 
