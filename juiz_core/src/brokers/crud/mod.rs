@@ -1,6 +1,7 @@
 pub mod crud_broker;
 pub mod crud_broker_holder;
 pub mod crud_broker_proxy;
+pub(crate) mod api;
 mod crud_callback_container;
 pub mod localize_identifier;
 pub(crate) mod master_broker_name;

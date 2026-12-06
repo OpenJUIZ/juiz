@@ -14,15 +14,14 @@ use juiz_sdk::{anyhow::anyhow, log, prelude::*};
 use crate::naming::peers::{connected_registrations, peers_of_manifest};
 use crate::naming::{find_candidates, list_all, LanLookup, ListedRegistration, NameQuery, Place};
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 
 fn is_true(v: Option<&String>) -> bool {
     v.is_some_and(|v| matches!(v.as_str(), "true" | "1" | "yes"))
 }
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("list", |cb, args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::NAMING_LIST, |cb, args| {
         log::debug!("[READ  ] naming/list called");
         let lan = is_true(args.get_param("lan"));
         let connected = is_true(args.get_param("connected"));
@@ -67,7 +66,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         }
         Ok(jvalue!(v).into())
     });
-    cbs.insert("resolve", |cb, args| {
+    t.on(&api::NAMING_RESOLVE, |cb, args| {
         log::debug!("[READ  ] naming/resolve called");
         let name = args.get_param("name").cloned().ok_or_else(|| {
             anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -99,5 +98,4 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             .collect();
         Ok(jvalue!(v).into())
     });
-    cbs
 }

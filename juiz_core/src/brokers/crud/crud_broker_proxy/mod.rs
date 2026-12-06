@@ -6,6 +6,8 @@ use std::{
     },
 };
 
+use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
+use juiz_sdk::manifests::{PoseListenerManifest, TransformManifest};
 use juiz_sdk::{
     anyhow::anyhow,
     connection_identifier::ConnectionIdentifier,
@@ -15,20 +17,19 @@ use juiz_sdk::{
     process_identifier::ProcessIdentifier,
     topic_identifier::TopicIdentifier,
 };
-use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
-use juiz_sdk::manifests::{PoseListenerManifest, TransformManifest};
 use uuid::Uuid;
 
 use crate::brokers::{
     broker_proxy::{
         BrokerBrokerProxy, CompositeBrokerProxy, ConnectionBrokerProxy, ContainerBrokerProxy,
-        TransformationsBrokerProxy, TypeBrokerProxy,
         ContainerProcessBrokerProxy, ExecutionContextBrokerProxy, ProcessBrokerProxy,
-        SystemBrokerProxy,
+        SystemBrokerProxy, TransformationsBrokerProxy, TypeBrokerProxy,
     },
     BrokerProxy,
 };
 use crate::{brokers::broker_proxy::TopicBrokerProxy, prelude::*};
+
+use super::api::{self, ApiSpec, CrudOp};
 
 pub trait CRUDBrokerProxy: Send + Sync {
     fn create(
@@ -71,7 +72,9 @@ pub trait CRUDBrokerProxy: Send + Sync {
         _push: &crate::topics::shared_memory::SharedPush,
         _param: HashMap<String, String>,
     ) -> JuizResult<()> {
-        Err(anyhow!("topic_push_shared is not supported by this broker proxy"))
+        Err(anyhow!(
+            "topic_push_shared is not supported by this broker proxy"
+        ))
     }
 }
 
@@ -91,6 +94,18 @@ fn capsule_value(capsule: CapsulePtr) -> JuizResult<Value> {
     capsule.extract_value()
 }
 
+/// 表の行と要求が合っているか (デバッグビルドだけ)
+fn check_request(api: &ApiSpec, op: CrudOp, param: &HashMap<String, String>) {
+    debug_assert_eq!(api.op, op, "{} is not a {} API", api.path(), op.as_str());
+    debug_assert!(
+        param.keys().all(|k| api.accepts_param(k)),
+        "{} does not take params {:?} (table: {:?})",
+        api.path(),
+        param.keys().collect::<Vec<_>>(),
+        api.params
+    );
+}
+
 fn param(param_map: &[(&str, &str)]) -> HashMap<String, String> {
     let mut map: HashMap<String, String> = HashMap::new();
     for (k, v) in param_map.iter() {
@@ -99,32 +114,78 @@ fn param(param_map: &[(&str, &str)]) -> HashMap<String, String> {
     map
 }
 
-fn topic_param(param_map: &[(&str, &str)]) -> HashMap<String, String> {
-    let mut map: HashMap<String, String> = HashMap::new();
-    for (k, v) in param_map.iter() {
-        map.insert((*k).to_owned(), (*v).to_owned());
-    }
-    map
-}
-
 impl CRUDBrokerProxyHolder {
-    /// `<class_name>/profile` を読む。相手が古い juiz で `profile` が無ければ `profile_full` を呼び直す
+    /// 表の行 `api` の `profile` を読む。相手が古い juiz で `profile` が無ければ `profile_full` を呼び直す
     /// (docs/spec/manifest-profile.md §7 の 4)。古いと分かった相手には、以後はじめから `profile_full` を呼ぶ
     fn read_profile(
         &self,
-        class_name: &str,
+        api: &'static ApiSpec,
         param: HashMap<String, String>,
     ) -> JuizResult<CapsulePtr> {
+        debug_assert_eq!(
+            api.function,
+            "profile",
+            "{} is not a profile API",
+            api.path()
+        );
         if !self.legacy_profile.load(Ordering::Relaxed) {
-            match self.broker.read(class_name, "profile", param.clone()) {
+            match self.send_read(api, param.clone()) {
                 Err(e) if crate::brokers::broker_proxy::is_function_not_found(&e) => {
-                    log::debug!("{class_name}/profile is not found. Falling back to {class_name}/profile_full");
+                    log::debug!(
+                        "{}/profile is not found. Falling back to {}/{}",
+                        api.class,
+                        api.class,
+                        api::LEGACY_PROFILE_FUNCTION
+                    );
                     self.legacy_profile.store(true, Ordering::Relaxed);
                 }
                 r => return r,
             }
         }
-        self.broker.read(class_name, "profile_full", param)
+        self.broker
+            .read(api.class, api::LEGACY_PROFILE_FUNCTION, param)
+    }
+
+    // ---- 表の行で要求を送る (issue #746) ----
+    // クラス名・関数名は表 (`brokers::crud::api`) から取る。種類が違う行を渡したり、表に無い
+    // パラメータを付けたりしたら、デバッグビルドでは止める (テストで表とのずれに気づくため)
+
+    fn send_create(
+        &self,
+        api: &'static ApiSpec,
+        payload: Value,
+        param: HashMap<String, String>,
+    ) -> JuizResult<CapsulePtr> {
+        check_request(api, CrudOp::Create, &param);
+        self.broker.create(api.class, api.function, payload, param)
+    }
+
+    fn send_read(
+        &self,
+        api: &'static ApiSpec,
+        param: HashMap<String, String>,
+    ) -> JuizResult<CapsulePtr> {
+        check_request(api, CrudOp::Read, &param);
+        self.broker.read(api.class, api.function, param)
+    }
+
+    fn send_update(
+        &self,
+        api: &'static ApiSpec,
+        args: CapsuleMap,
+        param: HashMap<String, String>,
+    ) -> JuizResult<CapsulePtr> {
+        check_request(api, CrudOp::Update, &param);
+        self.broker.update(api.class, api.function, args, param)
+    }
+
+    fn send_delete(
+        &self,
+        api: &'static ApiSpec,
+        param: HashMap<String, String>,
+    ) -> JuizResult<CapsulePtr> {
+        check_request(api, CrudOp::Delete, &param);
+        self.broker.delete(api.class, api.function, param)
     }
 
     pub fn new(
@@ -226,14 +287,13 @@ impl JuizObjectCoreHolder for CRUDBrokerProxyHolder {
     }
 }
 
-impl JuizObject for CRUDBrokerProxyHolder {
-}
+impl JuizObject for CRUDBrokerProxyHolder {}
 
 impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
     fn container_process_profile(&self, id: &ProcessIdentifier) -> JuizResult<ProcessProfile> {
         log::trace!("【呼出】container_process_profile({id})");
         let result = capsule_value(self.modify_profile(self.read_profile(
-            "container_process",
+            &api::CONTAINER_PROCESS_PROFILE,
             param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
         )?)?);
         log::trace!("CRUDBrokerProxy.container_process_profile({id}) = {result:?}");
@@ -247,9 +307,10 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
     ) -> JuizResult<Vec<ProcessIdentifier>> {
         log::trace!("【呼出】container_process_list({recursive})");
         // 通ってきた System も送る (issue #559)
-        let param: HashMap<String, String> =
-            crate::brokers::walk::list_params(recursive).into_iter().collect();
-        let v = self.broker.read("container_process", "list", param)?;
+        let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
+            .into_iter()
+            .collect();
+        let v = self.send_read(&api::CONTAINER_PROCESS_LIST, param)?;
         log::debug!("CRUDBrokerProxyHolder::container_process_list() = {v:?}");
         let array_value = v
             .extract_value()?
@@ -272,9 +333,8 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】container_process_call({id}, {args})");
-        self.broker.update(
-            "container_process",
-            "call",
+        self.send_update(
+            &api::CONTAINER_PROCESS_CALL,
             args,
             param(&[("identifier", id.to_string().as_str())]),
         )
@@ -286,9 +346,8 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】container_process_call_partial({id}, {args})");
-        self.broker.update(
-            "container_process",
-            "call_partial",
+        self.send_update(
+            &api::CONTAINER_PROCESS_CALL_PARTIAL,
             args,
             param(&[("identifier", id.to_string().as_str())]),
         )
@@ -296,9 +355,8 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
 
     fn container_process_execute(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
         log::trace!("【呼出】container_process_execute({id})");
-        self.broker.update(
-            "container_process",
-            "execute",
+        self.send_update(
+            &api::CONTAINER_PROCESS_EXECUTE,
             CapsuleMap::new(),
             param(&[("identifier", id.to_string().as_str())]),
         )
@@ -310,9 +368,8 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
         manifest: &juiz_sdk::manifests::ProcessManifest,
     ) -> Result<ProcessProfile, juiz_sdk::anyhow::Error> {
         log::trace!("【呼出】container_process_create({container_id}, {manifest})");
-        let value = capsule_value(self.broker.create(
-            "container_process",
-            "create",
+        let value = capsule_value(self.send_create(
+            &api::CONTAINER_PROCESS_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             param(&[("identifier", container_id.to_string().as_str())]),
         )?)?;
@@ -324,9 +381,8 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
         identifier: &ProcessIdentifier,
     ) -> Result<ProcessProfile, juiz_sdk::anyhow::Error> {
         log::trace!("【呼出】container_process_destroy({identifier})");
-        let value = capsule_value(self.broker.delete(
-            "container_process",
-            "destroy",
+        let value = capsule_value(self.send_delete(
+            &api::CONTAINER_PROCESS_DESTROY,
             param(&[("identifier", identifier.to_string().as_str())]),
         )?)?;
         Ok(serde_json::from_value(value)?)
@@ -341,9 +397,8 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
         let mut map = CapsuleMap::new();
         map.insert("arg_name".to_owned(), jvalue!(arg_name).into());
         map.insert("value".to_owned(), value);
-        self.broker.update(
-            "container_process",
-            "p_apply",
+        self.send_update(
+            &api::CONTAINER_PROCESS_P_APPLY,
             map,
             param(&[("identifier", id.to_string().as_str())]),
         )
@@ -352,52 +407,44 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
     fn container_process_openapi_spec(&self, identifier: &ProcessIdentifier) -> JuizResult<Value> {
         log::trace!("【呼出】container_process_openapi_spec({identifier})");
         capsule_value(
-            self.broker
-                .read(
-                    "container_process",
-                    "openapi_spec",
-                    param(&[(
-                        "identifier",
-                        Into::<String>::into(identifier.clone()).as_str(),
-                    )]),
-                )
-                .and_then(|v| {
-                    log::trace!("【完了】container_process_openapi_spec({identifier})");
-                    Ok(v)
-                })
-                .or_else(|e| {
-                    log::error!(
-                        "【エラー】container_process_openapi_spec({identifier})。エラーは ({e})"
-                    );
-                    Err(e)
-                })?,
+            self.send_read(
+                &api::CONTAINER_PROCESS_OPENAPI_SPEC,
+                param(&[(
+                    "identifier",
+                    Into::<String>::into(identifier.clone()).as_str(),
+                )]),
+            )
+            .and_then(|v| {
+                log::trace!("【完了】container_process_openapi_spec({identifier})");
+                Ok(v)
+            })
+            .or_else(|e| {
+                log::error!(
+                    "【エラー】container_process_openapi_spec({identifier})。エラーは ({e})"
+                );
+                Err(e)
+            })?,
         )
     }
 }
 
 impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
     fn container_model_info(&self, identifier: &str) -> JuizResult<Value> {
-        capsule_value(self.broker.read(
-            "container",
-            "model_info",
+        capsule_value(self.send_read(
+            &api::CONTAINER_MODEL_INFO,
             param(&[("identifier", identifier)]),
         )?)
     }
 
     fn container_model(&self, identifier: &str) -> JuizResult<Value> {
-        capsule_value(self.broker.read(
-            "container",
-            "model",
-            param(&[("identifier", identifier)]),
-        )?)
+        capsule_value(self.send_read(&api::CONTAINER_MODEL, param(&[("identifier", identifier)]))?)
     }
 
     fn container_set_model(&self, identifier: &str, model: &Value) -> JuizResult<Value> {
         let mut args = CapsuleMap::new();
         args.insert("model".to_owned(), model.clone().into());
-        capsule_value(self.broker.update(
-            "container",
-            "set_model",
+        capsule_value(self.send_update(
+            &api::CONTAINER_SET_MODEL,
             args,
             param(&[("identifier", identifier)]),
         )?)
@@ -405,7 +452,7 @@ impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
 
     fn container_profile(&self, id: &ContainerIdentifier) -> JuizResult<ContainerProfile> {
         let value = capsule_value(self.modify_profile(self.read_profile(
-            "container",
+            &api::CONTAINER_PROFILE,
             param(&[("identifier", id.to_string().as_str())]),
         )?)?)?;
         Ok(serde_json::from_value(value)?)
@@ -418,11 +465,11 @@ impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
     ) -> JuizResult<Vec<ContainerIdentifier>> {
         log::trace!("CRUDBrokerProxyHolder::container_list({recursive}) called");
         // 通ってきた System も送る (issue #559)
-        let param: HashMap<String, String> =
-            crate::brokers::walk::list_params(recursive).into_iter().collect();
+        let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
+            .into_iter()
+            .collect();
         let vs = self
-            .broker
-            .read("container", "list", param)?
+            .send_read(&api::CONTAINER_LIST, param)?
             .extract_value()?;
         log::debug!("CRUDBrokerProxyHolder::container_list() returns '{vs:?}'");
         Ok(vs
@@ -446,9 +493,8 @@ impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
             "__manifest__".to_owned(),
             serde_json::to_value(manifest)?.into(),
         );
-        let value = capsule_value(self.broker.create(
-            "container",
-            "create",
+        let value = capsule_value(self.send_create(
+            &api::CONTAINER_CREATE,
             args.try_into()?,
             HashMap::new(),
         )?)?;
@@ -459,9 +505,8 @@ impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
         &mut self,
         identifier: &ContainerIdentifier,
     ) -> JuizResult<ContainerProfile> {
-        let value = capsule_value(self.broker.delete(
-            "container",
-            "destroy",
+        let value = capsule_value(self.send_delete(
+            &api::CONTAINER_DESTROY,
             param(&[("identifier", identifier.to_string().as_str())]),
         )?)?;
         Ok(serde_json::from_value(value)?)
@@ -473,7 +518,7 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         log::info!("CRUDBrokerProxy.process_profile({id}) called");
         let id_str: String = id.clone().into();
         let result_value = capsule_value(self.modify_profile(self.read_profile(
-            "process",
+            &api::PROCESS_PROFILE,
             param(&[("identifier", id_str.as_str())]),
         )?)?)?;
         log::trace!("CRUDBrokerProxy.process_profile({id}) = {result_value:?}");
@@ -482,9 +527,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
 
     fn process_call(&self, id: &ProcessIdentifier, args: CapsuleMap) -> JuizResult<CapsulePtr> {
         let id_str: String = id.clone().into();
-        self.broker.update(
-            "process",
-            "call",
+        self.send_update(
+            &api::PROCESS_CALL,
             args,
             param(&[("identifier", id_str.as_str())]),
         )
@@ -496,9 +540,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         args: CapsuleMap,
     ) -> JuizResult<CapsulePtr> {
         let id_str: String = id.clone().into();
-        self.broker.update(
-            "process",
-            "call_partial",
+        self.send_update(
+            &api::PROCESS_CALL_PARTIAL,
             args,
             param(&[("identifier", id_str.as_str())]),
         )
@@ -506,9 +549,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
 
     fn process_execute(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
         let id_str: String = id.clone().into();
-        self.broker.update(
-            "process",
-            "execute",
+        self.send_update(
+            &api::PROCESS_EXECUTE,
             CapsuleMap::new(),
             param(&[("identifier", id_str.as_str())]),
         )
@@ -524,12 +566,10 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
             self.name()
         );
         // 通ってきた System も送る (issue #559)
-        let param: HashMap<String, String> =
-            crate::brokers::walk::list_params(recursive).into_iter().collect();
-        let v = self
-            .broker
-            .read("process", "list", param)?
-            .extract_value()?;
+        let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
+            .into_iter()
+            .collect();
+        let v = self.send_read(&api::PROCESS_LIST, param)?.extract_value()?;
         log::debug!("【process_list()】得られたプロセスのリストは{v:}");
         let v_array = v.as_array().ok_or(JuizError::InvalidArgumentError { message: format!("Invalid argument for crud_broker_proxy.process_list. Return value is not array.") })?.clone();
         Ok(v_array
@@ -550,9 +590,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         let cap = CapsulePtr::from(Into::<Value>::into(arg_name));
         cm.insert("arg_name".to_owned(), cap);
 
-        self.broker.update(
-            "process",
-            "push_by",
+        self.send_update(
+            &api::PROCESS_PUSH_BY,
             cm,
             param(&[("identifier", id.to_string().as_str())]),
         )
@@ -564,10 +603,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
     ) -> Result<ConnectionProfile, juiz_sdk::anyhow::Error> {
         log::trace!("process_try_connect_to({connection_manifest})が呼ばれました");
         let v: JuizResult<Value> = self
-            .broker
-            .update(
-                "process",
-                "try_connect_to",
+            .send_update(
+                &api::PROCESS_TRY_CONNECT_TO,
                 CapsuleMap::try_from(serde_json::to_value(connection_manifest)?)?,
                 HashMap::from([]),
             )?
@@ -581,10 +618,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         connection_manifest: &ConnectionManifest,
     ) -> Result<ConnectionProfile, juiz_sdk::anyhow::Error> {
         let v = self
-            .broker
-            .update(
-                "process",
-                "notify_connected_from",
+            .send_update(
+                &api::PROCESS_NOTIFY_CONNECTED_FROM,
                 CapsuleMap::try_from(serde_json::to_value(connection_manifest)?)?,
                 HashMap::from([]),
             )?
@@ -601,9 +636,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         let mut map = CapsuleMap::new();
         map.insert("arg_name".to_owned(), jvalue!(arg_name).into());
         map.insert("value".to_owned(), value);
-        self.broker.update(
-            "process",
-            "p_apply",
+        self.send_update(
+            &api::PROCESS_P_APPLY,
             map,
             param(&[("identifier", id.to_string().as_str())]),
         )
@@ -613,9 +647,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         &mut self,
         manifest: &ProcessManifest,
     ) -> Result<ProcessProfile, juiz_sdk::anyhow::Error> {
-        let v = capsule_value(self.broker.create(
-            "process",
-            "create",
+        let v = capsule_value(self.send_create(
+            &api::PROCESS_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             HashMap::new(),
         )?)?;
@@ -626,9 +659,8 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
         &mut self,
         identifier: &ProcessIdentifier,
     ) -> Result<ProcessProfile, juiz_sdk::anyhow::Error> {
-        let v = capsule_value(self.broker.delete(
-            "process",
-            "destroy",
+        let v = capsule_value(self.send_delete(
+            &api::PROCESS_DESTROY,
             param(&[("identifier", identifier.to_string().as_str())]),
         )?)?;
         Ok(serde_json::from_value(v)?)
@@ -637,30 +669,27 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
     fn process_openapi_spec(&self, id: &ProcessIdentifier) -> JuizResult<Value> {
         log::trace!("【呼出】process_openapi_spec({id})");
         capsule_value(
-            self.broker
-                .read(
-                    "process",
-                    "openapi_spec",
-                    param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
-                )
-                .and_then(|v| {
-                    log::trace!("【完了】process_openapi_spec({id})");
-                    Ok(v)
-                })
-                .or_else(|e| {
-                    log::error!("【エラー】process_openapi_spec({id})。エラーは ({e})");
-                    Err(e)
-                })?,
+            self.send_read(
+                &api::PROCESS_OPENAPI_SPEC,
+                param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
+            )
+            .and_then(|v| {
+                log::trace!("【完了】process_openapi_spec({id})");
+                Ok(v)
+            })
+            .or_else(|e| {
+                log::error!("【エラー】process_openapi_spec({id})。エラーは ({e})");
+                Err(e)
+            })?,
         )
     }
 }
 
 impl SystemBrokerProxy for CRUDBrokerProxyHolder {
     fn system_profile(&self) -> JuizResult<Value> {
-        capsule_value(self.modify_profile(self.read_profile(
-            "system",
-            HashMap::new(),
-        )?)?)
+        capsule_value(
+            self.modify_profile(self.read_profile(&api::SYSTEM_PROFILE, HashMap::new())?)?,
+        )
     }
 
     fn system_walk_via(&self, via: &[Uuid]) -> JuizResult<Value> {
@@ -668,7 +697,7 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
         if !via.is_empty() {
             param.insert("via".to_owned(), crate::topics::via_to_param(via));
         }
-        capsule_value(self.broker.read("system", "walk", param)?)
+        capsule_value(self.send_read(&api::SYSTEM_WALK, param)?)
     }
 
     fn system_profile_recursive_via(&self, via: &[Uuid]) -> JuizResult<Value> {
@@ -676,27 +705,27 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
         if !via.is_empty() {
             param.insert("via".to_owned(), crate::topics::via_to_param(via));
         }
-        capsule_value(self.modify_profile(self.read_profile("system", param)?)?)
+        capsule_value(self.modify_profile(self.read_profile(&api::SYSTEM_PROFILE, param)?)?)
     }
 
     fn system_filesystem_list(&self, path_buf: std::path::PathBuf) -> JuizResult<Value> {
-        capsule_value(self.read_profile(
-            "system",
-            HashMap::from([("path".to_owned(), path_buf.to_str().unwrap().to_owned())]),
-        )?)
+        // 以前は system/profile を読んでいた (issue #757)
+        let path = path_buf.to_str().ok_or_else(|| {
+            anyhow!(JuizError::InvalidArgumentError {
+                message: format!("path is not valid UTF-8: {path_buf:?}"),
+            })
+        })?;
+        capsule_value(self.send_read(&api::SYSTEM_FILESYSTEM_LIST, param(&[("path", path)]))?)
     }
 
     fn system_add_subsystem(&mut self, profile: Value) -> JuizResult<Value> {
         let mut cp = CapsuleMap::new();
         cp.insert("profile".to_owned(), profile.into());
-        capsule_value(
-            self.broker
-                .update("system", "add_subsystem", cp, HashMap::new())?,
-        )
+        capsule_value(self.send_update(&api::SYSTEM_ADD_SUBSYSTEM, cp, HashMap::new())?)
     }
 
     fn system_uuid(&self) -> JuizResult<Value> {
-        let v = self.broker.read("system", "uuid", HashMap::new())?;
+        let v = self.send_read(&api::SYSTEM_UUID, HashMap::new())?;
         log::trace!("system_uuid() returns {v:?}");
         return v.lock_as_str(|obj| jvalue!(obj));
     }
@@ -705,19 +734,13 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
         log::trace!("CRUDBroker::system_add_mastersystem(profile='{profile:}') called");
         let mut cp = CapsuleMap::new();
         cp.insert("profile".to_owned(), profile.into());
-        capsule_value(
-            self.broker
-                .update("system", "add_mastersystem", cp, HashMap::new())?,
-        )
+        capsule_value(self.send_update(&api::SYSTEM_ADD_MASTERSYSTEM, cp, HashMap::new())?)
     }
 
     fn system_remove_subsystem(&mut self, uuid: Uuid) -> JuizResult<Value> {
         let mut cp = CapsuleMap::new();
         cp.insert("uuid".to_owned(), jvalue!(uuid.to_string()).into());
-        capsule_value(
-            self.broker
-                .update("system", "remove_subsystem", cp, HashMap::new())?,
-        )
+        capsule_value(self.send_update(&api::SYSTEM_REMOVE_SUBSYSTEM, cp, HashMap::new())?)
     }
 
     fn system_load_process(&mut self, language: String, filepath: String) -> JuizResult<Value> {
@@ -730,10 +753,7 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
             "language".to_owned(),
             CapsulePtr::from(Value::from(language)),
         );
-        capsule_value(
-            self.broker
-                .update("system", "load_process", cp, HashMap::new())?,
-        )
+        capsule_value(self.send_update(&api::SYSTEM_LOAD_PROCESS, cp, HashMap::new())?)
     }
 
     fn system_load_container(&mut self, language: String, filepath: String) -> JuizResult<Value> {
@@ -746,10 +766,7 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
             "language".to_owned(),
             CapsulePtr::from(Value::from(language)),
         );
-        capsule_value(
-            self.broker
-                .update("system", "load_container", cp, HashMap::new())?,
-        )
+        capsule_value(self.send_update(&api::SYSTEM_LOAD_CONTAINER, cp, HashMap::new())?)
     }
 
     fn system_load_container_process(
@@ -766,12 +783,7 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
             "language".to_owned(),
             CapsulePtr::from(Value::from(language)),
         );
-        capsule_value(self.broker.update(
-            "system",
-            "load_container_process",
-            cp,
-            HashMap::new(),
-        )?)
+        capsule_value(self.send_update(&api::SYSTEM_LOAD_CONTAINER_PROCESS, cp, HashMap::new())?)
     }
 
     fn system_load_component(
@@ -789,10 +801,7 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
             CapsulePtr::from(Value::from(language)),
         );
         let v =
-            capsule_value(
-                self.broker
-                    .update("system", "load_component", cp, HashMap::new())?,
-            )?;
+            capsule_value(self.send_update(&api::SYSTEM_LOAD_COMPONENT, cp, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
     }
 }
@@ -803,18 +812,18 @@ impl BrokerBrokerProxy for CRUDBrokerProxyHolder {
         recursive: bool,
     ) -> Result<Vec<std::string::String>, juiz_sdk::anyhow::Error> {
         // 通ってきた System も送る (issue #559)
-        let param: HashMap<String, String> =
-            crate::brokers::walk::list_params(recursive).into_iter().collect();
+        let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
+            .into_iter()
+            .collect();
         // 他のオブジェクトと同じく、core の識別子をこのブローカーを指す識別子に書き換える (issue #35)
-        let v = capsule_value(self.broker.read("broker", "list", param)?)?;
+        let v = capsule_value(self.send_read(&api::BROKER_LIST, param)?)?;
         Ok(serde_json::from_value(self._convert_identifier_names(&v)?)?)
     }
 
     fn broker_profile(&self, id: &Identifier) -> JuizResult<BrokerProfile> {
-        capsule_value(self.modify_profile(self.read_profile(
-            "broker",
-            param(&[("identifier", id)]),
-        )?)?)?
+        capsule_value(self.modify_profile(
+            self.read_profile(&api::BROKER_PROFILE, param(&[("identifier", id)]))?,
+        )?)?
         .try_into()
     }
 }
@@ -823,12 +832,10 @@ impl ExecutionContextBrokerProxy for CRUDBrokerProxyHolder {
     fn ec_list(&self, recursive: bool) -> JuizResult<Value> {
         log::trace!("CRUDBrokerProxyHolder::container_list() called");
         // 通ってきた System も送る (issue #559)
-        let param: HashMap<String, String> =
-            crate::brokers::walk::list_params(recursive).into_iter().collect();
-        let vs = self
-            .broker
-            .read("execution_context", "list", param)?
-            .extract_value()?;
+        let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
+            .into_iter()
+            .collect();
+        let vs = self.send_read(&api::EC_LIST, param)?.extract_value()?;
         vs.as_array()
             .ok_or(JuizError::InvalidArgumentError {
                 message: format!("CRUDBrokerProxy.ec_list() error. result must be array."),
@@ -839,53 +846,43 @@ impl ExecutionContextBrokerProxy for CRUDBrokerProxyHolder {
     }
 
     fn ec_profile(&self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.modify_profile(self.read_profile(
-            "execution_context",
-            param(&[("identifier", id)]),
-        )?)?)
+        capsule_value(
+            self.modify_profile(
+                self.read_profile(&api::EC_PROFILE, param(&[("identifier", id)]))?,
+            )?,
+        )
     }
 
     fn ec_get_state(&self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.broker.read(
-            "execution_context",
-            "get_state",
-            param(&[("identifier", id)]),
-        )?)
+        capsule_value(self.send_read(&api::EC_GET_STATE, param(&[("identifier", id)]))?)
     }
 
     fn ec_start(&mut self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.broker.update(
-            "execution_context",
-            "start",
+        capsule_value(self.send_update(
+            &api::EC_START,
             CapsuleMap::new(),
             param(&[("identifier", id)]),
         )?)
     }
 
     fn ec_stop(&mut self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.broker.update(
-            "execution_context",
-            "stop",
+        capsule_value(self.send_update(
+            &api::EC_STOP,
             CapsuleMap::new(),
             param(&[("identifier", id)]),
         )?)
     }
 
     fn ec_create(&mut self, manifest: &Value) -> JuizResult<Value> {
-        capsule_value(self.broker.create(
-            "execution_context",
-            "create",
+        capsule_value(self.send_create(
+            &api::EC_CREATE,
             jvalue!({"__manifest__": manifest}),
             HashMap::new(),
         )?)
     }
 
     fn ec_destroy(&mut self, identifier: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.broker.delete(
-            "execution_context",
-            "destroy",
-            param(&[("identifier", identifier)]),
-        )?)
+        capsule_value(self.send_delete(&api::EC_DESTROY, param(&[("identifier", identifier)]))?)
     }
 }
 
@@ -893,7 +890,7 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
     fn topic_list(&self) -> Result<Vec<TopicIdentifier>, juiz_sdk::anyhow::Error> {
         let mut param: HashMap<String, String> = HashMap::new();
         param.insert("recursive".to_owned(), true.to_string());
-        let vs = capsule_value(self.broker.read("topic", "list", param)?)?;
+        let vs = capsule_value(self.send_read(&api::TOPIC_LIST, param)?)?;
         Ok(vs
             .as_array()
             .ok_or(JuizError::InvalidArgumentError {
@@ -916,15 +913,14 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
         let mut args = CapsuleMap::new();
         args.insert("input".to_owned(), capsule);
         let param_var = if let Some(system_uuid) = pushed_system_uuid {
-            topic_param(&[
+            param(&[
                 ("topic_name", name),
                 ("system_uuid", system_uuid.to_string().as_str()),
             ])
         } else {
-            topic_param(&[("topic_name", name)])
+            param(&[("topic_name", name)])
         };
-        self.broker
-            .update("topic", "push", args, param_var)
+        self.send_update(&api::TOPIC_PUSH, args, param_var)
             .and_then(|_| Ok(()))
     }
 
@@ -940,13 +936,15 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
     ) -> JuizResult<()> {
         log::trace!("topic_push_shared({name}) called");
         let param_var = if let Some(system_uuid) = pushed_system_uuid {
-            topic_param(&[
+            param(&[
                 ("topic_name", name),
                 ("system_uuid", system_uuid.to_string().as_str()),
             ])
         } else {
-            topic_param(&[("topic_name", name)])
+            param(&[("topic_name", name)])
         };
+        // 共有メモリの push も表の上は topic/push (update)
+        check_request(&api::TOPIC_PUSH, CrudOp::Update, &param_var);
         self.broker.topic_push_shared(push, param_var)
     }
 
@@ -957,18 +955,17 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
         via: &[Uuid],
     ) -> JuizResult<Value> {
         let mut param_var = if let Some(system_uuid) = opt_system_uuid {
-            topic_param(&[
+            param(&[
                 ("topic_name", name),
                 ("system_uuid", system_uuid.to_string().as_str()),
             ])
         } else {
-            topic_param(&[("topic_name", name)])
+            param(&[("topic_name", name)])
         };
         if !via.is_empty() {
             param_var.insert("via".to_owned(), crate::topics::via_to_param(via));
         }
-        self.broker
-            .update("topic", "request_subscribe", CapsuleMap::new(), param_var)
+        self.send_update(&api::TOPIC_REQUEST_SUBSCRIBE, CapsuleMap::new(), param_var)
             .and_then(|cp| Ok(cp.lock_as_value(|v| v.clone())?))
     }
 
@@ -979,18 +976,17 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
         via: &[Uuid],
     ) -> JuizResult<Value> {
         let mut param_var = if let Some(system_uuid) = opt_system_uuid {
-            topic_param(&[
+            param(&[
                 ("topic_name", name),
                 ("system_uuid", system_uuid.to_string().as_str()),
             ])
         } else {
-            topic_param(&[("topic_name", name)])
+            param(&[("topic_name", name)])
         };
         if !via.is_empty() {
             param_var.insert("via".to_owned(), crate::topics::via_to_param(via));
         }
-        self.broker
-            .update("topic", "request_publish", CapsuleMap::new(), param_var)
+        self.send_update(&api::TOPIC_REQUEST_PUBLISH, CapsuleMap::new(), param_var)
             .and_then(|cp| Ok(cp.lock_as_value(|v| v.clone())?))
     }
 }
@@ -999,11 +995,11 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
     fn connection_list(&self, recursive: bool) -> JuizResult<Vec<ConnectionIdentifier>> {
         log::trace!("connection_list(recursive={recursive}) called");
         // 通ってきた System も送る (issue #559)
-        let param: HashMap<String, String> =
-            crate::brokers::walk::list_params(recursive).into_iter().collect();
+        let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
+            .into_iter()
+            .collect();
         let value = self
-            .broker
-            .read("connection", "list", param)?
+            .send_read(&api::CONNECTION_LIST, param)?
             .extract_value()?;
         Ok(value
             .as_array()
@@ -1019,7 +1015,7 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
 
     fn connection_profile(&self, id: &ConnectionIdentifier) -> JuizResult<ConnectionProfile> {
         Ok(serde_json::from_value(capsule_value(self.read_profile(
-            "connection",
+            &api::CONNECTION_PROFILE,
             param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
         )?)?)?)
     }
@@ -1039,32 +1035,25 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
                 id.broker_name = "core".to_owned();
             }
         }
-        Ok(serde_json::from_value(capsule_value(
-            self.broker.create(
-                "connection",
-                "create",
-                jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
-                HashMap::new(),
-            )?,
-        )?)?)
+        Ok(serde_json::from_value(capsule_value(self.send_create(
+            &api::CONNECTION_CREATE,
+            jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
+            HashMap::new(),
+        )?)?)?)
     }
 
     fn connection_destroy(&mut self, id: &ConnectionIdentifier) -> JuizResult<ConnectionProfile> {
-        Ok(serde_json::from_value(capsule_value(
-            self.broker.delete(
-                "connection",
-                "destroy",
-                param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
-            )?,
-        )?)?)
+        Ok(serde_json::from_value(capsule_value(self.send_delete(
+            &api::CONNECTION_DESTROY,
+            param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
+        )?)?)?)
     }
 }
 
 impl CompositeBrokerProxy for CRUDBrokerProxyHolder {
     fn composite_create(&mut self, manifest: &CompositeManifest) -> JuizResult<ProcessManifest> {
-        let v = capsule_value(self.broker.create(
-            "composite",
-            "create",
+        let v = capsule_value(self.send_create(
+            &api::COMPOSITE_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             HashMap::new(),
         )?)?;
@@ -1072,31 +1061,27 @@ impl CompositeBrokerProxy for CRUDBrokerProxyHolder {
     }
 
     fn composite_list(&self) -> JuizResult<Vec<String>> {
-        let v = capsule_value(self.broker.read("composite", "list", HashMap::new())?)?;
+        let v = capsule_value(self.send_read(&api::COMPOSITE_LIST, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn composite_profile(&self, type_name: &str) -> JuizResult<ProcessManifest> {
-        let v = capsule_value(self.read_profile(
-            "composite",
-            param(&[("identifier", type_name)]),
-        )?)?;
+        let v = capsule_value(
+            self.read_profile(&api::COMPOSITE_PROFILE, param(&[("identifier", type_name)]))?,
+        )?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn composite_destroy(&mut self, type_name: &str) -> JuizResult<ProcessManifest> {
-        let v = capsule_value(self.broker.delete(
-            "composite",
-            "destroy",
-            param(&[("identifier", type_name)]),
-        )?)?;
+        let v = capsule_value(
+            self.send_delete(&api::COMPOSITE_DESTROY, param(&[("identifier", type_name)]))?,
+        )?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn composite_container_create(&mut self, manifest: &Value) -> JuizResult<ContainerProfile> {
-        let v = capsule_value(self.broker.create(
-            "composite_container",
-            "create",
+        let v = capsule_value(self.send_create(
+            &api::COMPOSITE_CONTAINER_CREATE,
             jvalue!({"__manifest__": manifest}),
             HashMap::new(),
         )?)?;
@@ -1106,22 +1091,24 @@ impl CompositeBrokerProxy for CRUDBrokerProxyHolder {
 
 impl TypeBrokerProxy for CRUDBrokerProxyHolder {
     fn type_list(&self) -> JuizResult<Vec<crate::types::TypeEntry>> {
-        let v = capsule_value(self.broker.read("type", "list", HashMap::new())?)?;
+        let v = capsule_value(self.send_read(&api::TYPE_LIST, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn type_schema(&self, identifier: &str) -> JuizResult<juiz_sdk::types::TypeSchema> {
-        let v = capsule_value(self.broker.read(
-            "type",
-            "schema",
-            param(&[("identifier", identifier)]),
-        )?)?;
+        let v = capsule_value(
+            self.send_read(&api::TYPE_SCHEMA, param(&[("identifier", identifier)]))?,
+        )?;
         Ok(serde_json::from_value(v)?)
     }
 }
 
 /// `identifier` と、あれば System の UUID (`source_system` など) の param (§19.2 の 7)
-fn system_pairs<'a>(identifier: &'a str, key: &'a str, system: Option<&'a str>) -> Vec<(&'a str, &'a str)> {
+fn system_pairs<'a>(
+    identifier: &'a str,
+    key: &'a str,
+    system: Option<&'a str>,
+) -> Vec<(&'a str, &'a str)> {
     let mut pairs = vec![("identifier", identifier)];
     if let Some(s) = system {
         pairs.push((key, s));
@@ -1141,7 +1128,7 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
         if let Some(s) = reference_system {
             pairs.push(("reference_system", s));
         }
-        let v = capsule_value(self.broker.read("container", "pose", param(&pairs))?)?;
+        let v = capsule_value(self.send_read(&api::CONTAINER_POSE, param(&pairs))?)?;
         Ok(serde_json::from_value(v)?)
     }
 
@@ -1154,7 +1141,7 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
             .iter()
             .map(|(k, v)| (*k, v.as_str()))
             .collect::<Vec<(&str, &str)>>();
-        capsule_value(self.broker.read("container", "pose_state", param(&pairs))?)
+        capsule_value(self.send_read(&api::CONTAINER_POSE_STATE, param(&pairs))?)
     }
 
     fn container_set_pose_from_system(
@@ -1171,17 +1158,12 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
         if let Some(s) = reference_system {
             pairs.push(("reference_system", s));
         }
-        let v = capsule_value(self.broker.update(
-            "container",
-            "set_pose",
-            args,
-            param(&pairs),
-        )?)?;
+        let v = capsule_value(self.send_update(&api::CONTAINER_SET_POSE, args, param(&pairs))?)?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn transform_list(&self) -> JuizResult<Vec<String>> {
-        let v = capsule_value(self.broker.read("transform", "list", HashMap::new())?)?;
+        let v = capsule_value(self.send_read(&api::TRANSFORM_LIST, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
     }
 
@@ -1191,15 +1173,14 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
         source_system: Option<&str>,
     ) -> JuizResult<Value> {
         capsule_value(self.read_profile(
-            "transform",
+            &api::TRANSFORM_PROFILE,
             param(&system_pairs(identifier, "source_system", source_system)),
         )?)
     }
 
     fn transform_create(&self, manifest: &TransformManifest) -> JuizResult<Value> {
-        capsule_value(self.broker.create(
-            "transform",
-            "create",
+        capsule_value(self.send_create(
+            &api::TRANSFORM_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             HashMap::new(),
         )?)
@@ -1219,9 +1200,8 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
         if let Some(r) = rotation {
             args.insert("rotation".to_owned(), serde_json::to_value(r)?.into());
         }
-        capsule_value(self.broker.update(
-            "transform",
-            "update",
+        capsule_value(self.send_update(
+            &api::TRANSFORM_UPDATE,
             args,
             param(&system_pairs(identifier, "source_system", source_system)),
         )?)
@@ -1232,60 +1212,52 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
         identifier: &str,
         source_system: Option<&str>,
     ) -> JuizResult<Value> {
-        capsule_value(self.broker.delete(
-            "transform",
-            "destroy",
+        capsule_value(self.send_delete(
+            &api::TRANSFORM_DESTROY,
             param(&system_pairs(identifier, "source_system", source_system)),
         )?)
     }
 
     fn anchor_list(&self) -> JuizResult<Vec<String>> {
-        let v = capsule_value(self.broker.read("anchor", "list", HashMap::new())?)?;
+        let v = capsule_value(self.send_read(&api::ANCHOR_LIST, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn anchor_update(&self, identifier: &str) -> JuizResult<Value> {
-        capsule_value(self.broker.update(
-            "anchor",
-            "update",
+        capsule_value(self.send_update(
+            &api::ANCHOR_UPDATE,
             CapsuleMap::new(),
             param(&[("identifier", identifier)]),
         )?)
     }
 
     fn transformations_tree(&self, anchor: &str) -> JuizResult<Value> {
-        capsule_value(self.broker.read(
-            "transformations",
-            "tree",
-            param(&[("anchor", anchor)]),
-        )?)
+        capsule_value(self.send_read(&api::TRANSFORMATIONS_TREE, param(&[("anchor", anchor)]))?)
     }
 
     fn pose_listener_list(&self) -> JuizResult<Vec<String>> {
-        let v = capsule_value(self.broker.read("pose_listener", "list", HashMap::new())?)?;
+        let v = capsule_value(self.send_read(&api::POSE_LISTENER_LIST, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
     }
 
     fn pose_listener_profile(&self, identifier: &str) -> JuizResult<Value> {
         capsule_value(self.read_profile(
-            "pose_listener",
+            &api::POSE_LISTENER_PROFILE,
             param(&[("identifier", identifier)]),
         )?)
     }
 
     fn pose_listener_create(&mut self, manifest: &PoseListenerManifest) -> JuizResult<Value> {
-        capsule_value(self.broker.create(
-            "pose_listener",
-            "create",
+        capsule_value(self.send_create(
+            &api::POSE_LISTENER_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             HashMap::new(),
         )?)
     }
 
     fn pose_listener_destroy(&self, identifier: &str) -> JuizResult<Value> {
-        capsule_value(self.broker.delete(
-            "pose_listener",
-            "destroy",
+        capsule_value(self.send_delete(
+            &api::POSE_LISTENER_DESTROY,
             param(&[("identifier", identifier)]),
         )?)
     }

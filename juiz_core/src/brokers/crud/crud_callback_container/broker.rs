@@ -2,12 +2,11 @@ use crate::brokers::BrokerBrokerProxy;
 use juiz_sdk::{anyhow::anyhow, log, prelude::*};
 use std::str::FromStr;
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
+pub(super) fn register_read(t: &mut CallbackTable) {
     //
-    let mut broker_cbs = CallbackContainerType::new();
-    broker_cbs.insert("profile", |cb, args| {
+    t.on(&api::BROKER_PROFILE, |cb, args| {
         log::debug!("[READ  ] broker/profile called");
         let id = args.get_param("identifier").ok_or_else(|| {
             anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -16,14 +15,15 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         })?;
         Ok(value_to_capsule(cb.lock()?.broker_profile(id)?.into()))
     });
-    broker_cbs.insert("list", |cb, args| {
+    t.on(&api::BROKER_LIST, |cb, args| {
         log::debug!("[READ  ] broker/list called");
         let recursive: bool = bool::from_str(
-            args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned())
+            args.get_param("recursive")
+                .cloned()
+                .unwrap_or_else(|| "false".to_owned())
                 .as_str(),
         )?;
         let ids: Vec<String> = cb.lock()?.broker_list(recursive)?;
         Ok(Value::from(ids).into())
     });
-    broker_cbs
 }

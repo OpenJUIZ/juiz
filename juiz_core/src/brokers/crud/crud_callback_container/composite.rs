@@ -7,7 +7,7 @@
 use crate::brokers::CompositeBrokerProxy;
 use juiz_sdk::{anyhow::anyhow, log, manifests::CompositeManifest, prelude::*};
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 use crate::core::container_profile_value;
 
 fn type_name_param(args: &CapsuleMap) -> JuizResult<String> {
@@ -22,9 +22,8 @@ fn manifest_arg(args: &CapsuleMap) -> JuizResult<Value> {
     args.get("__manifest__")?.extract_value()
 }
 
-pub(crate) fn create_create_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("create", |cb, args| {
+pub(super) fn register_create(t: &mut CallbackTable) {
+    t.on(&api::COMPOSITE_CREATE, |cb, args| {
         log::debug!("[CREATE] composite/create called");
         let value = manifest_arg(&args)?;
         let manifest: CompositeManifest = serde_json::from_value(value.clone()).map_err(|e| {
@@ -35,12 +34,10 @@ pub(crate) fn create_create_callbacks() -> CallbackContainerType {
         let created = cb.lock_mut()?.composite_create(&manifest)?;
         Ok(serde_json::to_value(created)?.into())
     });
-    cbs
 }
 
-pub(crate) fn create_container_create_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("create", |cb, args| {
+pub(super) fn register_container_create(t: &mut CallbackTable) {
+    t.on(&api::COMPOSITE_CONTAINER_CREATE, |cb, args| {
         log::debug!("[CREATE] composite_container/create called");
         let profile = cb
             .lock_mut()?
@@ -48,31 +45,24 @@ pub(crate) fn create_container_create_callbacks() -> CallbackContainerType {
         // container/profile と同じく identifier と class_name を添える
         Ok(container_profile_value(&profile)?.into())
     });
-    cbs
 }
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("list", |cb, _args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::COMPOSITE_LIST, |cb, _args| {
         log::debug!("[READ  ] composite/list called");
         Ok(serde_json::to_value(cb.lock()?.composite_list()?)?.into())
     });
-    cbs.insert("profile", |cb, args| {
+    t.on(&api::COMPOSITE_PROFILE, |cb, args| {
         log::debug!("[READ  ] composite/profile called");
-        let manifest = cb
-            .lock()?
-            .composite_profile(&type_name_param(&args)?)?;
+        let manifest = cb.lock()?.composite_profile(&type_name_param(&args)?)?;
         Ok(serde_json::to_value(manifest)?.into())
     });
-    cbs
 }
 
-pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("destroy", |cb, args| {
+pub(super) fn register_delete(t: &mut CallbackTable) {
+    t.on(&api::COMPOSITE_DESTROY, |cb, args| {
         log::debug!("[DELETE] composite/destroy called");
         let manifest = cb.lock_mut()?.composite_destroy(&type_name_param(&args)?)?;
         Ok(serde_json::to_value(manifest)?.into())
     });
-    cbs
 }

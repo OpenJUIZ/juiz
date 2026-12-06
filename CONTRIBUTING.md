@@ -446,6 +446,7 @@ juiz_app(juiz コマンド) ─▶ juiz_core
 
 - 目標は「下の層は上の層を呼ばない」ことです。いまは CoreWorker がブローカーの名前解決とプラグインの読み込みも持っており、リファクタリング Step 6(#749)で機能ごとの登録所に分けます。
 - 外とのやり取りの形(ワイヤ形式)は CRUD の層(`CRUDBrokerProxy` の create・read・update・delete と、その応答)で決まります。この形はゴールデンテストで固定しています(下の「テスト」の「安全網」)。
+- CRUD の API の対応表(クラス名・関数名・create/read/update/delete の種類・パラメータ・引数・戻り値の型)は `juiz_core/src/brokers/crud/api.rs` の 1 か所に書きます。クライアント(`CRUDBrokerProxyHolder`)は表の定数で要求を送り、サーバー(`crud_callback_container`)は表の定数に受け口を登録します。API を足すときは、表に 1 行足してから両側で使い、`golden::scenario` にも呼び出しを足します。表とサーバーの受け口が 1 対 1 であることは単体テストが、クライアントが表にないパラメータを付けていないことはデバッグビルドの検査が確かめます。
 - juiz_sdk にはプラグインの作者が使うものだけを置くのが目標です。いまはホストの実行時の部品(`Process` トレイト、接続、`broker_cabi::host`)も入っていて、リファクタリング Step 10(#753)で juiz_core に移します。
 
 ### 名前の規則

@@ -5,11 +5,10 @@ use juiz_sdk::{
 };
 use std::str::FromStr;
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 
-pub(crate) fn create_create_callbacks() -> CallbackContainerType {
-    let mut connection_callbacks = CallbackContainerType::new();
-    connection_callbacks.insert("create", |cb, args| {
+pub(super) fn register_create(t: &mut CallbackTable) {
+    t.on(&api::CONNECTION_CREATE, |cb, args| {
         log::debug!("[CREATE] connection/create called");
         // 識別子は struct でも文字列でも受け付ける
         let value = args.get("__manifest__")?.extract_value()?;
@@ -20,12 +19,10 @@ pub(crate) fn create_create_callbacks() -> CallbackContainerType {
         let profile: ConnectionProfile = cb.lock_mut()?.connection_create(&manifest)?;
         Ok(serde_json::to_value(profile)?.into())
     });
-    connection_callbacks
 }
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut con_cbs = CallbackContainerType::new();
-    con_cbs.insert("profile", |cb, args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::CONNECTION_PROFILE, |cb, args| {
         log::debug!("[READ  ] connection/profile called");
         let id: ConnectionIdentifier = args
             .get_param("identifier")
@@ -39,9 +36,12 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         let profile: ConnectionProfile = cb.lock()?.connection_profile(&id)?;
         Ok(serde_json::to_value(profile)?.into())
     });
-    con_cbs.insert("list", |cb, args| {
+    t.on(&api::CONNECTION_LIST, |cb, args| {
         log::debug!("[READ  ] connection/list called");
-        let recursive_str = args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned());
+        let recursive_str = args
+            .get_param("recursive")
+            .cloned()
+            .unwrap_or_else(|| "false".to_owned());
         let recursive: bool = FromStr::from_str(recursive_str.as_str())?;
         Ok(value_to_capsule(
             cb.lock()?
@@ -52,12 +52,10 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
                 .into(),
         ))
     });
-    con_cbs
 }
 
-pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
-    let mut con_cbs = CallbackContainerType::new();
-    con_cbs.insert("destroy", |cb, args| {
+pub(super) fn register_delete(t: &mut CallbackTable) {
+    t.on(&api::CONNECTION_DESTROY, |cb, args| {
         log::debug!("[DELETE] connection/destroy called");
         let id: ConnectionIdentifier = args
             .get_param("identifier")
@@ -71,5 +69,4 @@ pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
         let profile: ConnectionProfile = cb.lock_mut()?.connection_destroy(&id)?;
         Ok(serde_json::to_value(profile)?.into())
     });
-    con_cbs
 }

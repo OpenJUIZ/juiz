@@ -5,24 +5,21 @@ use juiz_sdk::{
 };
 use std::str::FromStr;
 
-use super::{rewrite_to_accessed_broker, CallbackContainerType, NamespaceFilter};
+use super::{api, rewrite_to_accessed_broker, CallbackTable, NamespaceFilter};
 use crate::core::process_profile_value;
 
-pub(crate) fn create_create_callbacks() -> CallbackContainerType {
-    let mut process_callbacks = CallbackContainerType::new();
-    process_callbacks.insert("create", |cb, args| {
+pub(super) fn register_create(t: &mut CallbackTable) {
+    t.on(&api::PROCESS_CREATE, |cb, args| {
         log::debug!("[CREATE] process/create called");
         let manifest: ProcessManifest =
             serde_json::from_value(args.get("__manifest__")?.extract_value()?)?;
         let profile: ProcessProfile = cb.lock_mut()?.process_create(&manifest)?;
         Ok(serde_json::to_value(profile)?.into())
     });
-    process_callbacks
 }
 
-pub(crate) fn create_read_callbacks() -> CallbackContainerType {
-    let mut proc_cbs = CallbackContainerType::new();
-    proc_cbs.insert("profile", |cb, args| {
+pub(super) fn register_read(t: &mut CallbackTable) {
+    t.on(&api::PROCESS_PROFILE, |cb, args| {
         log::debug!("[READ  ] process/profile called");
         let process_id: ProcessIdentifier = args
             .get_param("identifier")
@@ -36,7 +33,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         let profile: ProcessProfile = cb.lock()?.process_profile(&process_id)?;
         Ok(process_profile_value(&profile)?.into())
     });
-    proc_cbs.insert("is_in_charge", |cb, args| {
+    t.on(&api::PROCESS_IS_IN_CHARGE, |cb, args| {
         log::debug!("[READ  ] process/is_in_charge called");
         let id = args.get_param("identifier").ok_or_else(|| {
             anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -45,7 +42,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         })?;
         Ok(jvalue!(cb.lock()?.is_in_charge_for_process(id)?).into())
     });
-    proc_cbs.insert("list", |cb, args| {
+    t.on(&api::PROCESS_LIST, |cb, args| {
         let accessed_broker_id = args.get_param("accessed_broker_id");
         log::debug!(
             "[READ  ] process/listが呼ばれました。accessed_broker_idは{accessed_broker_id:?}です。"
@@ -64,7 +61,9 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             _ => None,
         };
         let recursive: bool = bool::from_str(
-            args.get_param("recursive").cloned().unwrap_or_else(|| "false".to_owned())
+            args.get_param("recursive")
+                .cloned()
+                .unwrap_or_else(|| "false".to_owned())
                 .as_str(),
         )?;
         let filter = NamespaceFilter::from_args(&args)?;
@@ -86,7 +85,7 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
         )
         .into())
     });
-    proc_cbs.insert("openapi_spec", |cb, args| {
+    t.on(&api::PROCESS_OPENAPI_SPEC, |cb, args| {
         log::debug!("[READ  ] process/openapi_spec");
         let process_id: ProcessIdentifier = args
             .get_param("identifier")
@@ -99,12 +98,10 @@ pub(crate) fn create_read_callbacks() -> CallbackContainerType {
             .try_into()?;
         Ok(cb.lock()?.process_openapi_spec(&process_id)?.into())
     });
-    proc_cbs
 }
 
-pub(crate) fn create_update_callbacks() -> CallbackContainerType {
-    let mut proc_cbs = CallbackContainerType::new();
-    proc_cbs.insert("call", |cb, args| {
+pub(super) fn register_update(t: &mut CallbackTable) {
+    t.on(&api::PROCESS_CALL, |cb, args| {
         log::debug!("[UPDATE] process/call called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -117,7 +114,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .try_into()?;
         cb.lock()?.process_call(&id, args)
     });
-    proc_cbs.insert("call_partial", |cb, args| {
+    t.on(&api::PROCESS_CALL_PARTIAL, |cb, args| {
         log::debug!("[UPDATE] process/call_partial called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -130,7 +127,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .try_into()?;
         cb.lock()?.process_call_partial(&id, args)
     });
-    proc_cbs.insert("execute", |cb, args| {
+    t.on(&api::PROCESS_EXECUTE, |cb, args| {
         log::debug!("[UPDATE] process/execute called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -143,7 +140,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .try_into()?;
         cb.lock()?.process_execute(&id)
     });
-    proc_cbs.insert("p_apply", |cb, args| {
+    t.on(&api::PROCESS_P_APPLY, |cb, args| {
         log::debug!("[UPDATE] process/p_apply called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -166,7 +163,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
         cb.lock_mut()?
             .process_p_apply(&id, arg_name.as_str(), value)
     });
-    proc_cbs.insert("try_connect_to", |cb, args| {
+    t.on(&api::PROCESS_TRY_CONNECT_TO, |cb, args| {
         log::debug!("[UPDATE] process/try_connect_toが呼ばれました");
         let cm: ConnectionManifest = match args.try_into() {
             Ok(cm) => Ok(cm),
@@ -178,7 +175,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
         let cm2 = cb.lock_mut()?.process_try_connect_to(&cm)?;
         Ok(serde_json::to_value(cm2)?.into())
     });
-    proc_cbs.insert("notify_connected_from", |cb, args| {
+    t.on(&api::PROCESS_NOTIFY_CONNECTED_FROM, |cb, args| {
         log::debug!("【呼出】process/notify_connected_from({args:})");
         let cm: ConnectionManifest = match args.try_into() {
             Ok(cm) => Ok(cm),
@@ -193,7 +190,7 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
         let cp = cb.lock_mut()?.process_notify_connected_from(&cm)?;
         Ok(serde_json::to_value(cp)?.into())
     });
-    proc_cbs.insert("push_by", |cb, args| {
+    t.on(&api::PROCESS_PUSH_BY, |cb, args| {
         log::debug!("[UPDATE] process/push_by called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -217,12 +214,10 @@ pub(crate) fn create_update_callbacks() -> CallbackContainerType {
             .to_owned();
         Ok(cb.lock_mut()?.process_push_by(&id, arg_name, value)?)
     });
-    proc_cbs
 }
 
-pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
-    let mut proc_cbs = CallbackContainerType::new();
-    proc_cbs.insert("destroy", |cb, args| {
+pub(super) fn register_delete(t: &mut CallbackTable) {
+    t.on(&api::PROCESS_DESTROY, |cb, args| {
         log::debug!("[UPDATE] process/destroy called");
         let id: ProcessIdentifier = args
             .get_param("identifier")
@@ -236,5 +231,4 @@ pub(crate) fn create_delete_callbacks() -> CallbackContainerType {
         let v = cb.lock_mut()?.process_destroy(&id)?;
         Ok(serde_json::to_value(v)?.into())
     });
-    proc_cbs
 }

@@ -241,6 +241,7 @@ impl Normalizer {
             (format!("localhost:{port}"), "<addr>".to_owned()),
             (target.to_string_lossy().into_owned(), "<target>".to_owned()),
             (plugin_dir_raw(), "<target>".to_owned()),
+            (golden_fs_dir_raw(), "<fs_dir>".to_owned()),
         ];
         replace.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
         Normalizer {
@@ -358,6 +359,16 @@ fn plugin_stem(s: &str) -> Option<String> {
 
 fn plugin_dir_raw() -> String {
     target_dir().to_string_lossy().into_owned()
+}
+
+/// `system/filesystem_list` で一覧する空のディレクトリ (issue #757)。
+/// 中身と書き方が OS や機械で変わらないように、絶対パスの空のディレクトリを使い、パスは `<fs_dir>` にならす
+fn golden_fs_dir() -> PathBuf {
+    target_dir().join("golden_fs_dir")
+}
+
+fn golden_fs_dir_raw() -> String {
+    golden_fs_dir().to_string_lossy().into_owned()
 }
 
 fn is_uuid(b: &[u8]) -> bool {
@@ -537,8 +548,10 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     ignore(bp.system_profile_recursive_via(&[fixed_uuid]));
     ignore(bp.system_walk_via(&[]));
     ignore(bp.system_uuid());
-    // パスは OS で書き方が変わらないものにする
-    ignore(bp.system_filesystem_list(PathBuf::from("golden_dir")));
+    // 空のディレクトリを一覧する (issue #757)。応答は空の配列
+    let fs_dir = golden_fs_dir();
+    std::fs::create_dir_all(&fs_dir)?;
+    ignore(bp.system_filesystem_list(fs_dir));
     ignore(bp.system_remove_subsystem(fixed_uuid));
     // 壊れた profile はエラー応答になり、サーバーは panic しない (issue #745)。
     // 別の System が要る正しい profile は含めない

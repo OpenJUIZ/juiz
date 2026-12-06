@@ -31,7 +31,7 @@ use juiz_sdk::{
     prelude::*,
 };
 
-use super::CallbackContainerType;
+use super::{api, CallbackTable};
 
 fn missing(key: &str) -> juiz_sdk::anyhow::Error {
     anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
@@ -118,8 +118,8 @@ pub(crate) fn transform_manifest_from_value(v: &Value) -> JuizResult<TransformMa
     TransformManifest::try_from(v)
 }
 
-pub(crate) fn container_read_callbacks(cbs: &mut CallbackContainerType) {
-    cbs.insert("pose", |cb, args| {
+pub(super) fn register_container_read(t: &mut CallbackTable) {
+    t.on(&api::CONTAINER_POSE, |cb, args| {
         log::debug!("[READ  ] container/pose called");
         let id = param(&args, "identifier")?;
         let reference = string_arg(&args, "reference")?.ok_or_else(|| missing("reference"))?;
@@ -131,7 +131,7 @@ pub(crate) fn container_read_callbacks(cbs: &mut CallbackContainerType) {
         )?)?
         .into())
     });
-    cbs.insert("pose_state", |cb, args| {
+    t.on(&api::CONTAINER_POSE_STATE, |cb, args| {
         log::debug!("[READ  ] container/pose_state called");
         let mut query = PoseStateQuery::new(&param(&args, "identifier")?);
         if let Some(s) = string_arg(&args, "since")? {
@@ -161,15 +161,18 @@ pub(crate) fn container_read_callbacks(cbs: &mut CallbackContainerType) {
     });
 }
 
-pub(crate) fn container_update_callbacks(cbs: &mut CallbackContainerType) {
+pub(super) fn register_container_update(t: &mut CallbackTable) {
     // 3D モデルの差し替え (docs/spec/container-model.md §13.2、issue #389)。ボディ `model` (null で外す)
-    cbs.insert("set_model", |cb, args| {
+    t.on(&api::CONTAINER_SET_MODEL, |cb, args| {
         log::debug!("[UPDATE] container/set_model called");
         let id = param(&args, "identifier")?;
         let model = body_value(&args, "model")?.ok_or_else(|| missing("model"))?;
-        Ok(crate::brokers::ContainerBrokerProxy::container_set_model(&*cb.lock()?, &id, &model)?.into())
+        Ok(
+            crate::brokers::ContainerBrokerProxy::container_set_model(&*cb.lock()?, &id, &model)?
+                .into(),
+        )
     });
-    cbs.insert("set_pose", |cb, args| {
+    t.on(&api::CONTAINER_SET_POSE, |cb, args| {
         log::debug!("[UPDATE] container/set_pose called");
         let id = param(&args, "identifier")?;
         let reference = string_arg(&args, "reference")?.ok_or_else(|| missing("reference"))?;
@@ -177,19 +180,20 @@ pub(crate) fn container_update_callbacks(cbs: &mut CallbackContainerType) {
         check_pose_value(&v)?;
         let pose: Pose = serde_json::from_value(v.clone()).map_err(|e| invalid("pose", e, &v))?;
         let reference_system = string_arg(&args, "reference_system")?;
-        Ok(serde_json::to_value(cb.lock()?.container_set_pose_from_system(
-            &id,
-            &reference,
-            reference_system.as_deref(),
-            &pose,
-        )?)?
-        .into())
+        Ok(
+            serde_json::to_value(cb.lock()?.container_set_pose_from_system(
+                &id,
+                &reference,
+                reference_system.as_deref(),
+                &pose,
+            )?)?
+            .into(),
+        )
     });
 }
 
-pub(crate) fn transform_create_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("create", |cb, args| {
+pub(super) fn register_transform_create(t: &mut CallbackTable) {
+    t.on(&api::TRANSFORM_CREATE, |cb, args| {
         log::debug!("[CREATE] transform/create called");
         let v = manifest_value(
             &args,
@@ -206,16 +210,14 @@ pub(crate) fn transform_create_callbacks() -> CallbackContainerType {
         let manifest = transform_manifest_from_value(&v)?;
         Ok(cb.lock()?.transform_create(&manifest)?.into())
     });
-    cbs
 }
 
-pub(crate) fn transform_read_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("list", |cb, _args| {
+pub(super) fn register_transform_read(t: &mut CallbackTable) {
+    t.on(&api::TRANSFORM_LIST, |cb, _args| {
         log::debug!("[READ  ] transform/list called");
         Ok(serde_json::to_value(cb.lock()?.transform_list()?)?.into())
     });
-    cbs.insert("profile", |cb, args| {
+    t.on(&api::TRANSFORM_PROFILE, |cb, args| {
         log::debug!("[READ  ] transform/profile called");
         Ok(cb
             .lock()?
@@ -225,12 +227,10 @@ pub(crate) fn transform_read_callbacks() -> CallbackContainerType {
             )?
             .into())
     });
-    cbs
 }
 
-pub(crate) fn transform_update_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("update", |cb, args| {
+pub(super) fn register_transform_update(t: &mut CallbackTable) {
+    t.on(&api::TRANSFORM_UPDATE, |cb, args| {
         log::debug!("[UPDATE] transform/update called");
         let id = param(&args, "identifier")?;
         let translation = vector3_arg(&args, "translation")?;
@@ -241,12 +241,10 @@ pub(crate) fn transform_update_callbacks() -> CallbackContainerType {
             .transform_update_from_system(&id, source_system.as_deref(), translation, rotation)?
             .into())
     });
-    cbs
 }
 
-pub(crate) fn transform_delete_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("destroy", |cb, args| {
+pub(super) fn register_transform_delete(t: &mut CallbackTable) {
+    t.on(&api::TRANSFORM_DESTROY, |cb, args| {
         log::debug!("[DELETE] transform/destroy called");
         Ok(cb
             .lock()?
@@ -256,33 +254,27 @@ pub(crate) fn transform_delete_callbacks() -> CallbackContainerType {
             )?
             .into())
     });
-    cbs
 }
 
-pub(crate) fn anchor_read_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("list", |cb, _args| {
+pub(super) fn register_anchor_read(t: &mut CallbackTable) {
+    t.on(&api::ANCHOR_LIST, |cb, _args| {
         log::debug!("[READ  ] anchor/list called");
         Ok(serde_json::to_value(cb.lock()?.anchor_list()?)?.into())
     });
-    cbs
 }
 
-pub(crate) fn anchor_update_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("update", |cb, args| {
+pub(super) fn register_anchor_update(t: &mut CallbackTable) {
+    t.on(&api::ANCHOR_UPDATE, |cb, args| {
         log::debug!("[UPDATE] anchor/update called");
         Ok(cb
             .lock()?
             .anchor_update(&param(&args, "identifier")?)?
             .into())
     });
-    cbs
 }
 
-pub(crate) fn transformations_read_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("tree", |cb, args| {
+pub(super) fn register_transformations_read(t: &mut CallbackTable) {
+    t.on(&api::TRANSFORMATIONS_TREE, |cb, args| {
         log::debug!("[READ  ] transformations/tree called");
         let anchor = match string_arg(&args, "anchor")? {
             Some(a) => a,
@@ -290,16 +282,21 @@ pub(crate) fn transformations_read_callbacks() -> CallbackContainerType {
         };
         Ok(cb.lock()?.transformations_tree(&anchor)?.into())
     });
-    cbs
 }
 
-pub(crate) fn pose_listener_create_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("create", |cb, args| {
+pub(super) fn register_pose_listener_create(t: &mut CallbackTable) {
+    t.on(&api::POSE_LISTENER_CREATE, |cb, args| {
         log::debug!("[CREATE] pose_listener/create called");
         let mut v = manifest_value(
             &args,
-            &["container", "process", "arg", "reference", "on_update", "initial"],
+            &[
+                "container",
+                "process",
+                "arg",
+                "reference",
+                "on_update",
+                "initial",
+            ],
         )?;
         // param で来た on_update・initial は文字列
         for key in ["on_update", "initial"] {
@@ -314,33 +311,28 @@ pub(crate) fn pose_listener_create_callbacks() -> CallbackContainerType {
         })?;
         Ok(cb.lock_mut()?.pose_listener_create(&manifest)?.into())
     });
-    cbs
 }
 
-pub(crate) fn pose_listener_read_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("list", |cb, _args| {
+pub(super) fn register_pose_listener_read(t: &mut CallbackTable) {
+    t.on(&api::POSE_LISTENER_LIST, |cb, _args| {
         log::debug!("[READ  ] pose_listener/list called");
         Ok(serde_json::to_value(cb.lock()?.pose_listener_list()?)?.into())
     });
-    cbs.insert("profile", |cb, args| {
+    t.on(&api::POSE_LISTENER_PROFILE, |cb, args| {
         log::debug!("[READ  ] pose_listener/profile called");
         Ok(cb
             .lock()?
             .pose_listener_profile(&param(&args, "identifier")?)?
             .into())
     });
-    cbs
 }
 
-pub(crate) fn pose_listener_delete_callbacks() -> CallbackContainerType {
-    let mut cbs = CallbackContainerType::new();
-    cbs.insert("destroy", |cb, args| {
+pub(super) fn register_pose_listener_delete(t: &mut CallbackTable) {
+    t.on(&api::POSE_LISTENER_DESTROY, |cb, args| {
         log::debug!("[DELETE] pose_listener/destroy called");
         Ok(cb
             .lock()?
             .pose_listener_destroy(&param(&args, "identifier")?)?
             .into())
     });
-    cbs
 }

@@ -4,17 +4,18 @@ mod composite;
 mod connection;
 mod container;
 mod container_process;
-mod types;
-mod naming;
 mod ec;
+mod naming;
 mod process;
 mod system;
 mod topic;
 mod transformations;
+mod types;
 
 use std::collections::HashMap;
 
 use super::super::core_broker::CoreBrokerPtr;
+use super::api::{self, ApiSpec, CrudOp};
 use crate::prelude::*;
 
 /// list で返す識別子のうち core を指すものを、呼び出しに使われたブローカー (http なら host:port) を指す形に書き換える。
@@ -72,179 +73,167 @@ pub type CBFnType = fn(CoreBrokerPtr, CapsuleMap) -> JuizResult<CapsulePtr>;
 pub type CallbackContainerType = HashMap<&'static str, CBFnType>;
 pub type ClassCallbackContainerType = HashMap<&'static str, CallbackContainerType>;
 
-pub(crate) fn create_callback_container() -> ClassCallbackContainerType {
-    fn _extract_connection_create_parameter(args: CapsuleMap) -> JuizResult<ConnectionManifest> {
-        log::debug!("extract_connection_create_param({args:?})");
-        let v = Value::try_from(args)?;
-        log::debug!(" - value: {v:?}");
-        return v.try_into();
-    }
-
-    fn _extract_create_parameter(args: CapsuleMap) -> JuizResult<Value> {
-        log::debug!("extract_create_param({args:?})");
-        let v = Value::try_from(args)?;
-        log::debug!(" - value: {v:?}");
-        return Ok(v);
-    }
-
-    let mut create_cb_container: HashMap<&str, HashMap<&str, CBFnType>> =
-        ClassCallbackContainerType::new();
-
-    create_cb_container.insert("process", process::create_create_callbacks());
-
-    create_cb_container.insert("container", container::create_create_callbacks());
-
-    create_cb_container.insert(
-        "container_process",
-        container_process::create_create_callbacks(),
-    );
-
-    create_cb_container.insert("execution_context", ec::create_create_callbacks());
-
-    create_cb_container.insert("connection", connection::create_create_callbacks());
-
-    // 実行中の Composite の定義 (issue #171)
-    create_cb_container.insert("composite", composite::create_create_callbacks());
-    create_cb_container.insert(
-        "composite_container",
-        composite::create_container_create_callbacks(),
-    );
-
-    // Transformations (issue #370)
-    create_cb_container.insert("transform", transformations::transform_create_callbacks());
-    create_cb_container.insert(
-        "pose_listener",
-        transformations::pose_listener_create_callbacks(),
-    );
-
-    create_cb_container
-}
-
-pub(crate) fn read_callback_container() -> ClassCallbackContainerType {
-    let mut read_cb_container = ClassCallbackContainerType::new();
-
-    // システム関連
-    read_cb_container.insert("system", system::create_read_callbacks());
-
-    // プロセス関連
-    read_cb_container.insert("process", process::create_read_callbacks());
-
-    // コンテナ関連
-    let mut container_read = container::create_read_callbacks();
-    // container/pose (Transformations、issue #370)
-    transformations::container_read_callbacks(&mut container_read);
-    read_cb_container.insert("container", container_read);
-
-    // コンテナプロセス関連
-    read_cb_container.insert(
-        "container_process",
-        container_process::create_read_callbacks(),
-    );
-
-    // Process と ContainerProcess をまとめたもの
-    read_cb_container.insert("any_process", any_process::create_read_callbacks());
-
-    read_cb_container.insert("broker", broker::create_read_callbacks());
-
-    read_cb_container.insert("topic", topic::create_read_callbacks());
-
-    // コネクション関連
-    read_cb_container.insert("connection", connection::create_read_callbacks());
-
-    read_cb_container.insert("execution_context", ec::create_read_callbacks());
-
-    read_cb_container.insert("composite", composite::create_read_callbacks());
-
-    // 型の登録所 (issue #193)
-    read_cb_container.insert("type", types::create_read_callbacks());
-
-    // ネーミングサービス (docs/spec/naming.md §9.4、issue #618)
-    read_cb_container.insert("naming", naming::create_read_callbacks());
-
-    // Transformations (issue #370)
-    read_cb_container.insert("transform", transformations::transform_read_callbacks());
-    read_cb_container.insert("anchor", transformations::anchor_read_callbacks());
-    read_cb_container.insert(
-        "transformations",
-        transformations::transformations_read_callbacks(),
-    );
-    read_cb_container.insert(
-        "pose_listener",
-        transformations::pose_listener_read_callbacks(),
-    );
-
-    add_profile_full_aliases(&mut read_cb_container);
-    read_cb_container
-}
-
-/// `*/profile` の古い名前 `*/profile_full` を同じ関数で受ける (docs/spec/manifest-profile.md §7 の 3)。
+/// サーバー側の受け口。CRUD の種類ごとに「クラス名 → 関数名 → コールバック」を持つ。
 ///
-/// 古い版の juiz・pyjuiz・管理画面が `*/profile_full` を呼ぶので、消す issue で決めるまで残す。
-pub(crate) fn add_profile_full_aliases(container: &mut ClassCallbackContainerType) {
-    for cbs in container.values_mut() {
-        if let Some(cb) = cbs.get("profile").copied() {
-            cbs.insert("profile_full", cb);
+/// 受け口は [`api`] の表の行に結び付けて登録する ([`CallbackTable::on`])。
+/// クラス名・関数名・種類は表から取るので、ここでは文字列を書かない (issue #746)
+#[derive(Default)]
+pub(crate) struct CallbackTable {
+    pub(crate) create: ClassCallbackContainerType,
+    pub(crate) read: ClassCallbackContainerType,
+    pub(crate) update: ClassCallbackContainerType,
+    pub(crate) delete: ClassCallbackContainerType,
+}
+
+impl CallbackTable {
+    /// 表の行 `api` の受け口として `cb` を登録する。同じ行を 2 回登録したら panic (作りの誤り)
+    pub(crate) fn on(&mut self, api: &'static ApiSpec, cb: CBFnType) {
+        let prev = self
+            .container_mut(api.op)
+            .entry(api.class)
+            .or_default()
+            .insert(api.function, cb);
+        assert!(prev.is_none(), "{} is registered twice", api.path());
+    }
+
+    pub(crate) fn container(&self, op: CrudOp) -> &ClassCallbackContainerType {
+        match op {
+            CrudOp::Create => &self.create,
+            CrudOp::Read => &self.read,
+            CrudOp::Update => &self.update,
+            CrudOp::Delete => &self.delete,
+        }
+    }
+
+    fn container_mut(&mut self, op: CrudOp) -> &mut ClassCallbackContainerType {
+        match op {
+            CrudOp::Create => &mut self.create,
+            CrudOp::Read => &mut self.read,
+            CrudOp::Update => &mut self.update,
+            CrudOp::Delete => &mut self.delete,
+        }
+    }
+
+    /// `*/profile` の古い名前 `*/profile_full` を同じ関数で受ける (docs/spec/manifest-profile.md §7 の 3)。
+    ///
+    /// 古い版の juiz・pyjuiz・管理画面が `*/profile_full` を呼ぶので、消す issue で決めるまで残す。
+    fn add_profile_full_aliases(&mut self) {
+        for cbs in self.read.values_mut() {
+            if let Some(cb) = cbs.get("profile").copied() {
+                cbs.insert(api::LEGACY_PROFILE_FUNCTION, cb);
+            }
         }
     }
 }
 
-pub(crate) fn update_callback_container() -> ClassCallbackContainerType {
-    let mut update_cb_container = ClassCallbackContainerType::new();
+/// CRUDBroker の受け口をすべて登録した表
+pub(crate) fn callback_table() -> CallbackTable {
+    let mut t = CallbackTable::default();
 
-    // システム関連
-    update_cb_container.insert("system", system::create_update_callbacks());
+    system::register_read(&mut t);
+    system::register_update(&mut t);
 
-    // プロセス関連
-    update_cb_container.insert("process", process::create_update_callbacks());
+    process::register_create(&mut t);
+    process::register_read(&mut t);
+    process::register_update(&mut t);
+    process::register_delete(&mut t);
 
-    // コンテナプロセス関連
-    update_cb_container.insert(
-        "container_process",
-        container_process::create_update_callbacks(),
-    );
+    container::register_create(&mut t);
+    container::register_read(&mut t);
+    container::register_delete(&mut t);
 
-    // EC関連
-    update_cb_container.insert("execution_context", ec::create_update_callbacks());
+    container_process::register_create(&mut t);
+    container_process::register_read(&mut t);
+    container_process::register_update(&mut t);
+    container_process::register_delete(&mut t);
 
-    // トピック関連
-    update_cb_container.insert("topic", topic::create_update_callbacks());
+    // Process と ContainerProcess をまとめたもの
+    any_process::register_read(&mut t);
 
-    // Transformations (issue #370)
-    let mut container_update = CallbackContainerType::new();
-    transformations::container_update_callbacks(&mut container_update);
-    update_cb_container.insert("container", container_update);
-    update_cb_container.insert("transform", transformations::transform_update_callbacks());
-    update_cb_container.insert("anchor", transformations::anchor_update_callbacks());
+    broker::register_read(&mut t);
 
-    update_cb_container
+    ec::register_create(&mut t);
+    ec::register_read(&mut t);
+    ec::register_update(&mut t);
+    ec::register_delete(&mut t);
+
+    topic::register_read(&mut t);
+    topic::register_update(&mut t);
+
+    connection::register_create(&mut t);
+    connection::register_read(&mut t);
+    connection::register_delete(&mut t);
+
+    // 実行中の Composite の定義 (issue #171)
+    composite::register_create(&mut t);
+    composite::register_container_create(&mut t);
+    composite::register_read(&mut t);
+    composite::register_delete(&mut t);
+
+    // 型の登録所 (issue #193)
+    types::register_read(&mut t);
+
+    // ネーミングサービス (docs/spec/naming.md §9.4、issue #618)
+    naming::register_read(&mut t);
+
+    // Transformations (issue #370)。container/pose などもここ
+    transformations::register_container_read(&mut t);
+    transformations::register_container_update(&mut t);
+    transformations::register_transform_create(&mut t);
+    transformations::register_transform_read(&mut t);
+    transformations::register_transform_update(&mut t);
+    transformations::register_transform_delete(&mut t);
+    transformations::register_anchor_read(&mut t);
+    transformations::register_anchor_update(&mut t);
+    transformations::register_transformations_read(&mut t);
+    transformations::register_pose_listener_create(&mut t);
+    transformations::register_pose_listener_read(&mut t);
+    transformations::register_pose_listener_delete(&mut t);
+
+    t.add_profile_full_aliases();
+    t
 }
 
-pub(crate) fn delete_callback_container() -> ClassCallbackContainerType {
-    let mut delete_cb_container = ClassCallbackContainerType::new();
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
 
-    delete_cb_container.insert("process", process::create_delete_callbacks());
+    fn registered(t: &CallbackTable) -> BTreeSet<(CrudOp, String, String)> {
+        let mut set = BTreeSet::new();
+        for op in [CrudOp::Create, CrudOp::Read, CrudOp::Update, CrudOp::Delete] {
+            for (class, cbs) in t.container(op) {
+                for function in cbs.keys() {
+                    if *function == api::LEGACY_PROFILE_FUNCTION {
+                        continue;
+                    }
+                    set.insert((op, class.to_string(), function.to_string()));
+                }
+            }
+        }
+        set
+    }
 
-    delete_cb_container.insert(
-        "container_process",
-        container_process::create_delete_callbacks(),
-    );
+    /// 表の行とサーバーの受け口が 1 対 1 (issue #746)
+    #[test]
+    fn every_api_has_exactly_one_callback() {
+        let t = callback_table();
+        let table: BTreeSet<(CrudOp, String, String)> = api::ALL
+            .iter()
+            .map(|a| (a.op, a.class.to_owned(), a.function.to_owned()))
+            .collect();
+        assert_eq!(registered(&t), table);
+    }
 
-    delete_cb_container.insert("container", container::create_delete_callbacks());
-
-    // EC関連
-    delete_cb_container.insert("execution_context", ec::create_delete_callbacks());
-
-    // コネクション関連
-    delete_cb_container.insert("connection", connection::create_delete_callbacks());
-
-    delete_cb_container.insert("composite", composite::create_delete_callbacks());
-
-    // Transformations (issue #370)
-    delete_cb_container.insert("transform", transformations::transform_delete_callbacks());
-    delete_cb_container.insert(
-        "pose_listener",
-        transformations::pose_listener_delete_callbacks(),
-    );
-
-    delete_cb_container
+    #[test]
+    fn profile_full_is_alias_of_profile() {
+        let t = callback_table();
+        for (class, cbs) in &t.read {
+            assert_eq!(
+                cbs.contains_key("profile"),
+                cbs.contains_key(api::LEGACY_PROFILE_FUNCTION),
+                "{class}"
+            );
+        }
+    }
 }
