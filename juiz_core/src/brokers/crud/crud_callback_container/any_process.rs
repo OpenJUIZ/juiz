@@ -2,7 +2,7 @@
 //! OpenAPI には載っていたが、CRUDBroker にコールバックが無く 500 を返していた。
 use crate::brokers::BrokerProxy;
 use juiz_sdk::{
-    anyhow::anyhow, manifests::ProcessProfile, prelude::*, process_identifier::ProcessIdentifier,
+    anyhow::anyhow, manifests::ProcessProfile, prelude::*, identifier::ProcessIdentifier,
 };
 use std::str::FromStr;
 

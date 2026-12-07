@@ -135,7 +135,7 @@ juiz のコード・API・文書では「manifest」と「profile」が混ざっ
 
 **Rust の SDK。** `Process::try_connect_to` の戻り値を `ConnectionManifest` から `ConnectionProfile` に変え、`notify_connected_from` とそろえた。どちらも、できた接続の `ConnectionProfile` を返す。`BrokerProxy`(`ProcessBrokerProxy`)の `process_try_connect_to` も同じく `ConnectionProfile` を返す。引数は今までどおり `&ConnectionManifest`(これから作る接続の宣言)。
 
-**直した実装。** `Process` を実装しているのは `ProcessImpl`(ContainerProcess・Composite もこれを使う)・`ProcessProxy`・juiz_sdk のテスト用の `DummyProcess` だけ。`ProcessBrokerProxy` は `CoreBroker`・`CRUDBrokerProxyHolder`(HTTP・qmp・IPC・Zenoh・local。local は #748 までは `MessengerBrokerProxy`)。
+**直した実装。** `Process` を実装しているのは `ProcessImpl`(ContainerProcess・Composite もこれを使う)・`ProcessProxy`・juiz_sdk のテスト用の `DummyProcess` だけ。`ProcessBrokerProxy` は `CoreBroker`・`CRUDBrokerProxyAdapter`(HTTP・qmp・IPC・Zenoh・local。local は #748 までは `MessengerBrokerProxy`)。
 
 **別名は置かない。** トレイトの関数の戻り値なので別名にできない。名前は変わらず、外から呼ぶ側は `ConnectionProfile` を受け取るように直すだけでよい。juiz の外(サンプル 4 言語・teleop_twist・公式サイト)に `try_connect_to` を呼ぶ所・`Process` を実装する所は無い(2026-11-15 に確かめた)。
 
@@ -153,10 +153,10 @@ juiz のコード・API・文書では「manifest」と「profile」が混ざっ
 
 **古い juiz を呼ぶとき(§7 の 4)。** 相手に `profile` が無いことの見分け方は、404、または古い juiz が返す 500 とメッセンジャー系の `BrokerProxyRemoteError` に入る「`CRUDBroker can not detect function (`」の文(`is_function_not_found`)。
 
-- **相手の版は接続先ごとに覚える。** 一度 `profile_full` に呼び直したら、その接続先には以後はじめから `profile_full` を呼ぶ。Rust は BrokerProxy(`CRUDBrokerProxyHolder`)ごと、pyjuiz は `CRUDProxy`(`HttpProxy`・`IpcProxy`)ごと、管理画面は接続先の URL ごと。相手が新しい juiz に入れ替わっても `profile_full` は使えるので、覚えたままでよい。
+- **相手の版は接続先ごとに覚える。** 一度 `profile_full` に呼び直したら、その接続先には以後はじめから `profile_full` を呼ぶ。Rust は BrokerProxy(`CRUDBrokerProxyAdapter`)ごと、pyjuiz は `CRUDProxy`(`HttpProxy`・`IpcProxy`)ごと、管理画面は接続先の URL ごと。相手が新しい juiz に入れ替わっても `profile_full` は使えるので、覚えたままでよい。
 - 呼び直すのは `profile` だけ。ほかのエラー(無い Process など)はそのまま返す。
 
-**Rust の SDK。** `BrokerProxy` のトレイトの関数を `system_profile`・`system_profile_recursive`・`process_profile`・`container_profile`・`container_process_profile`・`any_process_profile`・`ec_profile`・`broker_profile`・`connection_profile`・`composite_profile`・`transform_profile`・`transform_profile_from_system`・`pose_listener_profile` にした。古い名前は `#[deprecated(since = "0.2.11")]` の既定の実装として残し、新しい名前を呼ぶ。実装する側(`CoreBroker`・`CRUDBrokerProxyHolder`)は新しい名前だけを実装する。
+**Rust の SDK。** `BrokerProxy` のトレイトの関数を `system_profile`・`system_profile_recursive`・`process_profile`・`container_profile`・`container_process_profile`・`any_process_profile`・`ec_profile`・`broker_profile`・`connection_profile`・`composite_profile`・`transform_profile`・`transform_profile_from_system`・`pose_listener_profile` にした。古い名前は `#[deprecated(since = "0.2.11")]` の既定の実装として残し、新しい名前を呼ぶ。実装する側(`CoreBroker`・`CRUDBrokerProxyAdapter`)は新しい名前だけを実装する。
 
 **変えなかったもの。** `JuizObject::profile_full()`(オブジェクトが自分の profile を JSON にする関数)と CoreStore の `*_profile_full`(`objects_profile_full` など)は juiz_core の中の関数で、API の名前ではないので、この Step では変えない。
 

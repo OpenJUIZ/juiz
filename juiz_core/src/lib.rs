@@ -28,15 +28,22 @@ pub mod testing;
 pub mod prelude;
 
 pub use brokers::{
-    create_broker_factory_impl, create_broker_proxy_factory_impl, CRUDBroker, CRUDBrokerHolder,
+    create_broker_factory_impl, create_broker_proxy_factory_impl, CRUDBroker, CRUDBrokerRunner,
 };
 pub use brokers::builtin_broker_factories::{
     register_builtin_broker_factory, register_builtin_cabi_broker, BrokerFactoryFunction,
     BrokerProxyFactoryFunction,
 };
-pub use brokers::{localize_identifier, CRUDBrokerProxy, CRUDBrokerProxyHolder};
+pub use brokers::{localize_identifier, CRUDBrokerProxy, CRUDBrokerProxyAdapter};
+
+/// 古い名前。[`CRUDBrokerRunner`] を使う (リファクタリング Step 8、issue #751)
+#[deprecated(since = "0.11.0", note = "use CRUDBrokerRunner")]
+pub type CRUDBrokerHolder<F, Fut> = CRUDBrokerRunner<F, Fut>;
+/// 古い名前。[`CRUDBrokerProxyAdapter`] を使う (リファクタリング Step 8、issue #751)
+#[deprecated(since = "0.11.0", note = "use CRUDBrokerProxyAdapter")]
+pub type CRUDBrokerProxyHolder = CRUDBrokerProxyAdapter;
 /// HTTP ブローカーの CRUD の BrokerProxy。C ABI の [`cabi::CabiBrokerProxy`] と同じく、
-/// [`CRUDBrokerProxyHolder`] に包む前の形で使う (ワイヤ形式のゴールデンテスト、issue #743)
+/// [`CRUDBrokerProxyAdapter`] に包む前の形で使う (ワイヤ形式のゴールデンテスト、issue #743)
 pub use brokers::http::http_broker_proxy::HTTPBrokerProxy;
 /// 生バイトのフレーム形式 (docs/spec/large-data.md §3)。qmp ブローカーも使う
 pub use brokers::frame;

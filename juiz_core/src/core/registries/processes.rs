@@ -4,7 +4,7 @@ use std::ops::Deref;
 
 use juiz_sdk::anyhow::{anyhow, Context};
 use juiz_sdk::manifests::ProcessProfile;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use juiz_sdk::utils::manifest_util::construct_id;
 
 use super::ContainerRegistry;

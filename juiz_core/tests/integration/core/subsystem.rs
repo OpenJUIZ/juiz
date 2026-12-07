@@ -1,7 +1,7 @@
 //! サブシステムの登録に関するテスト
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use uuid::Uuid;
 
 /// 同じポートを指定して使用中の相手を親にする (adopt_master) ことそのものを確かめるので、ポート 0 にはできない
@@ -588,7 +588,7 @@ fn transform_over_star_ipc() -> JuizResult<()> {
                 .store_mut()
                 .containers
                 .register_factory("part", container_factory_create(manifest, constructor)?)?;
-            cb.worker_mut().create_container_ref(
+            cb.worker_mut().create_container(
                 "part",
                 "base0",
                 Vec::<(&str, Value)>::new().into(),
@@ -671,7 +671,7 @@ fn restarted_app_recreates_its_transform_ipc() -> JuizResult<()> {
                 .store_mut()
                 .containers
                 .register_factory("part", container_factory_create(manifest, constructor)?)?;
-            cb.worker_mut().create_container_ref(
+            cb.worker_mut().create_container(
                 "part",
                 "base0",
                 Vec::<(&str, Value)>::new().into(),

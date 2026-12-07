@@ -225,7 +225,7 @@ impl Inner {
             Some((p, t)) => (p, Some(t)),
             None => (reference, None),
         };
-        let full = juiz_sdk::topic_identifier::resolve_topic_name(namespace, path)?;
+        let full = juiz_sdk::identifier::resolve_topic_name(namespace, path)?;
         let (ns, name) = split_namespace(&full);
         let found = self
             .nodes

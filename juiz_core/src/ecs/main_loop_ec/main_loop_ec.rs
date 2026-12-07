@@ -49,7 +49,7 @@ impl ExecutionContext for MainLoopEC {
             log::trace!("MainLoopEC().execute_func() called");
             match juiz_lock(&c) {
                 Err(e) => return Err(e),
-                Ok(cc) => match cc.get_state() {
+                Ok(cc) => match cc.state() {
                     ExecutionContextState::STARTED => cc.svc().and(Ok(())),
                     _ => Ok(()),
                 },

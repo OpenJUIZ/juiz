@@ -1,7 +1,7 @@
 use crate::brokers::ContainerProcessBrokerProxy;
 use juiz_sdk::{
     anyhow::anyhow, manifests::ContainerIdentifier, manifests::ProcessProfile, prelude::*,
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
 };
 use std::str::FromStr;
 

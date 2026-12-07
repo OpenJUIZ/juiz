@@ -4,17 +4,18 @@ use crate::processes::ProcessBodyFunctionTrait;
 use std::cell::RefCell;
 use std::sync::Arc;
 
-pub struct ProcessFactoryWrapper {
+pub struct PluginProcessFactory {
     core: ObjectCore,
     process_factory: ProcessFactoryPtr,
     processes: RefCell<Vec<ProcessPtr>>,
     plugin: JuizObjectPlugin,
 }
 
-impl ProcessFactoryWrapper {
+impl PluginProcessFactory {
     pub fn new(plugin: JuizObjectPlugin, process_factory: ProcessFactoryPtr) -> JuizResult<Self> {
-        Ok(ProcessFactoryWrapper {
+        Ok(PluginProcessFactory {
             core: ObjectCore::create_factory(
+                // profile の __class__ に出る名前。ワイヤ形式を変えないため 0.10 までの型名のまま (#751)
                 JuizObjectClass::ProcessFactory("ProcessFactoryWrapper"),
                 process_factory.type_name(),
             ),
@@ -25,13 +26,13 @@ impl ProcessFactoryWrapper {
     }
 }
 
-impl JuizObjectCoreHolder for ProcessFactoryWrapper {
+impl JuizObjectCoreHolder for PluginProcessFactory {
     fn core(&self) -> &ObjectCore {
         &self.core
     }
 }
 
-impl JuizObject for ProcessFactoryWrapper {
+impl JuizObject for PluginProcessFactory {
     fn profile_full(&self) -> JuizResult<Value> {
         log::trace!(
             "ProcessFactoryWrapper({:})::profile_full() called",
@@ -54,7 +55,7 @@ impl JuizObject for ProcessFactoryWrapper {
     }
 }
 
-impl ProcessFactory for ProcessFactoryWrapper {
+impl ProcessFactory for PluginProcessFactory {
     fn create_process(&self, manifest: &ProcessManifest) -> JuizResult<ProcessPtr> {
         log::trace!(
             "ProcessFactoryWrapper::create_process(manifest={:?}) called",
@@ -74,7 +75,7 @@ impl ProcessFactory for ProcessFactoryWrapper {
     }
 }
 
-impl Drop for ProcessFactoryWrapper {
+impl Drop for PluginProcessFactory {
     fn drop(&mut self) {
         log::trace!("ProcecssFactoryWrapper()::drop() called");
     }

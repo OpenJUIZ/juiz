@@ -6,7 +6,7 @@ use juiz_sdk::{
     anyhow,
     connections::{ConnectionManifest, ConnectionProfile},
     manifests::ProcessProfile,
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
 };
 use std::sync::{Arc, RwLock};
 

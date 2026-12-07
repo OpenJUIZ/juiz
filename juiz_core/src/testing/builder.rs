@@ -38,7 +38,7 @@ use juiz_sdk::processes::ProcessBodyFunctionType;
 ///   使用中のポートを取り直したり、使用中の相手を親にしたりはしない (`port_fallback: error`、`adopt_master: false`)
 /// - Process の Factory は Rust の関数で登録する ([`Self::process_fn`])。プラグインを読む設定や、
 ///   ここに無い conf の項目は [`Self::conf`]・[`Self::option`] でそのまま書ける
-/// - 組み込みのブローカーはこの System だけに登録する ([`System::add_builtin_broker_factory`])
+/// - 組み込みのブローカーはこの System だけに登録する ([`System::with_builtin_broker_factory`])
 pub struct TestSystem {
     manifest: Value,
     factories: Vec<(ProcessManifest, ProcessBodyFunctionType)>,
@@ -109,7 +109,7 @@ impl TestSystem {
         self
     }
 
-    /// この System だけにブローカーの種類を組み込む ([`System::add_builtin_broker_factory`])
+    /// この System だけにブローカーの種類を組み込む ([`System::with_builtin_broker_factory`])
     pub fn builtin_broker_factory(
         mut self,
         broker_factory: BrokerFactoryFunction,
@@ -120,7 +120,7 @@ impl TestSystem {
         self
     }
 
-    /// この System だけに C ABI のブローカーを組み込む ([`System::add_builtin_cabi_broker`])
+    /// この System だけに C ABI のブローカーを組み込む ([`System::with_builtin_cabi_broker`])
     pub fn builtin_cabi_broker(mut self, entry: JuizBrokerEntryFn) -> Self {
         self.builtin_cabi_brokers.push(entry);
         self
@@ -135,10 +135,10 @@ impl TestSystem {
     pub fn build(self) -> JuizResult<System> {
         let mut system = System::new(self.manifest)?;
         for (bf, bpf) in self.builtin_broker_factories {
-            system = system.add_builtin_broker_factory(bf, bpf);
+            system = system.with_builtin_broker_factory(bf, bpf);
         }
         for entry in self.builtin_cabi_brokers {
-            system = system.add_builtin_cabi_broker(entry);
+            system = system.with_builtin_cabi_broker(entry);
         }
         let system = system.setup()?;
         {
@@ -153,7 +153,7 @@ impl TestSystem {
                     .register_factory(&type_name, factory)?;
             }
             for manifest in self.processes {
-                worker.create_process_ref(&manifest)?;
+                worker.create_process(&manifest)?;
             }
         }
         Ok(system)

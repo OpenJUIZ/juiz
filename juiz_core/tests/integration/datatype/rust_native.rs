@@ -13,7 +13,7 @@
 
 use juiz_core::anyhow;
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const COMPONENT_PROCESSES: [&str; 3] =
     ["native_pose_make", "native_pose_move", "native_pose_clones"];

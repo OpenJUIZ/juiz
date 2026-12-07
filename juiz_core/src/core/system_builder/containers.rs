@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    containers::{ContainerFactoryWrapper, ContainerProcessFactoryWrapper},
+    containers::{PluginContainerFactory, PluginContainerProcessFactory},
     core::system_builder::processes::p_apply_from_manifest,
     core::CoreWorker,
     plugin::JuizObjectPlugin,
@@ -75,12 +75,12 @@ fn setup_container_factory(
 
             let ctr = register_container_factory(
                 system.core_broker().lock_mut()?.worker_mut(),
-                system.get_working_dir(),
+                system.working_dir(),
                 JuizObjectPlugin::new(
                     language,
                     name,
                     container_profile,
-                    system.get_working_dir(),
+                    system.working_dir(),
                     manifest_entry_point,
                     option,
                 )?,
@@ -98,12 +98,12 @@ fn setup_container_factory(
                         log::debug!("【ロード】ContainerProcessFactory ({cp_name:}) Loading...");
                         register_container_process_factory(
                             system.core_broker().lock_mut()?.worker_mut(),
-                            system.get_working_dir(),
+                            system.working_dir(),
                             JuizObjectPlugin::new(
                                 language,
                                 cp_name,
                                 container_process_profile,
-                                system.get_working_dir(),
+                                system.working_dir(),
                                 manifest_entry_point,
                                 option,
                             )?,
@@ -139,7 +139,7 @@ pub(super) fn load_model_from_conf(
     let models = system.core_broker().lock()?.worker().store().models.clone();
     let model = crate::models::ContainerModel::load(
         &manifest,
-        system.get_working_dir().as_deref(),
+        system.working_dir().as_deref(),
         models.max_bytes()?,
     )?;
     log::debug!(
@@ -187,7 +187,7 @@ fn setup_container(
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .create_container_ref(type_name.as_str(), name.as_str(), container_argument)?;
+        .create_container(type_name.as_str(), name.as_str(), container_argument)?;
     attach_model(system, &container, model)?;
     setup_container_processes(
         system,
@@ -240,10 +240,10 @@ pub(crate) fn create_container_processes(
             container_process_manifest
         );
         let cp_ref = worker
-            .create_container_process_ref(container.clone(), &container_process_manifest)
+            .create_container_process(container.clone(), &container_process_manifest)
             .with_context(|| {
                 format!(
-                    "worker.create_container_process_ref() in setup_container() in containers.rs"
+                    "worker.create_container_process() in setup_container() in containers.rs"
                 )
             })?;
         log::debug!(
@@ -294,7 +294,7 @@ pub(crate) fn register_container_factory(
         .type_name()
         .to_owned();
     let plugin_file = plugin.file_path().to_path_buf();
-    let wrapper = ContainerFactoryPtr::new(ContainerFactoryWrapper::new(plugin, pf)?);
+    let wrapper = ContainerFactoryPtr::new(PluginContainerFactory::new(plugin, pf)?);
     register_default_model(core_worker, &type_name, &plugin_file, &wrapper)?;
     let _result = core_worker
         .store_mut()
@@ -352,7 +352,7 @@ pub(crate) fn register_container_process_factory(
         })?
         .type_name()
         .to_owned();
-    let pfw = ContainerProcessFactoryPtr::new(ContainerProcessFactoryWrapper::new(plugin, cpf)?);
+    let pfw = ContainerProcessFactoryPtr::new(PluginContainerProcessFactory::new(plugin, cpf)?);
     core_worker
         .store_mut()
         .container_processes

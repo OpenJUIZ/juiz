@@ -9,7 +9,7 @@ use clap::Subcommand;
 use crate::composition::{process_details, process_lines};
 use crate::namespace::{format_list, ListEntry};
 use crate::Args;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 #[derive(Debug, Subcommand, Clone)]
 pub(crate) enum ProcSubCommands {
@@ -106,10 +106,10 @@ pub(crate) fn on_process_inner(
             log::trace!("process list command is selected. args={args:?}");
             let manifest2 = yaml_conf_load(filepath.clone())?;
             System::new(manifest2)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| {
                     let ids = if any_process {
                         system.any_process_list(recursive)?
@@ -126,10 +126,10 @@ pub(crate) fn on_process_inner(
                 })
         }
         ProcSubCommands::Info { identifier } => System::new(manifest)?
-            .set_working_dir(working_dir)
-            .start_http_broker(args.start_http_broker)
+            .with_working_dir(working_dir)
+            .with_http_broker(args.with_http_broker)
             .setup()?
-            .add_systemproxy_by_id(Some(server.clone()))?
+            .with_broker_proxy(Some(server.clone()))?
             .run_and_do_once(|system| on_process_info(system, identifier)),
         ProcSubCommands::Call {
             identifier,
@@ -137,10 +137,10 @@ pub(crate) fn on_process_inner(
             fileout,
             print,
         } => System::new(manifest)?
-            .set_working_dir(working_dir)
-            .start_http_broker(args.start_http_broker)
+            .with_working_dir(working_dir)
+            .with_http_broker(args.with_http_broker)
             .setup()?
-            .add_systemproxy_by_id(Some(server.clone()))?
+            .with_broker_proxy(Some(server.clone()))?
             .run_and_do_once(|system| {
                 on_process_call(system, identifier, argument, fileout, print)
             }),
@@ -149,10 +149,10 @@ pub(crate) fn on_process_inner(
             argument,
             print,
         } => System::new(manifest)?
-            .set_working_dir(working_dir)
-            .start_http_broker(args.start_http_broker)
+            .with_working_dir(working_dir)
+            .with_http_broker(args.with_http_broker)
             .setup()?
-            .add_systemproxy_by_id(Some(server.clone()))?
+            .with_broker_proxy(Some(server.clone()))?
             .run_and_do_once(|system| {
                 crate::process::on_any_process_call_partial(system, identifier, argument, print)
             }),
@@ -173,7 +173,7 @@ fn on_process_info(system: &mut System, id: String) -> JuizResult<()> {
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&pid, true);
+        .any_process(&pid, true);
     match p {
         Ok(ps) => {
             let profile = ps.lock()?.profile()?;
@@ -199,7 +199,7 @@ fn on_process_call(
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&id.try_into()?, true);
+        .any_process(&id.try_into()?, true);
     match p {
         Ok(ps) => {
             let argv = load_str(arg.as_str())?;
@@ -224,7 +224,7 @@ pub(crate) fn on_any_process_call_partial(
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&id.try_into()?, true);
+        .any_process(&id.try_into()?, true);
     match p {
         Ok(ps) => {
             let argv = load_str(arg.as_str())?;

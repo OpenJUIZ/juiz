@@ -6,7 +6,7 @@
 
 use juiz_core::anyhow;
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use juiz_sdk::utils::yaml_conf_load::yaml_conf_load;
 use std::path::Path;
 
@@ -33,7 +33,7 @@ fn talker_listener_py_conf_runs() -> JuizResult<()> {
     crate::common::logger::init();
     let dir = "process/talker_listener_py";
     System::new(load_example(dir, "talker_listener.conf")?)?
-        .set_working_dir(&Path::new("../examples/python").join(dir))
+        .with_working_dir(&Path::new("../examples/python").join(dir))
         .setup()?
         .run_and_do_once(|system| {
             let talker: ProcessIdentifier =
@@ -61,7 +61,7 @@ fn increment_process_topic_conf_delivers_values() -> JuizResult<()> {
     crate::common::logger::init();
     let dir = "process/increment_process";
     System::new(load_example(dir, "increment_process_topic.conf")?)?
-        .set_working_dir(&Path::new("../examples/python").join(dir))
+        .with_working_dir(&Path::new("../examples/python").join(dir))
         .setup()?
         .run_and_do_once(|system| {
             let id = |s: &str| -> JuizResult<ProcessIdentifier> { s.to_owned().try_into() };

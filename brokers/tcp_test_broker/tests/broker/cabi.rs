@@ -97,7 +97,7 @@ fn timeout_frame_limit_and_panic() -> JuizResult<()> {
             let pm = ProcessManifest::new("tcptest_slow").use_memo(false).add_int_arg("ms", "ms", 0);
             let pf = process_factory_create(pm, slow)?;
             worker.store_mut().processes.register_factory("tcptest_slow", pf)?;
-            worker.create_process_ref(&ProcessManifest::new("tcptest_slow").name("slow0").use_memo(false))?;
+            worker.create_process(&ProcessManifest::new("tcptest_slow").name("slow0").use_memo(false))?;
         }
         let p = proxy(jvalue!({
             "name": format!("127.0.0.1:{TIMEOUT_PORT}"),

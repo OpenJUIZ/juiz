@@ -19,12 +19,12 @@ pub mod connection_builder {
             .core_broker()
             .lock()?
             .worker()
-            .any_process_from_identifier(&manifest.source_process_id, true)?;
+            .any_process(&manifest.source_process_id, true)?;
         let dst = system
             .core_broker()
             .lock()?
             .worker()
-            .any_process_from_identifier(&manifest.destination_process_id, true)?;
+            .any_process(&manifest.destination_process_id, true)?;
         connect(src, dst, manifest).context("connection_builder::connect()")
     }
 

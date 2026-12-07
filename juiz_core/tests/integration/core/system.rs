@@ -1,5 +1,5 @@
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 #[cfg(test)]
 #[test]
@@ -81,7 +81,7 @@ fn loads_rust_process() -> JuizResult<()> {
                 .core_broker()
                 .lock_mut()?
                 .worker_mut()
-                .process_proxy_from_identifier(&id, false);
+                .process_proxy(&id, false);
             assert!(
                 result.is_ok(),
                 "Process({:?}) can not be found. Processes are {:?}",
@@ -159,7 +159,7 @@ fn loads_rust_container() -> JuizResult<()> {
 
 
         let id = "core://core/container_process/increment_a::example_container_increment:container_a".to_owned().try_into()?;
-        let result = system.core_broker().lock_mut()?.worker_mut().container_process_proxy_from_identifier(&id);
+        let result = system.core_broker().lock_mut()?.worker_mut().container_process_proxy(&id);
         assert!(result.is_ok(), "Process({:?}) can not be found.", id);
         let process = result.unwrap();
         let result_prof = process.lock()?.profile();

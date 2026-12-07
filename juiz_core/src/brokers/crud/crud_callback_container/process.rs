@@ -1,7 +1,7 @@
 use crate::brokers::{BrokerProxy, ProcessBrokerProxy};
 use juiz_sdk::{
     anyhow::anyhow, log, manifests::ProcessProfile, prelude::*,
-    process_identifier::ProcessIdentifier, serde_json,
+    identifier::ProcessIdentifier, serde_json,
 };
 use std::str::FromStr;
 

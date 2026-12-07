@@ -16,7 +16,7 @@ use juiz_core::prelude::*;
 use juiz_core::testing::SystemTestExt;
 use juiz_sdk::{
     connections::ConnectionManifest,
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
     types::{compare_types, Compatibility, DataType, RecordField, RecordType, TypeSchema},
 };
 
@@ -53,7 +53,7 @@ fn conf(http: bool) -> Value {
 fn with_system(http: bool, f: impl FnOnce(&mut System) -> JuizResult<()>) -> JuizResult<()> {
     crate::common::logger::init();
     System::new(conf(http))?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup()?
         .run_and_do_once(f)
 }
@@ -132,7 +132,7 @@ fn register_rust(
         .processes
         .register_factory(&type_name, process_factory_create(manifest, function)?)?;
     cb.worker_mut()
-        .create_process_ref(&ProcessManifest::new(&type_name).name(&format!("{type_name}0")))
+        .create_process(&ProcessManifest::new(&type_name).name(&format!("{type_name}0")))
 }
 
 /// 引数 pose をそのまま返す (Python の値が辞書で届くことを見る)

@@ -8,21 +8,21 @@ use juiz_sdk::utils::manifest_util::type_name;
 
 use crate::core::core_store::MutexObjectCollection;
 use crate::ecs::{
-    execution_context_function::ExecutionContextFunction,
-    execution_context_holder_factory::ExecutionContextHolderFactory,
+    execution_context_control::ExecutionContextControl,
+    execution_context_runner_factory::ExecutionContextRunnerFactory,
 };
 use crate::prelude::*;
 
-pub type EcPtr = Arc<Mutex<dyn ExecutionContextFunction>>;
+pub type EcPtr = Arc<Mutex<dyn ExecutionContextControl>>;
 
 pub struct EcRegistry {
-    inner: Box<MutexObjectCollection<dyn ExecutionContextFunction, ExecutionContextHolderFactory>>,
+    inner: Box<MutexObjectCollection<dyn ExecutionContextControl, ExecutionContextRunnerFactory>>,
 }
 
 /// 一覧・Factory など、読むだけの操作はそのまま使う
 impl Deref for EcRegistry {
     type Target =
-        MutexObjectCollection<dyn ExecutionContextFunction, ExecutionContextHolderFactory>;
+        MutexObjectCollection<dyn ExecutionContextControl, ExecutionContextRunnerFactory>;
     fn deref(&self) -> &Self::Target {
         &self.inner
     }
@@ -41,21 +41,21 @@ impl EcRegistry {
 
     pub fn register_factory(
         &mut self,
-        f: Arc<Mutex<ExecutionContextHolderFactory>>,
-    ) -> JuizResult<Arc<Mutex<ExecutionContextHolderFactory>>> {
+        f: Arc<Mutex<ExecutionContextRunnerFactory>>,
+    ) -> JuizResult<Arc<Mutex<ExecutionContextRunnerFactory>>> {
         self.inner.register_factory(f)
     }
 
     /// `manifest` の type_name の Factory で EC を作って登録する。name が無ければ `<type_name>0` にする
     pub fn create(&mut self, manifest: Value) -> JuizResult<EcPtr> {
         let f = self.inner.factory(type_name(&manifest)?).or_else(|e| {
-            log::error!("create_ec_ref({manifest:}) failed. Searching factory failed. Error({e:})");
+            log::error!("create_ec({manifest:}) failed. Searching factory failed. Error({e:})");
             Err(e)
         })?;
         let ec = juiz_lock(f)?
             .create(precreate_check(manifest.clone())?)
             .or_else(|e| {
-                log::error!("create_ec_ref({:}) failed. Error({e})", manifest);
+                log::error!("create_ec({:}) failed. Error({e})", manifest);
                 Err(e)
             })?;
         self.inner.register(ec)
@@ -70,8 +70,8 @@ impl EcRegistry {
     }
 
     pub fn state(&self, id: &Identifier) -> JuizResult<Value> {
-        Ok(jvalue!(lock_ec(&self.get(id)?, id, "get_state")?
-            .get_state()?
+        Ok(jvalue!(lock_ec(&self.get(id)?, id, "state")?
+            .state()?
             .to_string()))
     }
 
@@ -108,7 +108,7 @@ fn lock_ec<'a>(
     ec: &'a EcPtr,
     id: &Identifier,
     what: &str,
-) -> JuizResult<std::sync::MutexGuard<'a, dyn ExecutionContextFunction + 'static>> {
+) -> JuizResult<std::sync::MutexGuard<'a, dyn ExecutionContextControl + 'static>> {
     juiz_lock(ec).with_context(|| format!("locking ec(id={id:}) in ec_{what}()"))
 }
 
@@ -149,7 +149,7 @@ mod tests {
     fn registry_with_timer_ec() -> EcRegistry {
         let mut r = EcRegistry::new();
         let f = crate::ecs::timer_ec::execution_context_factory().unwrap();
-        r.register_factory(ExecutionContextHolderFactory::new(None, f).unwrap())
+        r.register_factory(ExecutionContextRunnerFactory::new(None, f).unwrap())
             .unwrap();
         r
     }
@@ -197,7 +197,7 @@ mod tests {
         r.cleanup().unwrap();
         assert!(r.objects().is_empty());
         assert_eq!(
-            juiz_lock(&ec).unwrap().get_state().unwrap().to_string(),
+            juiz_lock(&ec).unwrap().state().unwrap().to_string(),
             "STOPPED"
         );
         // Factory は残る

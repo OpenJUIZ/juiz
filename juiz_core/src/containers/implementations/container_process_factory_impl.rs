@@ -121,7 +121,7 @@ impl ContainerProcessFactory for ContainerProcessFactoryImpl {
         let function_clone = self.binded_function.clone();
         let func = move |args| -> JuizResult<Capsule> { function_clone(container.clone(), args) };
         Ok(ProcessPtr::new(
-            ProcessImpl::new_from_clousure_and_class_name(
+            ProcessImpl::new_from_closure_and_class_name(
                 JuizObjectClass::ContainerProcess("ContainerProcessImpl"),
                 self.manifest.build_instance_manifest(manifest.clone())?,
                 func,

@@ -3,7 +3,7 @@ mod process_factory;
 
 pub(crate) use implementations::{
     ProcessFactoryImpl,
-    ProcessFactoryWrapper,
+    PluginProcessFactory,
 };
 pub use juiz_sdk::processes::ProcessPtr;
 pub use juiz_sdk::processes::{Process, ProcessBodyFunctionTrait, ProcessBodyFunctionType};
@@ -37,7 +37,7 @@ pub fn process_factory_create_from_trait(
 ) -> JuizResult<ProcessFactoryPtr> {
     log::trace!("【呼出】process_factory_create_from_trait()");
     Ok(ProcessFactoryPtr::new(
-        ProcessFactoryImpl::new_from_clousure(manifest, function)?,
+        ProcessFactoryImpl::new_from_closure(manifest, function)?,
     ))
 }
 

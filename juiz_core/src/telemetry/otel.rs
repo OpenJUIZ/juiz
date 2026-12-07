@@ -35,9 +35,9 @@ use super::{
 };
 use crate::prelude::*;
 use juiz_sdk::anyhow;
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::connections::{ConnectionProfile, ConnectionType};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// 属性の名前の基にする semantic conventions の版 (§6.1)。opentelemetry-semantic-conventions 0.33.1 の SCHEMA_URL
 pub const SCHEMA_URL: &str = "https://opentelemetry.io/schemas/1.42.0";

@@ -83,7 +83,7 @@ impl Broker for LocalBroker {
                             reply,
                         } = request;
                         let _cx = context.attach();
-                        // CRUDBrokerProxyHolder は core の識別子を local://local/... にして返すので、
+                        // CRUDBrokerProxyAdapter は core の識別子を local://local/... にして返すので、
                         // 自分を指す識別子を core://core/... に戻す (他の CRUD 系のブローカーと同じ)
                         localize_request(&mut map, LOCAL_TYPE_NAME, &own_name);
                         // 失敗も応答として返す。クライアントはタイムアウトを待たずにエラーを受け取る

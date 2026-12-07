@@ -1,7 +1,7 @@
 use std::sync::{atomic::AtomicI64, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::prelude::*;
 use crate::telemetry::{EcCycleObserver, EcSchedule};
@@ -57,7 +57,7 @@ impl ExecutionContextCore {
         }))
     }
 
-    /// 周期ごとの計測の口を置く (ExecutionContextHolder が作るときに置く)
+    /// 周期ごとの計測の口を置く (ExecutionContextRunner が作るときに置く)
     pub fn set_cycle_observer(&mut self, observer: Option<Arc<dyn EcCycleObserver>>) {
         self.cycle_observer = observer;
     }
@@ -80,8 +80,14 @@ impl ExecutionContextCore {
         Ok(())
     }
 
-    pub fn get_state(&self) -> ExecutionContextState {
+    pub fn state(&self) -> ExecutionContextState {
         ExecutionContextState::from(self.state.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// 古い名前。[`Self::state`] を使う (リファクタリング Step 8、issue #751)
+    #[deprecated(since = "0.11.0", note = "use state")]
+    pub fn get_state(&self) -> ExecutionContextState {
+        self.state()
     }
 
     ///

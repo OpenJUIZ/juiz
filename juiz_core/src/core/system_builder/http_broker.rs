@@ -5,7 +5,7 @@ use juiz_sdk::anyhow::Context;
 use crate::{
     brokers::{
         port_policy::PortPolicy,
-        broker_factories_wrapper::BrokerFactoriesWrapper,
+        broker_factories::BrokerFactories,
         http::{http_broker_factory, http_broker_proxy_factory},
     },
     prelude::*,
@@ -16,7 +16,7 @@ pub fn setup_http_broker_factory(system: &mut System) -> JuizResult<()> {
     let hbf = http_broker_factory(system.core_broker().clone())?;
     let hbpf = http_broker_proxy_factory()?;
     let _wrapper =
-        system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, hbf, hbpf)?)?;
+        system.register_broker_factories(BrokerFactories::new(None, hbf, hbpf)?)?;
     Ok(())
 }
 
@@ -55,7 +55,7 @@ pub(super) fn setup_http_broker(
         }
     }
 
-    resolve_static_filepaths(&mut manifest, system.get_working_dir().as_deref());
+    resolve_static_filepaths(&mut manifest, system.working_dir().as_deref());
     // 知らない値はブローカーを立てる前にエラーにする
     PortPolicy::from_manifest(&manifest).context("option.http_broker")?;
 

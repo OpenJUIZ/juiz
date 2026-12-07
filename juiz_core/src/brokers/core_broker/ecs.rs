@@ -34,7 +34,7 @@ impl ExecutionContextBrokerProxy for CoreBroker {
     }
 
     fn ec_create(&mut self, manifest: &Value) -> JuizResult<Value> {
-        let ec = self.worker_mut().create_ec_ref(manifest.clone())?;
+        let ec = self.worker_mut().create_ec(manifest.clone())?;
         let profile = juiz_lock(&ec)?.profile_full();
         profile
     }

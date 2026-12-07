@@ -2,7 +2,7 @@ use juiz_sdk::anyhow::Context;
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    brokers::broker_factories_wrapper::BrokerFactoriesWrapper,
+    brokers::broker_factories::BrokerFactories,
     brokers::CoreBrokerPtr,
     brokers::cabi::{cabi_broker_factories, BrokerEntry},
     plugin::{concat_dirname, plugin_name_to_file_name, RustPlugin, RustPluginAbi},
@@ -27,7 +27,7 @@ fn setup_broker_factory(
 ) -> JuizResult<()> {
     log::trace!("setup_broker_factory(name={name:}) called");
     // 他のプラグインと同じく conf の親ディレクトリからの相対で解決する (#284)。絶対パスはそのまま
-    let working_dir = system.get_working_dir();
+    let working_dir = system.working_dir();
     let plugin_filename =
         concat_dirname(v, plugin_name_to_file_name(&name.to_string()), working_dir)?;
     let plugin: RustPlugin = RustPlugin::load_with_abi(plugin_filename, RustPluginAbi::from_conf(v)?)?;
@@ -42,7 +42,7 @@ fn setup_broker_factory(
             entry.type_name()
         );
         let (bf, bpf) = cabi_broker_factories(entry, system.core_broker().clone())?;
-        system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(Some(plugin), bf, bpf)?)?;
+        system.register_broker_factories(BrokerFactories::new(Some(plugin), bf, bpf)?)?;
         return Ok(());
     }
     let bf;
@@ -77,7 +77,7 @@ fn setup_broker_factory(
                 juiz_lock(&bpf)?.type_name()
             );
         }
-        system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(
+        system.register_broker_factories(BrokerFactories::new(
             Some(plugin),
             bf,
             bpf,
@@ -101,10 +101,10 @@ pub fn setup_brokers(system: &mut System, manifest: &Value) -> JuizResult<()> {
         if type_name == "http" {
             super::http_broker::resolve_static_filepaths(
                 &mut p,
-                system.get_working_dir().as_deref(),
+                system.working_dir().as_deref(),
             );
         } else {
-            add_conf_dir(&mut p, system.get_working_dir().as_deref());
+            add_conf_dir(&mut p, system.working_dir().as_deref());
         }
         let _ = system.create_broker(&p)?;
         log::info!("Broker({:}:{:}) Created", name, type_name);

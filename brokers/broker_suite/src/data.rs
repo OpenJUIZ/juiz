@@ -127,15 +127,15 @@ pub fn setup_data_processes(system: &System) -> JuizResult<(ProcessPtr, ProcessP
         ("value_echo", "vecho0"),
         ("always_fail", "fail0"),
     ] {
-        worker.create_process_ref(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
+        worker.create_process(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
     }
-    let sink = worker.create_process_ref(
+    let sink = worker.create_process(
         &ProcessManifest::new("image_sum")
             .name("sum0")
             // 届いた値を get_output で確かめるため、出力を覚える
             .use_memo(true),
     )?;
-    let publisher = worker.create_process_ref(
+    let publisher = worker.create_process(
         &ProcessManifest::new("image_echo")
             .name("pub0")
             .use_memo(false),

@@ -5,7 +5,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use juiz_sdk::connections::ConnectionManifest;
-use juiz_sdk::topic_identifier::TopicIdentifier;
+use juiz_sdk::identifier::TopicIdentifier;
 use uuid::Uuid;
 
 use crate::connections::connection_builder::connection_builder;

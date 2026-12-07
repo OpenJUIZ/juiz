@@ -51,7 +51,7 @@ impl TopicIdentifier {
 /// 各要素が空、または `:` `|` を含むとエラー。
 ///
 /// ```
-/// use juiz_sdk::topic_identifier::resolve_topic_name;
+/// use juiz_sdk::identifier::resolve_topic_name;
 /// assert_eq!(resolve_topic_name("robot1", "value_topic").unwrap(), "robot1/value_topic");
 /// assert_eq!(resolve_topic_name("robot1", "/value_topic").unwrap(), "value_topic");
 /// assert_eq!(resolve_topic_name("", "value_topic").unwrap(), "value_topic");

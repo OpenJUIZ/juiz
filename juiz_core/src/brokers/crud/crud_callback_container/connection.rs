@@ -1,6 +1,6 @@
 use crate::brokers::ConnectionBrokerProxy;
 use juiz_sdk::{
-    anyhow::anyhow, connection_identifier::ConnectionIdentifier, connections::ConnectionProfile,
+    anyhow::anyhow, identifier::ConnectionIdentifier, connections::ConnectionProfile,
     log, prelude::*,
 };
 use std::str::FromStr;

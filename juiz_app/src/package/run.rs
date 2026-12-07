@@ -30,7 +30,7 @@ const RATIO_MAX: u64 = 1000;
 pub(crate) struct RunOptions {
     pub package: String,
     pub entry: Option<String>,
-    pub start_http_broker: bool,
+    pub with_http_broker: bool,
     /// `--no-http`(issue #306)
     pub stop_http_broker: bool,
     /// `--no-port-fallback`(§16.2)
@@ -263,11 +263,11 @@ fn start(prepared: &Prepared, conf: &Path, opts: &RunOptions, data: &Path) -> Re
     }
     let working_dir = conf.parent().unwrap_or(app_dir);
     let mut system = System::new(manifest)?
-        .set_working_dir(working_dir)
-        .set_subsystem_check(subsystem_check(m, deps, &installed))
-        .set_naming_probe(Box::new(crate::name::AppProbe), crate::name::app_kinds());
+        .with_working_dir(working_dir)
+        .with_subsystem_check(subsystem_check(m, deps, &installed))
+        .with_naming_probe(Box::new(crate::name::AppProbe), crate::name::app_kinds());
     if let Some(flag) = http_flag {
-        system = system.start_http_broker(flag);
+        system = system.with_http_broker(flag);
     }
     let mut system = system.setup().map_err(|e| {
         // 依存のエラーは setup の文脈を付けずに見せる
@@ -330,7 +330,7 @@ fn apply_port_policy(m: &Manifest, conf: &mut Value, deps: &[depends::Depend], o
 /// - `--no-http` は conf に書いていなくても、`start: true` でも立てない
 /// - http で基礎につなぐときは立てる。`--no-http` とは両立しないのでエラー
 fn http_broker_flag(opts: &RunOptions, needs_http: bool) -> Result<Option<bool>> {
-    if opts.start_http_broker {
+    if opts.with_http_broker {
         return Ok(Some(true));
     }
     if opts.stop_http_broker {
@@ -824,7 +824,7 @@ pub(crate) mod tests {
     #[test]
     fn http_broker_flag_follows_b_and_q() {
         let o = |b, q| RunOptions {
-            start_http_broker: b,
+            with_http_broker: b,
             stop_http_broker: q,
             ..Default::default()
         };

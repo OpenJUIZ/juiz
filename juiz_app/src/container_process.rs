@@ -93,19 +93,19 @@ pub(crate) fn on_container_process(
             let server = args.server;
             let recursive = args.recursive;
             System::new(manifest2)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| {
                     on_container_process_list(system, recursive, namespace, long)
                 })
         }
         ContProcSubCommands::Info { identifier } => System::new(manifest)?
-            .set_working_dir(working_dir)
-            .start_http_broker(args.start_http_broker)
+            .with_working_dir(working_dir)
+            .with_http_broker(args.with_http_broker)
             .setup()?
-            .add_systemproxy_by_id(Some(server.clone()))?
+            .with_broker_proxy(Some(server.clone()))?
             .run_and_do_once(|system| on_container_process_info(system, identifier)),
         ContProcSubCommands::Call {
             identifier,
@@ -113,10 +113,10 @@ pub(crate) fn on_container_process(
             fileout,
             print,
         } => System::new(manifest)?
-            .set_working_dir(working_dir)
-            .start_http_broker(args.start_http_broker)
+            .with_working_dir(working_dir)
+            .with_http_broker(args.with_http_broker)
             .setup()?
-            .add_systemproxy_by_id(Some(server.clone()))?
+            .with_broker_proxy(Some(server.clone()))?
             .run_and_do_once(|system| {
                 on_container_process_call(system, identifier, argument, fileout, print)
             }),
@@ -125,10 +125,10 @@ pub(crate) fn on_container_process(
             argument,
             print,
         } => System::new(manifest)?
-            .set_working_dir(working_dir)
-            .start_http_broker(args.start_http_broker)
+            .with_working_dir(working_dir)
+            .with_http_broker(args.with_http_broker)
             .setup()?
-            .add_systemproxy_by_id(Some(server.clone()))?
+            .with_broker_proxy(Some(server.clone()))?
             .run_and_do_once(|system| {
                 crate::process::on_any_process_call_partial(system, identifier, argument, print)
             }),
@@ -158,7 +158,7 @@ fn on_container_process_info(system: &mut System, id: String) -> JuizResult<()> 
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&pid, true);
+        .any_process(&pid, true);
     match p {
         Ok(ps) => {
             let profile = ps.lock()?.profile()?;
@@ -183,7 +183,7 @@ fn on_container_process_call(
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&id.try_into()?, true);
+        .any_process(&id.try_into()?, true);
     match p {
         Ok(ps) => {
             let argv = load_str(arg.as_str())?;

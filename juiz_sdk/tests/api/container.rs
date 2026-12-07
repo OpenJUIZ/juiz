@@ -6,7 +6,7 @@ use std::sync::Arc;
 use juiz_sdk::connections::ConnectionProfile;
 use juiz_sdk::manifests::ProcessProfile;
 use juiz_sdk::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use juiz_sdk::processes::{Process, ProcessPtr};
 
 struct Counter {

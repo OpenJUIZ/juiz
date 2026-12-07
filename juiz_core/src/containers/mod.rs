@@ -11,7 +11,7 @@ pub use container_process_factory::{ContainerProcessFactory, ContainerProcessFac
 
 pub use implementations::BindedContainerFunctionType;
 use implementations::ContainerProcessFactoryImpl;
-pub(crate) use implementations::{ContainerFactoryWrapper, ContainerProcessFactoryWrapper};
+pub(crate) use implementations::{PluginContainerFactory, PluginContainerProcessFactory};
 
 pub use implementations::{ContainerImpl, ContainerProxy};
 pub use implementations::composite_container_process_factory_create;

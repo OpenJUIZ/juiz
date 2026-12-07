@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// 引数 1 つの CapsuleMap
 pub fn args(name: &str, v: i64) -> CapsuleMap {

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use uuid::Uuid;
 
-use crate::brokers::broker_factories_wrapper::BrokerFactoriesWrapper;
+use crate::brokers::broker_factories::BrokerFactories;
 use crate::brokers::builtin_broker_factories::broker_factory_not_found;
 use crate::brokers::broker_ptr::BrokerPtr;
 use crate::prelude::*;
@@ -11,7 +11,7 @@ use crate::prelude::*;
 use super::CoreWorker;
 
 pub struct SystemStore {
-    pub broker_factories: HashMap<String, Arc<Mutex<BrokerFactoriesWrapper>>>,
+    pub broker_factories: HashMap<String, Arc<Mutex<BrokerFactories>>>,
     pub brokers: HashMap<String, BrokerPtr>,
     pub broker_proxies: HashMap<String, Arc<RwLock<dyn BrokerProxy>>>,
     pub uuid: Uuid,

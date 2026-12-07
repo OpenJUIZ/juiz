@@ -5,8 +5,8 @@ use super::{
 use crate::{
     manifests::{Composition, OutputManifest, PrimitiveManifest},
     prelude::*,
-    process_identifier::ProcessIdentifier,
-    topic_identifier::resolve_topic_name,
+    identifier::ProcessIdentifier,
+    identifier::resolve_topic_name,
     types::{type_error, ArgumentTypeOf, JuizType, TypeSchema},
 };
 use serde::{Deserialize, Serialize};

@@ -22,7 +22,7 @@ use juiz_core::telemetry::opentelemetry_sdk::trace::{
     Sampler, SdkTracerProvider, SpanData, SpanExporter,
 };
 use juiz_core::telemetry::{install_tracer_provider, uninstall_tracer_provider};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// 呼ばれる側の Process の名前
 pub const TARGET_NAME: &str = "otel_target0";
@@ -53,7 +53,7 @@ pub fn setup_trace_target(system: &System) -> JuizResult<ProcessPtr> {
     let manifest = ProcessManifest::new(TARGET_TYPE).use_memo(false);
     let pf = process_factory_create(manifest, target_body)?;
     worker.store_mut().processes.register_factory(TARGET_TYPE, pf)?;
-    worker.create_process_ref(&ProcessManifest::new(TARGET_TYPE).name(TARGET_NAME).use_memo(false))
+    worker.create_process(&ProcessManifest::new(TARGET_TYPE).name(TARGET_NAME).use_memo(false))
 }
 
 /// provider を置いて f を動かし、出た span をすべて返す。f の失敗はそのまま返す

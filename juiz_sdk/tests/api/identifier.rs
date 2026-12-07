@@ -1,6 +1,6 @@
 //! 識別子 (Identifier / ProcessIdentifier / ConnectionIdentifier など) のテスト
 
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::identifier::{
     connection_identifier_split, identifier_from_manifest, identifier_new,
     identifier_new_with_namespace, is_in_namespace, join_namespace, namespace_from_manifest,
@@ -8,8 +8,8 @@ use juiz_sdk::identifier::{
 };
 use juiz_sdk::manifests::{BrokerIdentifier, ContainerIdentifier};
 use juiz_sdk::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
-use juiz_sdk::topic_identifier::{resolve_topic_name, TopicIdentifier};
+use juiz_sdk::identifier::ProcessIdentifier;
+use juiz_sdk::identifier::{resolve_topic_name, TopicIdentifier};
 use std::str::FromStr;
 
 #[test]

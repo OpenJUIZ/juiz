@@ -1,7 +1,7 @@
 use crate::prelude::*;
 use crate::telemetry::{self, ConnectionOperation, ConnectionSpanInfo};
 use juiz_sdk::{
-    connection_identifier::ConnectionIdentifier,
+    identifier::ConnectionIdentifier,
     connections::{ConnectionManifest, ConnectionProfile, ConnectionType},
 };
 

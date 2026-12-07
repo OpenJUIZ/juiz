@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use super::broker_ptr::BrokerPtr;
 
-pub struct BrokerFactoriesWrapper {
+pub struct BrokerFactories {
     type_name: String,
     pub broker_factory: Arc<Mutex<dyn BrokerFactory>>,
     pub broker_proxy_factory: Arc<Mutex<dyn BrokerProxyFactory>>,
@@ -19,12 +19,12 @@ pub struct BrokerFactoriesWrapper {
     plugin: Option<RustPlugin>,
 }
 
-impl BrokerFactoriesWrapper {
+impl BrokerFactories {
     pub fn new(
         plugin: Option<RustPlugin>,
         broker_factory: Arc<Mutex<dyn BrokerFactory>>,
         broker_proxy_factory: Arc<Mutex<dyn BrokerProxyFactory>>,
-    ) -> JuizResult<Arc<Mutex<BrokerFactoriesWrapper>>> {
+    ) -> JuizResult<Arc<Mutex<BrokerFactories>>> {
         let type_name_bf = juiz_lock(&broker_factory)?.type_name().to_string();
         let type_name_bpf = juiz_lock(&broker_proxy_factory)?.type_name().to_string();
         if type_name_bf != type_name_bpf {
@@ -36,7 +36,7 @@ impl BrokerFactoriesWrapper {
             ));
         }
 
-        Ok(Arc::new(Mutex::new(BrokerFactoriesWrapper {
+        Ok(Arc::new(Mutex::new(BrokerFactories {
             type_name: type_name_bpf.to_string(),
             plugin,
             broker_factory,
@@ -67,7 +67,7 @@ impl BrokerFactoriesWrapper {
     }
 }
 
-impl Drop for BrokerFactoriesWrapper {
+impl Drop for BrokerFactories {
     fn drop(&mut self) {
         log::trace!("BrokerFactoriesWrapper({})::drop() called", self.type_name);
     }

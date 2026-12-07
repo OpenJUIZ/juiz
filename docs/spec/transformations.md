@@ -353,8 +353,8 @@ Step 1(#368)で決めた SDK の形(`juiz_sdk::transformations`):
 ### 9.3 core の形(Step 2、#369 で決めたこと)
 
 - 登録所は `juiz_core::transformations::Transformations`(`CoreStore::transformations`、`Arc` で持つ)。中身は 1 つの `Mutex` で、Transform の一覧・各 Anchor の木(幅優先の順・親・深さ)・Pose 通知の登録を持つ。Container は `ContainerPoseHandle` だけで持ち、`ContainerPtr` は持たない(§9.1)。
-- Container は `CoreWorker::create_container_ref`・`create_composite_container` で System に登録したときに登録所につなぎ、`destroy_container_ref` で外す。
-- Anchor は Factory を持たず、`create_container_ref` が type_name を見て直接作る(`AnchorContainer = ContainerImpl<AnchorState>`)。`ContainerProfile` に `anchor`(Anchor 以外では出力しない)を足した。
+- Container は `CoreWorker::create_container`・`create_composite_container` で System に登録したときに登録所につなぎ、`destroy_container` で外す。
+- Anchor は Factory を持たず、`create_container` が type_name を見て直接作る(`AnchorContainer = ContainerImpl<AnchorState>`)。`ContainerProfile` に `anchor`(Anchor 以外では出力しない)を足した。
 - Periodic Anchor のスレッドは `System::setup` の最後(EC の起動の後)に始める。起動後に作った Periodic はすぐ始める。スレッドは登録所を `Weak` で持ち、止めるときは通知を送ってから登録所のロックの外で join する。
 - 版番号による省略(§6.2 の 2): Anchor ごとに Container ごとの「親の PoseState[A] の版番号と、親 → 子の Transform の版番号」を覚え、どちらも同じなら計算も書き込みもしない。飛ばした Container の stamp は前の値のまま。Transform の版番号は登録所の中で一意。
 - 木から外れた Container の PoseState の項目は、次の更新を待たず、木の形が変わったときにすぐ消す(§6.2 の 3)。

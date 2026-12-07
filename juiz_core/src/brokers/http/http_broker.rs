@@ -12,7 +12,7 @@ use crate::brokers::port_policy::{
 };
 use crate::brokers::CRUDBroker;
 use crate::brokers::{
-    broker_factory_impl::create_broker_factory_impl, BrokerFactory, CRUDBrokerHolder,
+    broker_factory_impl::create_broker_factory_impl, BrokerFactory, CRUDBrokerRunner,
 };
 use crate::{brokers::broker_ptr::BrokerPtr, prelude::*};
 
@@ -231,7 +231,7 @@ pub fn http_broker_factory(
         core_broker: CoreBrokerPtr,
         manifest: Value,
     ) -> JuizResult<BrokerPtr> {
-        Ok(BrokerPtr::new(CRUDBrokerHolder::new(
+        Ok(BrokerPtr::new(CRUDBrokerRunner::new(
             "HTTPBroker",
             "http",
             core_broker,

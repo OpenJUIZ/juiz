@@ -1,7 +1,7 @@
 use home::home_dir;
 use juiz_sdk::anyhow::{self, anyhow, Context};
 use juiz_sdk::manifests::ContainerIdentifier;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use juiz_sdk::utils::manifest_util::manifest_merge;
 use juiz_sdk::utils::yaml_conf_load::yaml_conf_load_with;
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ use crate::brokers::walk;
 use crate::plugin::replace_target_in_plugin_paths;
 use crate::prelude::*;
 
-use crate::brokers::broker_factories_wrapper::BrokerFactoriesWrapper;
+use crate::brokers::broker_factories::BrokerFactories;
 use crate::brokers::builtin_broker_factories::{
     broker_factory_not_found, BrokerFactoryFunction, BrokerProxyFactoryFunction, JuizBrokerEntryFn,
 };
@@ -152,7 +152,7 @@ impl System {
     /// [`crate::register_builtin_broker_factory`] はプロセスの中のすべての System に効くが、こちらはこの System だけ。
     /// 同じテストバイナリの中のテスト同士が干渉しない (#750)。conf で同じ type_name のプラグインを読み込んだら
     /// そちらを使う。プロセス全体の登録と同じ type_name なら、こちらを先に登録する
-    pub fn add_builtin_broker_factory(
+    pub fn with_builtin_broker_factory(
         mut self,
         broker_factory: BrokerFactoryFunction,
         broker_proxy_factory: BrokerProxyFactoryFunction,
@@ -163,8 +163,8 @@ impl System {
     }
 
     /// この System だけに C ABI のブローカーを組み込む (docs/spec/broker-plugin-abi.md §6.4 の 2)。setup() の前に呼ぶ。
-    /// [`Self::add_builtin_broker_factory`] と同じく、プロセス全体の [`crate::register_builtin_cabi_broker`] より先に登録する
-    pub fn add_builtin_cabi_broker(mut self, entry: JuizBrokerEntryFn) -> Self {
+    /// [`Self::with_builtin_broker_factory`] と同じく、プロセス全体の [`crate::register_builtin_cabi_broker`] より先に登録する
+    pub fn with_builtin_cabi_broker(mut self, entry: JuizBrokerEntryFn) -> Self {
         self.builtin_cabi_brokers.push(entry);
         self
     }
@@ -194,20 +194,20 @@ impl System {
         Ok(Some(name))
     }
 
-    pub fn set_working_dir(mut self, path: &Path) -> Self {
+    pub fn with_working_dir(mut self, path: &Path) -> Self {
         self.working_dir = Some(path.into());
         self
     }
 
     /// conf の `subsystems` につなぐ前の確認を決める ([`SubsystemCheckFunctionType`])
-    pub fn set_subsystem_check(mut self, check: Box<SubsystemCheckFunctionType>) -> Self {
+    pub fn with_subsystem_check(mut self, check: Box<SubsystemCheckFunctionType>) -> Self {
         self.subsystem_check = Some(check);
         self
     }
 
     /// 名前の登録のときに、同じ名前の相手の死活を確かめる方法とつなげる種類を決める
     /// (docs/spec/naming.md §6。juiz コマンドは qmp なども確かめられるようにする)
-    pub fn set_naming_probe(
+    pub fn with_naming_probe(
         mut self,
         probe: Box<dyn crate::naming::ProfileProbe>,
         kinds: Vec<String>,
@@ -286,7 +286,7 @@ impl System {
         self.subsystem_check.as_deref()
     }
 
-    pub fn get_working_dir(&self) -> Option<PathBuf> {
+    pub fn working_dir(&self) -> Option<PathBuf> {
         self.working_dir.clone()
     }
 
@@ -299,7 +299,7 @@ impl System {
         if let Some(settings) = crate::telemetry::init(&manifest_copied, &uuid)? {
             // 決めた値を system/profile の option.telemetry に出す (§4.1)
             let mut cb = self.core_broker().lock_mut()?;
-            if let Some(opt) = cb.worker_mut().get_opt_mut().as_object_mut() {
+            if let Some(opt) = cb.worker_mut().option_mut().as_object_mut() {
                 opt.insert("telemetry".to_owned(), settings.to_profile());
             }
         }
@@ -327,8 +327,8 @@ impl System {
         system_builder::cleanup_objects(self)
     }
 
-    pub fn add_systemproxy_by_id(self, id_opt: Option<Identifier>) -> JuizResult<Self> {
-        log::trace!("【呼出】add_systemproxy_by_id(id={id_opt:?})");
+    pub fn with_broker_proxy(self, id_opt: Option<Identifier>) -> JuizResult<Self> {
+        log::trace!("【呼出】with_broker_proxy(id={id_opt:?})");
         if id_opt.is_none() {
             return Ok(self);
         }
@@ -350,15 +350,15 @@ impl System {
             ) {
             Ok(_) => {}
             Err(e) => {
-                log::error!("Error in add_systemproxy_by_id(id={id:?}). Error({e:})");
+                log::error!("Error in with_broker_proxy(id={id:?}). Error({e:})");
                 return Err(anyhow!(e));
             }
         }
         Ok(self)
     }
 
-    pub fn add_subsystem_by_id(self, id_opt: Option<Identifier>) -> JuizResult<Self> {
-        log::trace!("【呼出】add_subsystem_by_id(id={id_opt:?})");
+    pub fn with_subsystem(self, id_opt: Option<Identifier>) -> JuizResult<Self> {
+        log::trace!("【呼出】with_subsystem(id={id_opt:?})");
         if id_opt.is_none() {
             return Ok(self);
         }
@@ -368,7 +368,7 @@ impl System {
         match self.core_broker().system_add_subsystem(profile) {
             Ok(_) => {}
             Err(e) => {
-                log::error!("Error in add_subsystem_by_id(id={id:?}). Error({e:})");
+                log::error!("Error in with_subsystem(id={id:?}). Error({e:})");
                 return Err(anyhow!(e));
             }
         }
@@ -438,11 +438,11 @@ impl System {
         }
     }
 
-    pub fn start_http_broker(self, flag_start: bool) -> Self {
+    pub fn with_http_broker(self, flag_start: bool) -> Self {
         log::trace!("【呼出】start_http_brokers(flag_start={flag_start})");
         match self.core_broker().lock_mut() {
             Ok(mut cb) => {
-                let opt_value = cb.worker_mut().get_opt_mut().as_object_mut().unwrap();
+                let opt_value = cb.worker_mut().option_mut().as_object_mut().unwrap();
                 if opt_value.contains_key("http_broker") {
                     opt_value
                         .get_mut("http_broker")
@@ -494,12 +494,6 @@ impl System {
             std::thread::sleep(self.sleep_time);
         }
         Ok(())
-    }
-
-    /// [`System::wait_for_signal`] の綴りを誤った古い名前。
-    #[deprecated(since = "0.0.30", note = "wait_for_signal を使ってください")]
-    pub fn wait_for_singal(&mut self) -> JuizResult<()> {
-        self.wait_for_signal()
     }
 
     fn stop(&mut self) -> JuizResult<()> {
@@ -590,13 +584,13 @@ impl System {
         Ok(self.store.lock()?.broker_factories.contains_key(type_name))
     }
 
-    pub fn register_broker_factories_wrapper(
+    pub fn register_broker_factories(
         &mut self,
-        bf: Arc<Mutex<BrokerFactoriesWrapper>>,
-    ) -> JuizResult<Arc<Mutex<BrokerFactoriesWrapper>>> {
-        // log::trace!("【呼出】System::egister_broker_factories_wrapper()");
+        bf: Arc<Mutex<BrokerFactories>>,
+    ) -> JuizResult<Arc<Mutex<BrokerFactories>>> {
+        // log::trace!("【呼出】System::register_broker_factories()");
         let type_name = juiz_lock(&bf)?.type_name().to_string();
-        log::trace!("【呼出】System::register_broker_factories_wrapper(BrokerFactory(type_name={:?})) called", type_name);
+        log::trace!("【呼出】System::register_broker_factories(BrokerFactory(type_name={:?})) called", type_name);
         if self.store.lock()?.broker_factories.contains_key(&type_name) {
             log::error!("system already contains broker factory with type_name='{type_name:}'.");
             return Err(anyhow::Error::from(
@@ -624,16 +618,16 @@ impl System {
             .broker_proxies
             .register_factory(juiz_lock(&bf)?.broker_proxy_factory.clone())?;
         log::trace!(
-            "System::register_broker_factories_wrapper(BrokerFactory(type_name={:?})) exit",
+            "System::register_broker_factories(BrokerFactory(type_name={:?})) exit",
             type_name
         );
         Ok(bf)
     }
 
-    fn broker_factories_wrapper(
+    fn broker_factories(
         &self,
         type_name: &str,
-    ) -> JuizResult<Arc<Mutex<BrokerFactoriesWrapper>>> {
+    ) -> JuizResult<Arc<Mutex<BrokerFactories>>> {
         match self.store.lock()?.broker_factories.get(type_name) {
             None => Err(broker_factory_not_found(
                 type_name,
@@ -655,7 +649,7 @@ impl System {
             return Ok(false);
         };
         let (bf, bpf) = crate::brokers::cabi::cabi_broker_factories(entry, self.core_broker().clone())?;
-        self.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, bf, bpf)?)?;
+        self.register_broker_factories(BrokerFactories::new(None, bf, bpf)?)?;
         Ok(true)
     }
 
@@ -663,7 +657,7 @@ impl System {
         log::trace!("【呼出】System::create_broker({manifest:}) called");
         let type_name = obj_get_str(manifest, "type_name")?;
         self.load_installed_broker_factory(type_name)?;
-        let bf = self.broker_factories_wrapper(type_name)?;
+        let bf = self.broker_factories(type_name)?;
         let b = juiz_lock(&bf)?
             .create_broker(&manifest)
             .context("BrokerFactoriesWrapper.create_broker() failed in System::create_broker()")?;

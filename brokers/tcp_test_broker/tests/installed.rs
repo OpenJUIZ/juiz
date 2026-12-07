@@ -114,7 +114,7 @@ fn installed_broker_is_loaded_when_needed() -> JuizResult<()> {
     Ok(())
 }
 
-/// System ごとの組み込み (System::add_builtin_cabi_broker、#750) は、その System だけに効く。
+/// System ごとの組み込み (System::with_builtin_cabi_broker、#750) は、その System だけに効く。
 /// プロセス全体の登録 (register_builtin_cabi_broker) と違い、同じプロセスのほかの System には出ない
 #[test]
 fn builtin_per_system_does_not_leak() -> JuizResult<()> {

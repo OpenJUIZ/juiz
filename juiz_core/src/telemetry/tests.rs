@@ -1458,11 +1458,11 @@ mod otel_spans {
 
     #[test]
     fn ec_holder_with_timer_ec_records_metrics() {
-        use crate::ecs::execution_context_function::ExecutionContextFunction;
-        use crate::ecs::execution_context_holder::ExecutionContextHolder;
+        use crate::ecs::execution_context_control::ExecutionContextControl;
+        use crate::ecs::execution_context_runner::ExecutionContextRunner;
         use crate::ecs::timer_ec::TimerEC;
         let p = new_inc("o5holder0p");
-        let holder = ExecutionContextHolder::new(
+        let holder = ExecutionContextRunner::new(
             "TimerEC",
             TimerEC::new("o5holder0", 1000.0).unwrap(),
             false,

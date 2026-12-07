@@ -16,7 +16,7 @@
 
 use juiz_core::prelude::*;
 use juiz_sdk::image::{ImageBuffer, Luma, LumaA, Rgb, Rgba};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::brokers::broker_api::find_process;
 

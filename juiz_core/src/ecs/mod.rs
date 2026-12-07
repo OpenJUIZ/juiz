@@ -1,9 +1,9 @@
 pub mod execution_context;
 pub mod execution_context_core;
 pub mod execution_context_factory;
-pub mod execution_context_function;
-pub mod execution_context_holder;
-pub mod execution_context_holder_factory;
+pub mod execution_context_control;
+pub mod execution_context_runner;
+pub mod execution_context_runner_factory;
 pub mod execution_context_proxy;
 pub mod main_loop_ec;
 pub mod timer_ec;

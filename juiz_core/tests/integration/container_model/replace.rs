@@ -202,7 +202,7 @@ fn check_handle(system: &System) -> JuizResult<()> {
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .container_from_identifier(&id)?;
+        .container(&id)?;
     let handle = c.pose_handle();
     let glb = glb_bytes(500);
     let info = handle.set_model_bytes(&glb, "glb", &jvalue!({"file_name": "closed.glb"}))?;

@@ -19,7 +19,7 @@ use std::time::Duration;
 use juiz_core::prelude::*;
 use juiz_core::testing;
 use juiz_sdk::image::{DynamicImage, RgbImage};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const SERVE_ENV: &str = "JUIZ_SHM_TEST_SERVE";
 const READY: &str = "JUIZ_SHM_TEST_READY";
@@ -172,10 +172,10 @@ fn serve_for_shm() -> JuizResult<()> {
                 ("shm_sink", "sink_4k", TOPIC_4K),
                 ("shm_slow_sink", "sink_slow", TOPIC_SLOW),
             ] {
-                let p = worker.create_process_ref(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
+                let p = worker.create_process(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
                 worker.process_subscribe_topic(p, &"img".to_owned(), TopicManifest::new(topic))?;
             }
-            worker.create_process_ref(&ProcessManifest::new("shm_report").name("report0").use_memo(false))?;
+            worker.create_process(&ProcessManifest::new("shm_report").name("report0").use_memo(false))?;
         }
         println!("{READY}");
         std::io::stdout().flush()?;
@@ -305,7 +305,7 @@ fn shm_topic_between_processes() -> JuizResult<()> {
             let mut sources = HashMap::new();
             for topic in [TOPIC_HD, TOPIC_4K, TOPIC_SLOW] {
                 let name = format!("source_{}", topic.replace('/', "_"));
-                let p = worker.create_process_ref(&ProcessManifest::new("shm_source").name(&name).use_memo(false))?;
+                let p = worker.create_process(&ProcessManifest::new("shm_source").name(&name).use_memo(false))?;
                 worker.process_publish_topic(p.clone(), TopicManifest::new(topic))?;
                 sources.insert(topic, p);
             }

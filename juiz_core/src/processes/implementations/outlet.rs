@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::prelude::*;
-use juiz_sdk::{connection_identifier::ConnectionIdentifier, connections::ConnectionProfile};
+use juiz_sdk::{identifier::ConnectionIdentifier, connections::ConnectionProfile};
 
 pub struct Outlet {
     name: String,

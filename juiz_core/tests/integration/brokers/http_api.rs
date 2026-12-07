@@ -60,7 +60,7 @@ fn check_call_with_own_http_identifier(bp: &mut dyn BrokerProxy, port: u16) -> J
     Ok(())
 }
 
-/// 別の System から EC を操作するときと同じく、CoreWorker::ec_proxy_from_identifier で得た
+/// 別の System から EC を操作するときと同じく、CoreWorker::ec_proxy で得た
 /// ExecutionContextProxy 経由で HTTP 越しに EC を start / stop できる (issue #50)
 fn check_ec_proxy(system: &mut System) -> JuizResult<()> {
     let port = system.http_port()?;
@@ -84,7 +84,7 @@ fn check_ec_proxy(system: &mut System) -> JuizResult<()> {
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .ec_proxy_from_identifier(&id)?;
+        .ec_proxy(&id)?;
     wait_for(system, "STOPPED");
     juiz_lock(&ec)?.start()?;
     wait_for(system, "STARTED");
@@ -96,7 +96,7 @@ fn check_ec_proxy(system: &mut System) -> JuizResult<()> {
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .ec_proxy_from_identifier(&format!(
+        .ec_proxy(&format!(
             "http://localhost:{port}/execution_context/nothing::TimerEC"
         ))?;
     assert!(juiz_lock(&missing)?.start().is_err());

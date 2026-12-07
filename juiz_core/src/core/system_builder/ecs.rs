@@ -1,10 +1,10 @@
-use juiz_sdk::{anyhow::Context, process_identifier::ProcessIdentifier};
+use juiz_sdk::{anyhow::Context, identifier::ProcessIdentifier};
 use std::sync::{Arc, Mutex};
 
 use crate::{
     ecs::{
-        execution_context_function::ExecutionContextFunction,
-        execution_context_holder_factory::ExecutionContextHolderFactory, ExecutionContextFactory,
+        execution_context_control::ExecutionContextControl,
+        execution_context_runner_factory::ExecutionContextRunnerFactory, ExecutionContextFactory,
     },
     plugin::{concat_dirname, plugin_name_to_file_name, RustPlugin},
     prelude::*,
@@ -18,7 +18,7 @@ pub(super) fn setup_execution_context_factories(
     for (name, value) in get_hashmap(manifest)?.iter() {
         log::debug!("ExecutionContextFactory (name={name:}, value='{value:}') Loading...");
         // 他のプラグインと同じく conf の親ディレクトリからの相対で解決する (#284)。絶対パスはそのまま
-        let working_dir = system.get_working_dir();
+        let working_dir = system.working_dir();
         let plugin_filename = concat_dirname(value, plugin_name_to_file_name(name), working_dir)?;
 
         log::debug!(" - filename: {plugin_filename:?}");
@@ -43,7 +43,7 @@ pub(super) fn setup_execution_context_factories(
                 .worker_mut()
                 .store_mut()
                 .ecs
-                .register_factory(ExecutionContextHolderFactory::new(Some(plugin), cpf)?)?;
+                .register_factory(ExecutionContextRunnerFactory::new(Some(plugin), cpf)?)?;
         }
         log::info!("ExecutionContextFactory (name={name:}) Loaded");
     }
@@ -71,7 +71,7 @@ fn setup_builtin_ec_factory(
         log::info!("ExecutionContextFactory(type_name={type_name:}) is already loaded as a plugin. The builtin one is not used.");
         return Ok(());
     }
-    ecs.register_factory(ExecutionContextHolderFactory::new(None, ecf)?)?;
+    ecs.register_factory(ExecutionContextRunnerFactory::new(None, ecf)?)?;
     log::info!("ExecutionContextFactory(type_name={type_name:}) (builtin) Loaded");
     Ok(())
 }
@@ -86,7 +86,7 @@ pub(super) fn setup_ecs(system: &mut System, manifest: &Value) -> JuizResult<()>
             .core_broker()
             .lock_mut()?
             .worker_mut()
-            .create_ec_ref(p.clone())?;
+            .create_ec(p.clone())?;
         log::info!("ExecutionContext ({:}:{:}) Created", name, type_name);
         juiz_lock(&ec)?.on_load(system);
         match obj_get(p, "bind") {
@@ -109,7 +109,7 @@ pub(super) fn cleanup_ecs(system: &System) -> JuizResult<()> {
 
 fn setup_ec_bind(
     system: &System,
-    ec: Arc<Mutex<dyn ExecutionContextFunction>>,
+    ec: Arc<Mutex<dyn ExecutionContextControl>>,
     bind_info: &Value,
 ) -> JuizResult<()> {
     let ec_id = juiz_lock(&ec)?.identifier().clone();
@@ -118,7 +118,7 @@ fn setup_ec_bind(
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&ProcessIdentifier::from_value(bind_info)?, false)?;
+        .any_process(&ProcessIdentifier::from_value(bind_info)?, false)?;
     let proc_id = target_process.identifier().clone();
     log::trace!("EC({:}) -> Process({:})", ec_id, proc_id);
     let ret = juiz_lock(&ec)?.bind(target_process);

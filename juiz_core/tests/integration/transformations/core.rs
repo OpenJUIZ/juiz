@@ -84,11 +84,11 @@ fn register_process(
         .store_mut()
         .processes
         .register_factory(&type_name, process_factory_create(manifest, f)?)?;
-    worker.create_process_ref(&ProcessManifest::new(&type_name).name(name))
+    worker.create_process(&ProcessManifest::new(&type_name).name(name))
 }
 
 fn create(worker: &mut CoreWorker, type_name: &str, name: &str) -> JuizResult<ContainerPtr> {
-    worker.create_container_ref(type_name, name, Vec::<(&str, Value)>::new().into())
+    worker.create_container(type_name, name, Vec::<(&str, Value)>::new().into())
 }
 
 fn tf(source: &str, destination: &str, t: (f64, f64, f64), q: Quaternion) -> TransformManifest {
@@ -224,7 +224,7 @@ fn periodic_anchor_follows_in_next_period() -> JuizResult<()> {
         let (camera0, map_id, tid) = {
             let mut cb = system.core_broker().lock_mut()?;
             let worker = cb.worker_mut();
-            worker.create_container_ref(
+            worker.create_container(
                 "periodic_anchor",
                 "map",
                 vec![("rate", jvalue!(100.0))].into(),
@@ -314,14 +314,14 @@ fn tree_rules_are_checked() -> JuizResult<()> {
             .is_err());
         // 1 つの Container が複数の Anchor の木に入るのはよい (map と world は互いに届かない)
         reg.create_transforms(&[tf("world", "a", (5.0, 0.0, 0.0), id)], "")?;
-        let c = worker.container_from_typename_and_name("part", "c")?;
+        let c = worker.container_by_type_and_name("part", "c")?;
         assert_pose(&c.pose("map")?.pose, &pose(1.0, 0.0, 1.0, id));
         assert_pose(&c.pose("world")?.pose, &pose(5.0, 0.0, 1.0, id));
         // どの Anchor からも届かない Transform はエラーにしない
         create(worker, "part", "d")?;
         create(worker, "part", "e")?;
         reg.create_transforms(&[tf("d", "e", (0.0, 0.0, 0.0), id)], "")?;
-        let e = worker.container_from_typename_and_name("part", "e")?;
+        let e = worker.container_by_type_and_name("part", "e")?;
         let err = error_text(e.pose("map"));
         assert!(err.contains("NoCommonAnchorError"), "{err}");
         Ok(())
@@ -407,18 +407,18 @@ fn anchor_manifest_errors() -> JuizResult<()> {
         let worker = cb.worker_mut();
         for rate in [jvalue!(0.0), jvalue!(-1.0), jvalue!("fast")] {
             let r =
-                worker.create_container_ref("periodic_anchor", "p0", vec![("rate", rate)].into());
+                worker.create_container("periodic_anchor", "p0", vec![("rate", rate)].into());
             let e = error_text(r);
             assert!(e.contains("ContainerManifestInvalidError"), "{e}");
         }
-        let r = worker.create_container_ref(
+        let r = worker.create_container(
             "static_anchor",
             "s0",
             vec![("processes", jvalue!([{"type_name": "x", "name": "x0"}]))].into(),
         );
         assert!(error_text(r).contains("ContainerManifestInvalidError"));
         assert!(worker.store().containers.objects().is_empty());
-        let p = worker.create_container_ref(
+        let p = worker.create_container(
             "periodic_anchor",
             "p0",
             Vec::<(&str, Value)>::new().into(),
@@ -429,7 +429,7 @@ fn anchor_manifest_errors() -> JuizResult<()> {
         );
         // 同じ ID の二重登録
         assert!(worker
-            .create_container_ref("periodic_anchor", "p0", Vec::<(&str, Value)>::new().into())
+            .create_container("periodic_anchor", "p0", Vec::<(&str, Value)>::new().into())
             .is_err());
         Ok(())
     })
@@ -461,7 +461,7 @@ fn destroy_removes_transforms_and_pose_state() -> JuizResult<()> {
         assert!(camera0.pose_handle().entry(&map_id)?.is_none());
         assert!(registry(worker).transform_profile(&tid).is_err());
         // Anchor を消すと、すべての PoseState から自分の項目を消し、スレッドを止める
-        let world = worker.container_from_typename_and_name("periodic_anchor", "world")?;
+        let world = worker.container_by_type_and_name("periodic_anchor", "world")?;
         let world_id = world.identifier();
         wait_until("camera0 gets the entry of world", TIMEOUT, || {
             camera0
@@ -469,7 +469,7 @@ fn destroy_removes_transforms_and_pose_state() -> JuizResult<()> {
                 .entry(&world_id.to_string())
                 .is_ok_and(|e| e.is_some())
         });
-        worker.destroy_container_ref(&world_id)?;
+        worker.destroy_container(&world_id)?;
         assert!(camera0
             .pose_handle()
             .entry(&world_id.to_string())?
@@ -477,7 +477,7 @@ fn destroy_removes_transforms_and_pose_state() -> JuizResult<()> {
         assert_eq!(registry(worker).anchor_list()?.len(), 1);
         assert_eq!(registry(worker).transform_list()?.len(), 1);
         // Container を消すと、それを端点に持つ Transform が消え、登録所から外れる
-        worker.destroy_container_ref(&base0.identifier())?;
+        worker.destroy_container(&base0.identifier())?;
         assert!(registry(worker).transform_list()?.is_empty());
         let e = error_text(base0.pose("map"));
         assert!(e.contains("TransformationsNotAttachedError"), "{e}");
@@ -539,10 +539,10 @@ fn set_transform_by_endpoints_and_writers() -> JuizResult<()> {
         assert_pose(&odom.pose("map")?.pose, &pose(0.5, 0.0, 0.0, Quaternion::identity()));
 
         // writers の Container を消すと writers からも消える
-        worker.destroy_container_ref(&sim0.identifier())?;
+        worker.destroy_container(&sim0.identifier())?;
         let p = registry(worker).transform_profile(&odom_base)?;
         assert_eq!(p["writers"], jvalue!([id(&slam0)]));
-        worker.destroy_container_ref(&slam0.identifier())?;
+        worker.destroy_container(&slam0.identifier())?;
         let p = registry(worker).transform_profile(&map_odom)?;
         assert!(p.get("writers").is_none(), "{p}");
 
@@ -632,9 +632,9 @@ fn pose_listener_is_called_on_explicit_write() -> JuizResult<()> {
         assert!(e.contains("PoseListenerError"), "{e}");
         assert_eq!(registry(worker).pose_listener_list()?.len(), 1);
         let pid = worker
-            .process_from_typename_and_name("record_basic", "rec0")?
+            .process_by_type_and_name("record_basic", "rec0")?
             .identifier();
-        worker.destroy_process_ref(&pid)?;
+        worker.destroy_process(&pid)?;
         assert!(registry(worker).pose_listener_list()?.is_empty());
         Ok(())
     })
@@ -688,7 +688,7 @@ fn pose_listener_initial_call() -> JuizResult<()> {
             "ini0",
         )?;
         for name in ["ini1", "ini2", "ini3"] {
-            worker.create_process_ref(&ProcessManifest::new("record_initial").name(name))?;
+            worker.create_process(&ProcessManifest::new("record_initial").name(name))?;
         }
         // initial なしでは登録しても呼ばない
         let profile = worker.create_pose_listener(PoseListenerManifest::new("camera0", "ini0"), "")?;
@@ -864,7 +864,7 @@ fn transforms_in_conf() -> JuizResult<()> {
     .run_and_do_once(|system| {
         let mut cb = system.core_broker().lock_mut()?;
         let worker = cb.worker_mut();
-        let camera0 = worker.container_from_identifier(&ContainerIdentifier::try_from(
+        let camera0 = worker.container(&ContainerIdentifier::try_from(
             "core://core/container/robot1/camera0::periodic_anchor".to_owned(),
         )?)?;
         let p = camera0.pose("map")?;

@@ -114,7 +114,7 @@ fn composite(system: &System, stage: &str, format: &str, w: u32, h: u32) -> Juiz
         CompositeNode::new(stage).arg("img", CompositeArgument::Node(Box::new(source)))
     };
     worker.register_composite(&CompositeManifest::new(&type_name, body))?;
-    worker.create_process_ref(
+    worker.create_process(
         &ProcessManifest::new(&type_name)
             .name(&format!("{type_name}0"))
             .use_memo(false),
@@ -124,7 +124,7 @@ fn composite(system: &System, stage: &str, format: &str, w: u32, h: u32) -> Juiz
 fn with_system(f: impl FnOnce(&mut System) -> JuizResult<()>) -> JuizResult<()> {
     crate::common::logger::init();
     System::new(conf())?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup()?
         .run_and_do_once(f)
 }

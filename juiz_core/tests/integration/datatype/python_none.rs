@@ -9,7 +9,7 @@ use std::path::Path;
 use juiz_core::prelude::*;
 use juiz_sdk::{
     connections::ConnectionManifest,
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
     types::{DataType, TypeSchema},
 };
 
@@ -58,7 +58,7 @@ fn conf() -> Value {
 fn with_system(f: impl FnOnce(&mut System) -> JuizResult<()>) -> JuizResult<()> {
     crate::common::logger::init();
     System::new(conf())?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup()?
         .run_and_do_once(f)
 }
@@ -150,7 +150,7 @@ fn register_recorder(system: &System, name: &str) -> JuizResult<ProcessPtr> {
             .register_factory(type_name, process_factory_create(manifest, echo)?)?;
     }
     cb.worker_mut()
-        .create_process_ref(&ProcessManifest::new(type_name).name(name))
+        .create_process(&ProcessManifest::new(type_name).name(name))
 }
 
 /// None を返すと値なし。push は送らず、pull は短絡する。受け手が `Pose2D | None` なら None で呼ぶ

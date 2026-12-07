@@ -451,7 +451,7 @@ typedef struct juiz_rust_native {
 | Container(`#[juiz_container]`・`#[juiz_component_container]`) | C ABI | |
 | ContainerProcess(`#[juiz_container_process]`・`#[juiz_component_container_process]`) | C ABI | |
 | Component(`juiz_component_manifest!`) | C ABI | |
-| EC のプラグイン(`ec_factories`) | Rust ABI のまま | juiz_core の trait(`ExecutionContextFunction` など)を直接渡すため |
+| EC のプラグイン(`ec_factories`) | Rust ABI のまま | juiz_core の trait(`ExecutionContextControl` など)を直接渡すため |
 | ブローカーのプラグイン(`broker_factories`) | ブローカー専用の C ABI(`broker_factory_cabi`)と、今の Rust ABI(`broker_factory` / `broker_proxy_factory`、当面残す) | この文書の表とは別の、フレームを運ぶだけの境界にした([broker-plugin-abi.md](broker-plugin-abi.md)、#634)。Rust ABI のほうは `CoreBrokerPtr`・`BrokerFactory` の trait を直接渡す |
 | コンテナスタック(`container_stack_factory`、マクロを使わず juiz_core を直接使う) | Rust ABI のまま | 親コンテナの `ContainerPtr` を直接受け取るため |
 | `plugin_manager`(どこでも使っていない) | 変えない | |

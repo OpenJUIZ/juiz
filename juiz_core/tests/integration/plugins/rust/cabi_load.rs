@@ -8,7 +8,7 @@
 //! - conf の `abi: rust` で、C ABI の入口があっても Rust ABI で読む
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const FAKE: &str = "../target/fake-rustc/debug";
 const HOST: &str = "../target/debug";

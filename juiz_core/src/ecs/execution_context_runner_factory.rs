@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use super::{
     execution_context_factory::ExecutionContextFactory,
-    execution_context_function::ExecutionContextFunction,
-    execution_context_holder::ExecutionContextHolder,
+    execution_context_control::ExecutionContextControl,
+    execution_context_runner::ExecutionContextRunner,
 };
 
-pub struct ExecutionContextHolderFactory {
+pub struct ExecutionContextRunnerFactory {
     core: ObjectCore,
     ec_factory: Arc<Mutex<dyn ExecutionContextFactory>>,
     /// 読まないが、ファクトリが生きている間はプラグインのライブラリを読み込んだままにするために持つ
@@ -16,13 +16,13 @@ pub struct ExecutionContextHolderFactory {
     plugin: Option<RustPlugin>,
 }
 
-impl ExecutionContextHolderFactory {
+impl ExecutionContextRunnerFactory {
     pub fn new(
         plugin: Option<RustPlugin>,
         ec_factory: Arc<Mutex<dyn ExecutionContextFactory>>,
-    ) -> JuizResult<Arc<Mutex<ExecutionContextHolderFactory>>> {
+    ) -> JuizResult<Arc<Mutex<ExecutionContextRunnerFactory>>> {
         let type_name = juiz_lock(&ec_factory)?.type_name().to_string();
-        Ok(Arc::new(Mutex::new(ExecutionContextHolderFactory {
+        Ok(Arc::new(Mutex::new(ExecutionContextRunnerFactory {
             plugin,
             core: ObjectCore::create_factory(
                 JuizObjectClass::ExecutionContextFactory("ExecutionContextHolderFactory"),
@@ -32,14 +32,14 @@ impl ExecutionContextHolderFactory {
         })))
     }
 
-    pub fn create(&self, manifest: Value) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
+    pub fn create(&self, manifest: Value) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
         let f = juiz_lock(&self.ec_factory)?;
         let auto_start = match obj_get_bool(&manifest, "auto_start") {
             Ok(v) => v,
             Err(_) => false,
         };
         let namespace = juiz_sdk::identifier::namespace_from_manifest(&manifest)?;
-        Ok(ExecutionContextHolder::new(
+        Ok(ExecutionContextRunner::new(
             f.type_name(),
             f.create(manifest)?,
             auto_start,
@@ -48,10 +48,10 @@ impl ExecutionContextHolderFactory {
     }
 }
 
-impl JuizObjectCoreHolder for ExecutionContextHolderFactory {
+impl JuizObjectCoreHolder for ExecutionContextRunnerFactory {
     fn core(&self) -> &ObjectCore {
         &self.core
     }
 }
 
-impl JuizObject for ExecutionContextHolderFactory {}
+impl JuizObject for ExecutionContextRunnerFactory {}

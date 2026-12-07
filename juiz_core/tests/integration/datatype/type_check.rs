@@ -12,7 +12,7 @@ use juiz_core::{prelude::*, testing::SystemTestExt, types::TypeEntry};
 use juiz_sdk::{
     connections::{ConnectionManifest, ConnectionProfile},
     manifests::TopicManifest,
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
     types::{DataType, RecordField, RecordType, TypeSchema},
 };
 
@@ -172,7 +172,7 @@ fn create(system: &System, type_name: &str, name: &str) -> JuizResult<ProcessPtr
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .create_process_ref(&ProcessManifest::new(type_name).name(name))
+        .create_process(&ProcessManifest::new(type_name).name(name))
 }
 
 fn connect(system: &System, src: &ProcessPtr, dst: &ProcessPtr) -> JuizResult<ConnectionProfile> {

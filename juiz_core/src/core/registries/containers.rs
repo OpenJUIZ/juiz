@@ -187,7 +187,7 @@ impl ContainerRegistry {
                 .map_err(|_| not_found())?
                 .clone()
         } else {
-            let full = juiz_sdk::topic_identifier::resolve_topic_name(namespace, reference)?;
+            let full = juiz_sdk::identifier::resolve_topic_name(namespace, reference)?;
             let (ns, n) = full.rsplit_once('/').unwrap_or(("", full.as_str()));
             let found = self
                 .inner

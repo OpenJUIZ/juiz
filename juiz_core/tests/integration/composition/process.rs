@@ -530,7 +530,7 @@ fn composite_mixes_python_and_rust() -> JuizResult<()> {
             }
         }
     }))?
-    .set_working_dir(Path::new("tests"))
+    .with_working_dir(Path::new("tests"))
     .setup()?
     .run_and_do_once(|system| {
         register_rust_factory(system, one_arg("double"), double)?;
@@ -552,7 +552,7 @@ fn composite_mixes_python_and_rust() -> JuizResult<()> {
             .core_broker()
             .lock_mut()?
             .worker_mut()
-            .create_process_ref(&ProcessManifest::new("mixed").name("mx0"))?;
+            .create_process(&ProcessManifest::new("mixed").name("mx0"))?;
         // ((3 * 2) + 1) * 2
         assert_eq!(call(&p, vec![("arg1", jvalue!(3))])?, 14);
         Ok(())

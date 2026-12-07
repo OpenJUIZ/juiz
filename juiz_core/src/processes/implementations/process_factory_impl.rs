@@ -26,7 +26,7 @@ impl ProcessFactoryImpl {
         })
     }
 
-    pub fn new_from_clousure(
+    pub fn new_from_closure(
         manifest: ProcessManifest,
         function: impl Fn(CapsuleMap) -> JuizResult<Capsule> + 'static,
     ) -> JuizResult<Self> {
@@ -73,7 +73,7 @@ impl ProcessFactory for ProcessFactoryImpl {
             "ProcessFactoryImpl::create_process(manifest={:?}) called",
             manifest
         );
-        Ok(ProcessPtr::new(ProcessImpl::new_from_clousure_ref(
+        Ok(ProcessPtr::new(ProcessImpl::new_from_closure_ref(
             self.manifest.build_instance_manifest(manifest.clone())?,
             self.function.clone(),
             Box::new(ConnectionFactoryImpl::new()),

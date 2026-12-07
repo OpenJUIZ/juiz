@@ -1,10 +1,10 @@
-use crate::connection_identifier::ConnectionIdentifier;
+use crate::identifier::ConnectionIdentifier;
 use crate::connections::{
     ConnectionManifest, ConnectionProfile, DestinationConnection, SourceConnection,
 };
 use crate::manifests::ProcessProfile;
 use crate::prelude::*;
-use crate::process_identifier::ProcessIdentifier;
+use crate::identifier::ProcessIdentifier;
 use mopa::mopafy;
 
 use super::ProcessPtr;

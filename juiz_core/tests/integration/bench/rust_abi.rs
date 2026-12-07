@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use juiz_core::prelude::*;
 use juiz_sdk::image::{DynamicImage, RgbImage};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const PLUGIN_DIR: &str = "../target/release";
 const ROUNDS: u32 = 5;

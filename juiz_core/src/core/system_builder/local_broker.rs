@@ -2,7 +2,7 @@ use juiz_sdk::anyhow::Context;
 
 use crate::{
     brokers::{
-        broker_factories_wrapper::BrokerFactoriesWrapper,
+        broker_factories::BrokerFactories,
         local::{create_local_broker_factory, create_local_broker_proxy_factory, local_channel},
     },
     prelude::*,
@@ -14,7 +14,7 @@ pub(super) fn setup_local_broker_factory(system: &mut System) -> JuizResult<()> 
     let lbf = create_local_broker_factory(system.core_broker().clone(), receiver)?;
     let lbpf = create_local_broker_proxy_factory(sender)?;
     let _wrapper =
-        system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, lbf, lbpf)?)?;
+        system.register_broker_factories(BrokerFactories::new(None, lbf, lbpf)?)?;
     Ok(())
 }
 

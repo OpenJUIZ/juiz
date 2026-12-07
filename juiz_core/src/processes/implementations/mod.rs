@@ -2,11 +2,11 @@ mod composite_process_factory;
 mod inlet;
 mod outlet;
 mod process_factory_impl;
-mod process_factory_wrapper;
+mod plugin_process_factory;
 mod process_impl;
 mod process_proxy;
 
-pub use process_factory_wrapper::ProcessFactoryWrapper;
+pub use plugin_process_factory::PluginProcessFactory;
 pub use process_proxy::ProcessProxy;
 
 pub use process_factory_impl::ProcessFactoryImpl;

@@ -5,7 +5,7 @@
 //! - 再帰的な system/profile に namespace が載る
 use juiz_core::prelude::*;
 use juiz_core::testing::SystemTestExt;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// 1 台目の juiz。どちらもポート 0 で待ち受け、2 台目は mastersystem で 1 台目のサブシステムになる
 

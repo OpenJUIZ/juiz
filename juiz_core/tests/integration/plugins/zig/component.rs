@@ -5,7 +5,7 @@
 //! zigjuiz がコンパイルエラーにするので、bindings/zigjuiz/tests/compile_errors/check.sh で確かめる。
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use super::{plugin_file, skip_without_zig_examples};
 

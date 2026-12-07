@@ -17,7 +17,7 @@ use juiz_core::prelude::*;
 use juiz_core::CRUDBrokerProxy;
 use juiz_sdk::geometry::{Pose, Quaternion, Vector3};
 use juiz_sdk::manifests::{CompositeManifest, PoseListenerManifest, TransformManifest};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use juiz_sdk::types::{DataType, RecordField, RecordType, TypeSchema};
 
 use crate::api::{self, Expect};
@@ -749,13 +749,13 @@ pub fn transformations_api(b: &RemoteBroker) -> JuizResult<()> {
                 .containers
                 .register_factory("part", container_factory_create(m, constructor)?)?;
             for n in ["base0", "camera0"] {
-                w.create_container_ref("part", n, Vec::<(&str, Value)>::new().into())?;
+                w.create_container("part", n, Vec::<(&str, Value)>::new().into())?;
             }
             let pm = ProcessManifest::new("record").add_object_arg("pose", "", jvalue!({}));
             w.store_mut()
                 .processes
                 .register_factory("record", process_factory_create(pm, record)?)?;
-            w.create_process_ref(&ProcessManifest::new("record").name("rec0"))?;
+            w.create_process(&ProcessManifest::new("record").name("rec0"))?;
         }
 
         let proxy = b.proxy(system, &broker_name)?;
@@ -879,7 +879,7 @@ pub fn container_model(b: &RemoteBroker) -> JuizResult<()> {
         false,
     );
     System::new(manifest)?
-        .set_working_dir(&dir.0)
+        .with_working_dir(&dir.0)
         .setup()?
         .run_and_do_once(|system| {
             let proxy = b.proxy(system, &broker_name)?;

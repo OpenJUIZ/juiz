@@ -218,7 +218,7 @@ impl ContainerProcessFactory for CompositeContainerProcessFactory {
         instance_manifest.use_memo = manifest.use_memo;
         let function = self.function(trace);
         Ok(ProcessPtr::new(
-            ProcessImpl::new_from_clousure_and_class_name(
+            ProcessImpl::new_from_closure_and_class_name(
                 JuizObjectClass::ContainerProcess("CompositeContainerProcessImpl"),
                 instance_manifest,
                 move |args| function(container.clone(), args),

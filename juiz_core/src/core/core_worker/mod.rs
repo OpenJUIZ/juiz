@@ -2,8 +2,10 @@
 //!
 //! 登録所をまたぐ仕事 (Container を消すときに ContainerProcess・Transformations・3D モデルを片付けるなど) と、
 //! ほかの System にあるものへの Proxy ([`proxies`])・プラグインの読み込み ([`plugins`])・
-//! Pose 通知 ([`pose_listener`]) をここで受け持つ。公開メソッドの名前と形は Step 8 まで変えない。
+//! Pose 通知 ([`pose_listener`]) をここで受け持つ。公開メソッドの名前は Step 8 (#751) で CONTRIBUTING の規則にそろえた。
+//! 0.10 までの名前は [`deprecated`] に 0.11 の間だけ残す。
 
+mod deprecated;
 mod plugins;
 mod pose_listener;
 mod proxies;
@@ -15,20 +17,20 @@ use std::{
 
 use juiz_sdk::{
     anyhow::anyhow,
-    connection_identifier::ConnectionIdentifier,
+    identifier::ConnectionIdentifier,
     connections::{ConnectionManifest, ConnectionProfile},
     manifests::{
         is_anchor_type_name, CompositeManifest, ContainerIdentifier, ContainerProfile,
         ProcessProfile,
     },
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
 };
 use uuid::Uuid;
 
 use super::{composites, connections, core_store::CoreStore};
 use crate::{
     connections::connection_builder::connection_builder,
-    ecs::execution_context_function::ExecutionContextFunction, prelude::*, topics::TopicPtr,
+    ecs::execution_context_control::ExecutionContextControl, prelude::*, topics::TopicPtr,
 };
 
 pub struct CoreWorker {
@@ -93,8 +95,8 @@ impl CoreWorker {
         &mut self.store
     }
 
-    pub fn get_opt_mut(&mut self) -> &mut Value {
-        self.store_mut().get_opt_mut()
+    pub fn option_mut(&mut self) -> &mut Value {
+        self.store_mut().option_mut()
     }
 
     /// 使用中のポートにいた juiz を mastersystem として予約する。conf に mastersystem があれば予約せず false を返す
@@ -115,7 +117,7 @@ impl CoreWorker {
 
 /// Process・ContainerProcess
 impl CoreWorker {
-    pub fn process_from_identifier(
+    pub fn process(
         &self,
         identifier: &ProcessIdentifier,
         create_when_not_found: bool,
@@ -123,10 +125,10 @@ impl CoreWorker {
         if identifier.broker_type_name == "core" {
             return self.store.processes.get_by_id(identifier);
         }
-        self.process_proxy_from_identifier(identifier, create_when_not_found)
+        self.process_proxy(identifier, create_when_not_found)
     }
 
-    pub fn process_from_typename_and_name(
+    pub fn process_by_type_and_name(
         &self,
         type_name: &str,
         name: &str,
@@ -134,8 +136,8 @@ impl CoreWorker {
         self.store.processes.get_by_type_and_name(type_name, name)
     }
 
-    pub fn create_process_ref(&mut self, manifest: &ProcessManifest) -> JuizResult<ProcessPtr> {
-        log::trace!("【呼出】create_process_ref(manifest={:}) called", manifest);
+    pub fn create_process(&mut self, manifest: &ProcessManifest) -> JuizResult<ProcessPtr> {
+        log::trace!("【呼出】create_process(manifest={:}) called", manifest);
         // ContainerProcess の型 (スロットを持つ Composite を含む) を processes: に書いた場合 (issue #169)
         let type_name = manifest.type_name.as_str();
         if !self.store.processes.has_factory(type_name)
@@ -157,11 +159,11 @@ impl CoreWorker {
         Ok(p)
     }
 
-    pub fn destroy_process_ref(
+    pub fn destroy_process(
         &mut self,
         identifier: &ProcessIdentifier,
     ) -> JuizResult<ProcessPtr> {
-        log::trace!("CoreWorker::destroy_process_ref(identifier={identifier}) called");
+        log::trace!("CoreWorker::destroy_process(identifier={identifier}) called");
         self.store
             .transformations
             .remove_listeners_of_process(&identifier.to_string())?;
@@ -172,12 +174,12 @@ impl CoreWorker {
         self.store.processes.destroy(identifier)
     }
 
-    pub fn create_container_process_ref(
+    pub fn create_container_process(
         &mut self,
         container: ContainerPtr,
         manifest: &ProcessManifest,
     ) -> JuizResult<ProcessPtr> {
-        log::trace!("CoreWorker::create_container_process_ref(manifest={manifest:?}) called");
+        log::trace!("CoreWorker::create_container_process(manifest={manifest:?}) called");
         let p = self.store.container_processes.create(container, manifest)?;
         crate::brokers::cabi_service::notify_created(
             &self.store.service_ports,
@@ -187,11 +189,11 @@ impl CoreWorker {
         Ok(p)
     }
 
-    pub fn destroy_container_process_ref(
+    pub fn destroy_container_process(
         &mut self,
         identifier: &ProcessIdentifier,
     ) -> JuizResult<ProcessProfile> {
-        log::trace!("CoreWorker::destroy_container_process_ref(identifier={identifier}) called");
+        log::trace!("CoreWorker::destroy_container_process(identifier={identifier}) called");
         self.store
             .transformations
             .remove_listeners_of_process(&identifier.to_string())?;
@@ -205,11 +207,11 @@ impl CoreWorker {
             .destroy(identifier, &store.containers)
     }
 
-    pub fn container_process_from_id(&self, id: &ProcessIdentifier) -> JuizResult<ProcessPtr> {
+    pub fn container_process(&self, id: &ProcessIdentifier) -> JuizResult<ProcessPtr> {
         self.store.container_processes.get_by_id(id)
     }
 
-    pub fn container_process_from_typename_and_name(
+    pub fn container_process_by_type_and_name(
         &self,
         type_name: &str,
         name: &str,
@@ -229,7 +231,7 @@ impl CoreWorker {
         ))
     }
 
-    pub fn any_process_from_identifier(
+    pub fn any_process(
         &self,
         id: &ProcessIdentifier,
         create_when_not_found: bool,
@@ -237,22 +239,22 @@ impl CoreWorker {
         // 手元の ID はクラス名で探す先を決める (違う一覧を探して ERROR ログを出さないため)
         if id.broker_type_name == "core" {
             return if id.class_name == "container_process" {
-                self.container_process_from_id(id)
+                self.container_process(id)
             } else {
-                self.process_from_identifier(id, create_when_not_found)
+                self.process(id, create_when_not_found)
             };
         }
-        self.process_from_identifier(id, create_when_not_found)
-            .or_else(|_| self.container_process_from_id(id))
+        self.process(id, create_when_not_found)
+            .or_else(|_| self.container_process(id))
     }
 
-    pub fn any_process_from_typename_and_name(
+    pub fn any_process_by_type_and_name(
         &self,
         type_name: &str,
         name: &str,
     ) -> JuizResult<ProcessPtr> {
-        self.process_from_typename_and_name(type_name, name)
-            .or_else(|_| self.container_process_from_typename_and_name(type_name, name))
+        self.process_by_type_and_name(type_name, name)
+            .or_else(|_| self.container_process_by_type_and_name(type_name, name))
     }
 
     /// 手元の Process / ContainerProcess の一覧にその ID があるか (ログを出さずに調べる)
@@ -264,14 +266,14 @@ impl CoreWorker {
 
 /// Container
 impl CoreWorker {
-    pub fn create_container_ref(
+    pub fn create_container(
         &mut self,
         type_name: &str,
         name: &str,
         args: CapsuleMap,
     ) -> JuizResult<ContainerPtr> {
         log::trace!(
-            "CoreWorker::create_container_ref(manifest={:?}) called",
+            "CoreWorker::create_container(manifest={:?}) called",
             args
         );
         // Anchor は System に組み込みの Container で、Factory を持たない (docs/spec/transformations.md §4.1)
@@ -355,11 +357,11 @@ impl CoreWorker {
         Ok(c)
     }
 
-    pub fn destroy_container_ref(
+    pub fn destroy_container(
         &mut self,
         identifier: &ContainerIdentifier,
     ) -> JuizResult<ContainerProfile> {
-        log::trace!("CoreWorker::destroy_container_ref(identifier={identifier}) called");
+        log::trace!("CoreWorker::destroy_container(identifier={identifier}) called");
         let cont = self.store.containers.get(&identifier.to_string())?.clone();
         // CompositeContainer のスロットが参照している Container は消せない (issue #168、仕様 §7.4)
         let referenced_by = self
@@ -379,7 +381,7 @@ impl CoreWorker {
             .map(|cp| cp.identifier())
             .collect::<Vec<ProcessIdentifier>>();
         for pid in ids.iter() {
-            self.destroy_container_process_ref(pid)?;
+            self.destroy_container_process(pid)?;
         }
         // Transform・Pose 通知を外し、Anchor ならスレッドを止める (docs/spec/transformations.md §10)
         self.store
@@ -392,17 +394,17 @@ impl CoreWorker {
         profile
     }
 
-    pub fn container_from_identifier(
+    pub fn container(
         &mut self,
         id: &ContainerIdentifier,
     ) -> JuizResult<ContainerPtr> {
         if id.broker_type_name == "core" {
             return Ok(self.store.containers.get(&id.to_string())?.clone());
         }
-        self.container_proxy_from_identifier(id)
+        self.container_proxy(id)
     }
 
-    pub fn container_from_typename_and_name(
+    pub fn container_by_type_and_name(
         &self,
         type_name: &str,
         name: &str,
@@ -542,18 +544,18 @@ impl CoreWorker {
 
 /// ExecutionContext
 impl CoreWorker {
-    pub fn create_ec_ref(
+    pub fn create_ec(
         &mut self,
         manifest: Value,
-    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
-        log::trace!("CoreWorker::create_ec_ref(manifest={}) called", manifest);
+    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
+        log::trace!("CoreWorker::create_ec(manifest={}) called", manifest);
         self.store.ecs.create(manifest)
     }
 
-    pub fn ec_from_id(
+    pub fn ec(
         &self,
         id: &Identifier,
-    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
+    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
         self.store.ecs.get(id)
     }
 
@@ -608,7 +610,7 @@ impl CoreWorker {
     ) -> JuizResult<ConnectionProfile> {
         log::trace!("【呼出】create_connection({connection_manifest})");
         let source = self
-            .any_process_proxy_from_identifier(&connection_manifest.source_process_id, true)
+            .any_process_proxy(&connection_manifest.source_process_id, true)
             .map_err(|e| {
                 e.context(format!(
                     "search or create source process({})",
@@ -616,7 +618,7 @@ impl CoreWorker {
                 ))
             })?;
         let destination = self
-            .any_process_proxy_from_identifier(&connection_manifest.destination_process_id, true)
+            .any_process_proxy(&connection_manifest.destination_process_id, true)
             .map_err(|e| {
                 e.context(format!(
                     "search or create destination process({})",
@@ -642,7 +644,7 @@ impl CoreWorker {
             if process_id.broker_type_name == "core" && !self.has_local_process(process_id) {
                 continue;
             }
-            let Ok(process) = self.any_process_from_identifier(process_id, false) else {
+            let Ok(process) = self.any_process(process_id, false) else {
                 continue;
             };
             let profile = process.lock_mut()?.disconnect(connection_identifier)?;
@@ -666,12 +668,12 @@ impl CoreWorker {
         // そのときは送り元の出力側の接続から探す (issue #121)
         let dst_id = &connection_identifier.destination_identifier;
         if dst_id.type_name != "topic" {
-            let dst = self.any_process_from_identifier(dst_id, create_when_not_found)?;
+            let dst = self.any_process(dst_id, create_when_not_found)?;
             if let Some(p) = connections::find_in_sources(&dst, connection_identifier)? {
                 return Ok(p);
             }
         }
-        let src = self.any_process_from_identifier(
+        let src = self.any_process(
             &connection_identifier.source_identifier,
             create_when_not_found,
         )?;

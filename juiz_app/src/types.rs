@@ -60,8 +60,8 @@ pub(crate) fn on_type(
 ) -> JuizResult<()> {
     let server = args.server.clone();
     System::new(manifest)?
-        .set_working_dir(working_dir)
-        .start_http_broker(args.start_http_broker)
+        .with_working_dir(working_dir)
+        .with_http_broker(args.with_http_broker)
         .setup()?
         .run_and_do_once(|system| {
             let proxy = crate::composite::server_proxy(system, &server)?;
@@ -101,8 +101,8 @@ pub(crate) fn on_export_ros2_from_system(
 ) -> JuizResult<()> {
     let server = args.server.clone();
     System::new(manifest)?
-        .set_working_dir(working_dir)
-        .start_http_broker(args.start_http_broker)
+        .with_working_dir(working_dir)
+        .with_http_broker(args.with_http_broker)
         .setup()?
         .run_and_do_once(|system| {
             let proxy = crate::composite::server_proxy(system, &server)?;
@@ -191,8 +191,8 @@ pub(crate) fn on_import_ros2_from_system(
 ) -> JuizResult<()> {
     let server = args.server.clone();
     System::new(manifest)?
-        .set_working_dir(working_dir)
-        .start_http_broker(args.start_http_broker)
+        .with_working_dir(working_dir)
+        .with_http_broker(args.with_http_broker)
         .setup()?
         .run_and_do_once(|system| {
             let proxy = crate::composite::server_proxy(system, &server)?;

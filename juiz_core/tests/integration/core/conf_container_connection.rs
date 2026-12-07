@@ -4,7 +4,7 @@
 //!   (ecs の bind と同じ書き方)
 //! - TimerEC は組み込みなので、ec_factories に書かなくても使える
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 fn manifest() -> Value {
     jvalue!({

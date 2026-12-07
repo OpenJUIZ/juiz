@@ -6,7 +6,7 @@ use crate::{
     core::system_builder::topics::{setup_publish_topic, setup_subscribe_topic},
     plugin::JuizObjectPlugin,
     prelude::*,
-    processes::ProcessFactoryWrapper,
+    processes::PluginProcessFactory,
 };
 
 pub(super) fn setup_process_factories(
@@ -51,7 +51,7 @@ fn setup_process_factory(
                 .and_then(|v| v.as_str())
                 .or(Some("rust"))
                 .unwrap();
-            let working_dir = system.get_working_dir();
+            let working_dir = system.working_dir();
             register_process_factory(
                 &mut system.core_broker().lock_mut()?.worker_mut(),
                 working_dir.clone(),
@@ -85,7 +85,7 @@ pub(super) fn setup_processes(system: &System, manifest: &Value) -> JuizResult<(
             .core_broker()
             .lock_mut()?
             .worker_mut()
-            .create_process_ref(&process_manifest)?;
+            .create_process(&process_manifest)?;
         log::info!("【作成】Process ({:?})", process_manifest);
         p_apply_from_manifest(&new_process, process_manifest_value)?;
 
@@ -155,7 +155,7 @@ pub(crate) fn register_process_factory(
         })?
         .type_name()
         .to_owned();
-    let pfw = ProcessFactoryPtr::new(ProcessFactoryWrapper::new(plugin, pf)?);
+    let pfw = ProcessFactoryPtr::new(PluginProcessFactory::new(plugin, pf)?);
     core_worker
         .store_mut()
         .processes

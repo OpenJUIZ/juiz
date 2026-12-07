@@ -167,7 +167,7 @@ fn create_container(
     name: &str,
     args: Vec<(&str, Value)>,
 ) -> JuizResult<ContainerPtr> {
-    worker.create_container_ref(type_name, name, args.into())
+    worker.create_container(type_name, name, args.into())
 }
 
 fn call(p: &ProcessPtr, args: Vec<(&str, Value)>) -> JuizResult<i64> {
@@ -237,7 +237,7 @@ fn composite_container_process_spans_two_containers() -> JuizResult<()> {
             cc.identifier().type_name,
             COMPOSITE_CONTAINER_TYPE_NAME.to_owned()
         );
-        let p = worker.create_container_process_ref(
+        let p = worker.create_container_process(
             cc.clone(),
             &ProcessManifest::new("sense_scale_drive").name("ssd0"),
         )?;
@@ -312,11 +312,11 @@ fn composite_container_uses_same_container_twice() -> JuizResult<()> {
             &slots(&[("c", "counter0"), ("a", "counter0"), ("b", "counter0")]),
         )?;
         // 余分なスロットがあってもよい (1 つの CompositeContainer に複数の Composite を載せる)
-        let twice = worker.create_container_process_ref(
+        let twice = worker.create_container_process(
             cc.clone(),
             &ProcessManifest::new("add_twice").name("t0"),
         )?;
-        let two_slots = worker.create_container_process_ref(
+        let two_slots = worker.create_container_process(
             cc.clone(),
             &ProcessManifest::new("add_two_slots").name("t1"),
         )?;
@@ -342,7 +342,7 @@ fn container_in_use_cannot_be_destroyed() -> JuizResult<()> {
             "",
             &slots(&[("sensor", "sensor0"), ("motor", "motor0")]),
         )?;
-        let p = worker.create_container_process_ref(
+        let p = worker.create_container_process(
             cc.clone(),
             &ProcessManifest::new("sense_scale_drive").name("ssd0"),
         )?;
@@ -399,7 +399,7 @@ fn composite_container_resolves_slot_names_in_namespace() -> JuizResult<()> {
         )?;
         assert_eq!(cc.identifier().namespace, "robot1");
         // ContainerProcess は CompositeContainer のネームスペースに置く
-        let p = worker.create_container_process_ref(
+        let p = worker.create_container_process(
             cc.clone(),
             &ProcessManifest::new("sense_scale_drive").name("ssd0"),
         )?;
@@ -449,7 +449,7 @@ fn composite_container_rejects_invalid_slots() -> JuizResult<()> {
         let missing =
             worker.create_composite_container("cc0", "", &slots(&[("sensor", "sensor0")]))?;
         let err = worker
-            .create_container_process_ref(missing.clone(), &manifest)
+            .create_container_process(missing.clone(), &manifest)
             .expect_err("motor slot is missing");
         assert!(err.to_string().contains("'motor'"), "{err}");
 
@@ -460,13 +460,13 @@ fn composite_container_rejects_invalid_slots() -> JuizResult<()> {
             &slots(&[("sensor", "sensor0"), ("motor", "counter0")]),
         )?;
         let err = worker
-            .create_container_process_ref(wrong.clone(), &manifest)
+            .create_container_process(wrong.clone(), &manifest)
             .expect_err("motor slot has a wrong type");
         assert!(err.to_string().contains("'motor'"), "{err}");
 
         // CompositeContainer ではない Container には作れない
         assert!(worker
-            .create_container_process_ref(sensor.clone(), &manifest)
+            .create_container_process(sensor.clone(), &manifest)
             .is_err());
 
         // CompositeContainer はスロットの参照先にできない
@@ -529,7 +529,7 @@ fn register_composite_container_rules() -> JuizResult<()> {
             "",
             &slots(&[("sensor", "sensor0"), ("motor", "motor0")]),
         )?;
-        let p = worker.create_container_process_ref(
+        let p = worker.create_container_process(
             cc,
             &ProcessManifest::new("sense_inc_scale_drive").name("p0"),
         )?;
@@ -554,7 +554,7 @@ fn composite_container_error_has_node_path() -> JuizResult<()> {
             "",
             &slots(&[("sensor", "sensor0"), ("motor", "motor0")]),
         )?;
-        let p = worker.create_container_process_ref(
+        let p = worker.create_container_process(
             cc,
             &ProcessManifest::new("sense_scale_drive").name("p0"),
         )?;

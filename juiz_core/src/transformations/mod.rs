@@ -3,7 +3,7 @@
 //! - [`Transformations`]: System の Transformations 登録所。Transform の一覧・各 Anchor の木・Pose 通知の登録を持ち、
 //!   `juiz_sdk::transformations::TransformationsRegistry` を実装する。`CoreStore::transformations` にある。
 //! - Anchor (`periodic_anchor` / `static_anchor`) は System に組み込みの Container ([`AnchorContainer`])。
-//!   Factory を持たず、`CoreWorker::create_container_ref` が type_name を見て直接作る。
+//!   Factory を持たず、`CoreWorker::create_container` が type_name を見て直接作る。
 
 mod anchor;
 mod registry;

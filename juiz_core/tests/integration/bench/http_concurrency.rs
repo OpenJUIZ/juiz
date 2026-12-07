@@ -16,7 +16,7 @@
 //! - Process の重さ: すぐ返る (`fast`)、20ms 眠る (`sleep20`)、720p の画像を返す (`img720`)
 //!
 //! サーバー側の tokio ランタイムのワーカー数は `TOKIO_WORKER_THREADS` で変えられる
-//! (HTTP ブローカーのランタイムは `CRUDBrokerHolder` が数を指定せずに作るので、この環境変数が効く)。
+//! (HTTP ブローカーのランタイムは `CRUDBrokerRunner` が数を指定せずに作るので、この環境変数が効く)。
 //! クライアント側のランタイムはワーカー数を 4 に固定してある。
 //!
 //! 時間がかかるので `#[ignore]` にしてある。次のように release で実行する。
@@ -114,7 +114,7 @@ fn setup(system: &System) -> JuizResult<()> {
         ("bench_sleep_t", "bench_sleep"),
         ("bench_image_t", "bench_image"),
     ] {
-        worker.create_process_ref(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
+        worker.create_process(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
     }
     Ok(())
 }
