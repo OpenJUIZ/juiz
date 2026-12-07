@@ -462,7 +462,7 @@ juiz_app(juiz コマンド) ─▶ juiz_core
 
 ### 名前の規則
 
-Rust の API の名前は次に合わせます。既存の名前はリファクタリング Step 8(#751)で改名し、旧名は `#[deprecated]` で 1 minor(0.11 の間)残しています。改名の一覧は [docs/refactoring/rust-api-renames-0.11.md](docs/refactoring/rust-api-renames-0.11.md) です。
+Rust の API の名前は次に合わせます。既存の名前はリファクタリング Step 8(#751)で改名し、旧名は `#[deprecated]` で 1 minor(0.11 の間)残し、0.12.0 で消しました。改名の一覧は [docs/refactoring/rust-api-renames-0.11.md](docs/refactoring/rust-api-renames-0.11.md) です。
 
 - **取得**は `<もの>(&self, id)`(例: `process(&id)`)。見つからないことがふつうにあるなら `Option` を返します。`from_id`・`from_identifier`・`_ref` は付けません。
 - **作る・消す**は `create_<もの>` / `destroy_<もの>`。できあがったものを登録所に入れる・出すだけなら `register_<もの>` / `deregister_<もの>`。

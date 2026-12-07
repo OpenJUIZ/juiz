@@ -1,5 +1,4 @@
 mod system;
-mod system_deprecated;
 mod system_builder;
 mod system_config;
 mod core_store;

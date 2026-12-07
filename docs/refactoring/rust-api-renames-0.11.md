@@ -1,6 +1,6 @@
 # 0.11.0 の Rust API の改名
 
-juiz 本体のリファクタリング(issue #742)の Step 8(#751)で、juiz_core・juiz_sdk の公開 Rust API の名前を [CONTRIBUTING.md](../../CONTRIBUTING.md) の「名前の規則」にそろえました。古い名前は `#[deprecated(since = "0.11.0")]` を付けて **0.11 の間だけ** 残します(0.12.0 で消します)。古い名前を使っているコードは警告が出るだけで、そのままビルドできます。
+juiz 本体のリファクタリング(issue #742)の Step 8(#751)で、juiz_core・juiz_sdk の公開 Rust API の名前を [CONTRIBUTING.md](../../CONTRIBUTING.md) の「名前の規則」にそろえました。古い名前は `#[deprecated(since = "0.11.0")]` を付けて 0.11 の間だけ残し、**0.12.0 で消しました**。0.12.0 に上げるときは、下の表の新しい名前に置き換えてください(0.11 で deprecated の警告が出ていたところです)。
 
 C ABI・ワイヤ形式(HTTP などで運ぶ JSON、profile の `__class__` の値を含む)・conf のキー・CLI・pyjuiz は変えていません。
 
@@ -17,7 +17,7 @@ C ABI・ワイヤ形式(HTTP などで運ぶ JSON、profile の `__class__` の�
 | `juiz_sdk::manifests::ContainerIdentifier`(定義は `manifests` の中) | `juiz_sdk::identifier::ContainerIdentifier`(`manifests` からも再公開) |
 | `juiz_sdk::manifests::BrokerIdentifier`・`parse_broker_identifier` | `juiz_sdk::identifier::BrokerIdentifier`・`parse_broker_identifier`(同上) |
 
-`#[deprecated]` は `pub use` には効かないので、古いモジュールには型の別名(`pub type`)と関数の包みを置いています。
+0.11 では古いモジュールに型の別名(`pub type`)と関数の包みを置いていました。0.12.0 で古いモジュールごと消しました。
 
 ## CoreWorker(juiz_core)
 

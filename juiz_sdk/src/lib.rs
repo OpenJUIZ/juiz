@@ -173,36 +173,6 @@ pub mod types;
 pub mod utils;
 pub mod value;
 
-// ---- 0.10 までの識別子の置き場所 (0.11 の間だけ残す。issue #751) ----
-// `#[deprecated]` は `pub use` には効かないので、型は別名、関数は包みで残す。
-
-/// 古い置き場所。[`identifier::ProcessIdentifier`] を使う
-pub mod process_identifier {
-    /// 古い置き場所。[`crate::identifier::ProcessIdentifier`] を使う
-    #[deprecated(since = "0.11.0", note = "use juiz_sdk::identifier::ProcessIdentifier")]
-    pub type ProcessIdentifier = crate::identifier::ProcessIdentifier;
-}
-
-/// 古い置き場所。[`identifier::TopicIdentifier`] を使う
-pub mod topic_identifier {
-    /// 古い置き場所。[`crate::identifier::TopicIdentifier`] を使う
-    #[deprecated(since = "0.11.0", note = "use juiz_sdk::identifier::TopicIdentifier")]
-    pub type TopicIdentifier = crate::identifier::TopicIdentifier;
-
-    /// 古い置き場所。[`crate::identifier::resolve_topic_name`] を使う
-    #[deprecated(since = "0.11.0", note = "use juiz_sdk::identifier::resolve_topic_name")]
-    pub fn resolve_topic_name(namespace: &str, topic_name: &str) -> crate::result::JuizResult<String> {
-        crate::identifier::resolve_topic_name(namespace, topic_name)
-    }
-}
-
-/// 古い置き場所。[`identifier::ConnectionIdentifier`] を使う
-pub mod connection_identifier {
-    /// 古い置き場所。[`crate::identifier::ConnectionIdentifier`] を使う
-    #[deprecated(since = "0.11.0", note = "use juiz_sdk::identifier::ConnectionIdentifier")]
-    pub type ConnectionIdentifier = crate::identifier::ConnectionIdentifier;
-}
-
 pub use anyhow;
 pub use env_logger;
 pub use image;

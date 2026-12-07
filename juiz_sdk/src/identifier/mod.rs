@@ -2,7 +2,7 @@
 //!
 //! Process・Container・Topic・接続・ブローカーの識別子の型はこの下にまとめている
 //! (リファクタリング Step 8、issue #751)。0.10 までの置き場所
-//! (`juiz_sdk::process_identifier` など) は 0.11 の間だけ deprecated で残す。
+//! (`juiz_sdk::process_identifier` など) は 0.12.0 で消した。
 
 mod broker;
 mod connection;
