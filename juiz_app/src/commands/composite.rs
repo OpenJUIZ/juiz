@@ -19,7 +19,8 @@ use juiz_core::prelude::*;
 use juiz_core::utils::yaml_conf_load;
 use juiz_sdk::{anyhow::anyhow, manifests::CompositeManifest};
 
-use crate::composition::format_composition;
+use super::{lines_text, with_server_proxy};
+use crate::display::composition::{format_composition, slots_lines};
 use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
@@ -59,43 +60,43 @@ pub(crate) fn on_composite(
     subcommand: CompositeSubCommands,
     args: Args,
 ) -> JuizResult<()> {
-    let server = args.server.clone();
-    System::new(manifest)?
-        .with_working_dir(working_dir)
-        .with_http_broker(args.with_http_broker)
-        .setup()?
-        .run_and_do_once(|system| {
-            let proxy = server_proxy(system, &server)?;
-            let mut proxy = juiz_write(&proxy)?;
-            match subcommand {
-                CompositeSubCommands::Create { file } => on_composite_create(&mut *proxy, &file),
-                CompositeSubCommands::List { long } => on_composite_list(&*proxy, long),
-                CompositeSubCommands::Info { type_name } => {
-                    let m = proxy.composite_profile(&type_name)?;
-                    println!("{}", serde_json::to_string_pretty(&m)?);
-                    print_composite(&m);
-                    Ok(())
-                }
-                CompositeSubCommands::Destroy { type_name } => {
-                    let m = proxy.composite_destroy(&type_name)?;
-                    println!("destroyed: {}", m.type_name);
-                    Ok(())
+    with_server_proxy(manifest, working_dir, &args, |proxy| -> JuizResult<()> {
+        match subcommand {
+            CompositeSubCommands::Create { file } => {
+                let (created, error) = composite_create(proxy, &file)?;
+                // 途中で失敗しても、それまでに作ったものは表示する
+                print!("{}", format_created(&created));
+                if let Some(e) = error {
+                    return Err(e);
                 }
             }
-        })
-}
-
-/// `-s` で指定したサーバーへの BrokerProxy
-pub(crate) fn server_proxy(
-    system: &mut System,
-    server: &str,
-) -> JuizResult<std::sync::Arc<std::sync::RwLock<dyn BrokerProxy>>> {
-    let id_struct = IdentifierStruct::new_broker_id(server.to_owned())?;
-    system.create_broker_proxy(&jvalue!({
-        "identifier": server,
-        "type_name": id_struct.broker_type_name,
-        "name": id_struct.broker_name,
-    }))
+            CompositeSubCommands::List { long } => {
+                let names = proxy.composite_list()?;
+                if long {
+                    let profiles = names
+                        .into_iter()
+                        .map(|name| {
+                            let m = proxy.composite_profile(&name).map_err(|e| e.to_string());
+                            (name, m)
+                        })
+                        .collect::<Vec<_>>();
+                    print!("{}", format_composite_list_long(&profiles));
+                } else {
+                    println!("{}", serde_json::to_string(&names)?);
+                }
+            }
+            CompositeSubCommands::Info { type_name } => {
+                let m = proxy.composite_profile(&type_name)?;
+                println!("{}", serde_json::to_string_pretty(&m)?);
+                print!("{}", composite_lines(&m));
+            }
+            CompositeSubCommands::Destroy { type_name } => {
+                let m = proxy.composite_destroy(&type_name)?;
+                println!("destroyed: {}", m.type_name);
+            }
+        }
+        Ok(())
+    })
 }
 
 /// 定義のファイルを読み、Composite の定義と CompositeContainer の定義に分ける
@@ -143,46 +144,70 @@ fn parse_definitions(v: &Value) -> JuizResult<(Vec<CompositeManifest>, Vec<Value
     Ok((composites, containers))
 }
 
-fn on_composite_create(proxy: &mut dyn BrokerProxy, file: &str) -> JuizResult<()> {
-    log::trace!("on_composite_create({file}) called");
-    let (composites, containers) = load_definitions(file)?;
-    // conf と同じく、Composite を配列の順に登録してから CompositeContainer を作る
-    for c in composites.iter() {
-        let m = proxy
-            .composite_create(c)
-            .map_err(|e| e.context(format!("creating Composite '{}'", c.type_name)))?;
-        println!("created: {} ({})", m.type_name, kind(&m));
-        print_composite(&m);
-    }
-    for (i, c) in containers.iter().enumerate() {
-        let p = proxy
-            .composite_container_create(c)
-            .map_err(|e| e.context(format!("creating composite_containers[{i}]")))?;
-        let id: String = p.identifier().into();
-        println!("created: {id}");
-        for line in crate::composition::slots_lines(&p) {
-            println!("  {line}");
-        }
-    }
-    Ok(())
+/// `composite create` で作ったもの
+pub(crate) enum Created {
+    Composite(ProcessManifest),
+    Container(ContainerProfile),
 }
 
-fn on_composite_list(proxy: &dyn BrokerProxy, long: bool) -> JuizResult<()> {
-    let names = proxy.composite_list()?;
-    if !long {
-        println!("{}", serde_json::to_string(&names)?);
-        return Ok(());
-    }
-    for name in names.iter() {
-        match proxy.composite_profile(name) {
-            Ok(m) => {
-                println!("{name}  {}", kind(&m));
-                print_composite(&m);
-            }
-            Err(e) => println!("{name}  (profile is not available: {e})"),
+/// 定義のファイルの Composite と CompositeContainer を作る。
+///
+/// 作ったものと、途中で失敗したときはそのエラーを返す (ファイルが読めないときは `Err`)。
+/// conf と同じく、Composite を配列の順に登録してから CompositeContainer を作る
+fn composite_create(
+    proxy: &mut dyn BrokerProxy,
+    file: &str,
+) -> JuizResult<(Vec<Created>, Option<juiz_core::anyhow::Error>)> {
+    log::trace!("composite_create({file}) called");
+    let (composites, containers) = load_definitions(file)?;
+    let mut created = Vec::new();
+    for c in composites.iter() {
+        match proxy.composite_create(c) {
+            Ok(m) => created.push(Created::Composite(m)),
+            Err(e) => return Ok((created, Some(e.context(format!("creating Composite '{}'", c.type_name))))),
         }
     }
-    Ok(())
+    for (i, c) in containers.iter().enumerate() {
+        match proxy.composite_container_create(c) {
+            Ok(p) => created.push(Created::Container(p)),
+            Err(e) => return Ok((created, Some(e.context(format!("creating composite_containers[{i}]"))))),
+        }
+    }
+    Ok((created, None))
+}
+
+/// `create` の表示。1 つごとに `created: …` と、その下に式の木かスロット
+fn format_created(created: &[Created]) -> String {
+    let mut s = String::new();
+    for c in created {
+        match c {
+            Created::Composite(m) => {
+                s.push_str(&format!("created: {} ({})\n", m.type_name, kind(m)));
+                s.push_str(&composite_lines(m));
+            }
+            Created::Container(p) => {
+                let id: String = p.identifier().into();
+                s.push_str(&format!("created: {id}\n"));
+                s.push_str(&lines_text(slots_lines(p).into_iter().map(|l| format!("  {l}"))));
+            }
+        }
+    }
+    s
+}
+
+/// `list --long` の表示。型名と種類、その下に式の木。profile が取れなければその理由
+fn format_composite_list_long(profiles: &[(String, Result<ProcessManifest, String>)]) -> String {
+    let mut s = String::new();
+    for (name, m) in profiles {
+        match m {
+            Ok(m) => {
+                s.push_str(&format!("{name}  {}\n", kind(m)));
+                s.push_str(&composite_lines(m));
+            }
+            Err(e) => s.push_str(&format!("{name}  (profile is not available: {e})\n")),
+        }
+    }
+    s
 }
 
 /// インスタンスを作るときの種類。スロットを持つ Composite は ContainerProcess になる
@@ -194,11 +219,11 @@ fn kind(m: &ProcessManifest) -> &'static str {
     }
 }
 
-fn print_composite(m: &ProcessManifest) {
-    if let Some(c) = m.composition.as_ref() {
-        for line in format_composition(c) {
-            println!("  {line}");
-        }
+/// Composite の式の木を字下げした行 (改行付き)
+fn composite_lines(m: &ProcessManifest) -> String {
+    match m.composition.as_ref() {
+        Some(c) => lines_text(format_composition(c).into_iter().map(|l| format!("  {l}"))),
+        None => String::new(),
     }
 }
 
@@ -248,5 +273,25 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(e.contains("no_such_file.yaml"), "{e}");
+    }
+
+    #[test]
+    fn format_created_and_list() {
+        let m: ProcessManifest = serde_json::from_value(jvalue!({
+            "type_name": "inc1",
+            "composition": { "body": { "process": "increment_process" } },
+        }))
+        .unwrap();
+        let s = format_created(&[Created::Composite(m.clone())]);
+        let lines: Vec<&str> = s.lines().collect();
+        assert_eq!(lines[0], "created: inc1 (process)");
+        assert!(lines.len() > 1 && lines[1].starts_with("  "), "{s}");
+        let s = format_composite_list_long(&[
+            ("inc1".to_owned(), Ok(m)),
+            ("gone".to_owned(), Err("not found".to_owned())),
+        ]);
+        assert!(s.starts_with("inc1  process\n"), "{s}");
+        assert!(s.ends_with("gone  (profile is not available: not found)\n"), "{s}");
+        assert_eq!(format_created(&[]), "");
     }
 }

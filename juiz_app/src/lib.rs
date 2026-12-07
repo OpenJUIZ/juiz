@@ -5,25 +5,18 @@
 //! そのときは feature `python-entry` の [`python::main_with_args`] から GIL を解放して呼ぶ。
 
 mod associate;
-mod composite;
-mod composition;
-mod connection;
-mod container;
-mod container_process;
+mod broker;
+mod commands;
 mod default_juiz_conf;
-mod execution_context;
+mod display;
 mod import;
 mod launched;
 mod model;
 mod name;
 mod namespace;
 mod package;
-mod process;
-mod broker;
 mod sdk;
 mod setup;
-mod transformations;
-mod types;
 
 #[cfg(feature = "python-entry")]
 pub mod python;
@@ -31,16 +24,15 @@ pub mod python;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use composite::{on_composite, CompositeSubCommands};
-use connection::{on_connection, ConnectionSubCommands};
-use container::{on_container, ContSubCommands};
-use container_process::{on_container_process, ContProcSubCommands};
-use execution_context::{on_execution_context, EcSubCommands};
-
-use crate::process::{on_process, ProcSubCommands};
+use commands::composite::{on_composite, CompositeSubCommands};
+use commands::connection::{on_connection, ConnectionSubCommands};
+use commands::container::{on_container, ContSubCommands};
+use commands::container_process::{on_container_process, ContProcSubCommands};
+use commands::execution_context::{on_execution_context, EcSubCommands};
+use commands::process::{on_process, ProcSubCommands};
+use commands::transformations::{on_anchor, on_transform, AnchorSubCommands, TransformSubCommands};
+use commands::types::{self, on_type, TypeSubCommands};
 use crate::setup::{on_setup, SetupSubCommands};
-use crate::transformations::{on_anchor, on_transform, AnchorSubCommands, TransformSubCommands};
-use crate::types::{on_type, TypeSubCommands};
 use juiz_core::prelude::*;
 use juiz_core::utils::yaml_conf_load;
 use juiz_core::log;
@@ -841,13 +833,7 @@ where
         // export-ros2 は .juizapp も読む。--from-system は系を作って型の登録所を読む (下の run で)
         if let Some(juiz_idl::cli::IdlCommand::ExportRos2(export)) = &idl.command {
             if !export.from_system {
-                return match types::run_export_ros2_files(export) {
-                    Ok(_) => 0,
-                    Err(e) => {
-                        eprintln!("error: {e}");
-                        1
-                    }
-                };
+                return exit_code(types::run_export_ros2_files(export));
             }
         }
     }
@@ -920,10 +906,17 @@ where
         }
         None => {}
     }
-    match run(args) {
-        Ok(_) => 0,
+    exit_code(run(args))
+}
+
+/// 結果を終了コードにする。エラーは標準エラーに `error: <原因までつないだ文>` と書いて 1 を返す (issue #752)。
+///
+/// サブコマンドの関数はエラーを表示せずに返し、ここでだけ表示する。
+fn exit_code(result: JuizResult<()>) -> i32 {
+    match result {
+        Ok(()) => 0,
         Err(e) => {
-            println!("Error:{:?}", e);
+            eprintln!("error: {e:#}");
             1
         }
     }

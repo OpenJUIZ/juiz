@@ -203,7 +203,7 @@ pub(crate) fn container_details(system: &System, id: &ContainerIdentifier) -> Ve
         .and_then(|c| c.lock()?.profile());
     // Anchor は種類と rate を出す (issue #370)
     details_or_error(profile.map(|p| {
-        let mut lines = crate::transformations::anchor_lines(&p);
+        let mut lines = crate::commands::transformations::anchor_lines(&p);
         // モデルの形式と大きさ (issue #382)
         lines.extend(crate::model::model_lines(&p));
         lines.extend(slots_lines(&p));

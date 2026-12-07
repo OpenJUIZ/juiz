@@ -17,6 +17,7 @@ use juiz_core::prelude::*;
 use juiz_core::types::TypeEntry;
 use juiz_sdk::anyhow::anyhow;
 
+use super::with_server_proxy;
 use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
@@ -58,37 +59,28 @@ pub(crate) fn on_type(
     subcommand: TypeSubCommands,
     args: Args,
 ) -> JuizResult<()> {
-    let server = args.server.clone();
-    System::new(manifest)?
-        .with_working_dir(working_dir)
-        .with_http_broker(args.with_http_broker)
-        .setup()?
-        .run_and_do_once(|system| {
-            let proxy = crate::composite::server_proxy(system, &server)?;
-            let proxy = juiz_borrow(&proxy)?;
-            match subcommand {
-                TypeSubCommands::List { long } => {
-                    println!("{}", format_type_list(&proxy.type_list()?, long)?);
-                    Ok(())
-                }
-                TypeSubCommands::Show {
-                    identifier,
-                    avro,
-                    json_schema,
-                } => {
-                    let schema = proxy.type_schema(&identifier)?;
-                    let entry = proxy
-                        .type_list()?
-                        .into_iter()
-                        .find(|e| e.identifier == schema.identifier());
-                    println!(
-                        "{}",
-                        format_type_show(&schema, entry.as_ref(), avro, json_schema)?
-                    );
-                    Ok(())
-                }
-            }
-        })
+    match subcommand {
+        TypeSubCommands::List { long } => {
+            let entries = with_server_proxy(manifest, working_dir, &args, |proxy| proxy.type_list())?;
+            println!("{}", format_type_list(&entries, long)?);
+        }
+        TypeSubCommands::Show {
+            identifier,
+            avro,
+            json_schema,
+        } => {
+            let (schema, entry) = with_server_proxy(manifest, working_dir, &args, |proxy| {
+                let schema = proxy.type_schema(&identifier)?;
+                let entry = proxy
+                    .type_list()?
+                    .into_iter()
+                    .find(|e| e.identifier == schema.identifier());
+                Ok((schema, entry))
+            })?;
+            println!("{}", format_type_show(&schema, entry.as_ref(), avro, json_schema)?);
+        }
+    }
+    Ok(())
 }
 
 /// `juiz idl export-ros2 --from-system`: 動いている juiz の型の登録所の型を ROS 2 のパッケージに書き出す
@@ -99,28 +91,26 @@ pub(crate) fn on_export_ros2_from_system(
     export: juiz_idl::cli::ExportRos2Args,
     args: Args,
 ) -> JuizResult<()> {
-    let server = args.server.clone();
-    System::new(manifest)?
-        .with_working_dir(working_dir)
-        .with_http_broker(args.with_http_broker)
-        .setup()?
-        .run_and_do_once(|system| {
-            let proxy = crate::composite::server_proxy(system, &server)?;
-            let proxy = juiz_borrow(&proxy)?;
-            let mut types = Vec::new();
-            for e in proxy
-                .type_list()?
-                .into_iter()
-                .filter(|e| e.kind == "record")
-            {
-                let schema = proxy.type_schema(&e.identifier)?;
-                types.push(schema.validate().map_err(|e| anyhow!(JuizError::from(e)))?);
-            }
-            let services = if export.services { system_service_specs(&*proxy)? } else { vec![] };
-            juiz_idl::cli::run_export_ros2_types_and_services(&export, &types, &services)
-                .map_err(|e| anyhow!("{e}"))?;
-            Ok(())
-        })
+    with_server_proxy(manifest, working_dir, &args, |proxy| {
+        let types = record_types(proxy)?;
+        let services = if export.services { system_service_specs(proxy)? } else { vec![] };
+        juiz_idl::cli::run_export_ros2_types_and_services(&export, &types, &services)
+            .map_err(|e| anyhow!("{e}"))
+    })
+}
+
+/// 型の登録所のレコード型
+fn record_types(proxy: &dyn BrokerProxy) -> JuizResult<Vec<juiz_sdk::types::DataType>> {
+    let mut types = Vec::new();
+    for e in proxy
+        .type_list()?
+        .into_iter()
+        .filter(|e| e.kind == "record")
+    {
+        let schema = proxy.type_schema(&e.identifier)?;
+        types.push(schema.validate().map_err(|e| anyhow!(JuizError::from(e)))?);
+    }
+    Ok(types)
 }
 
 /// `--from-system --services`: 動いている System の Process・ContainerProcess の型 (同じ型は 1 つ) をサービスにする
@@ -189,26 +179,10 @@ pub(crate) fn on_import_ros2_from_system(
     import: juiz_idl::cli::ImportRos2Args,
     args: Args,
 ) -> JuizResult<()> {
-    let server = args.server.clone();
-    System::new(manifest)?
-        .with_working_dir(working_dir)
-        .with_http_broker(args.with_http_broker)
-        .setup()?
-        .run_and_do_once(|system| {
-            let proxy = crate::composite::server_proxy(system, &server)?;
-            let proxy = juiz_borrow(&proxy)?;
-            let mut types = Vec::new();
-            for e in proxy
-                .type_list()?
-                .into_iter()
-                .filter(|e| e.kind == "record")
-            {
-                let schema = proxy.type_schema(&e.identifier)?;
-                types.push(schema.validate().map_err(|e| anyhow!(JuizError::from(e)))?);
-            }
-            juiz_idl::cli::run_import_ros2_types(&import, &types).map_err(|e| anyhow!("{e}"))?;
-            Ok(())
-        })
+    with_server_proxy(manifest, working_dir, &args, |proxy| {
+        let types = record_types(proxy)?;
+        juiz_idl::cli::run_import_ros2_types(&import, &types).map_err(|e| anyhow!("{e}"))
+    })
 }
 
 /// `juiz idl export-ros2` (ファイルから)。.juizapp は types/ の .jidl・.avsc を一時ディレクトリに出して読む

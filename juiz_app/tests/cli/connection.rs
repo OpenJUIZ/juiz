@@ -8,7 +8,7 @@
 //!
 //! プラグイン (talker, listener) は scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
+use crate::common::{path_str, plugin_dir_str, run, run_err, temp_dir, Daemon};
 
 const LISTENER_PORT: u16 = 8086;
 const TALKER_PORT: u16 = 8087;
@@ -40,6 +40,13 @@ fn run_ok_with(conf: &str, args: &[&str]) -> String {
     let out = run(&all);
     assert!(out.status.success(), "{args:?}: {out:?}");
     String::from_utf8(out.stdout).unwrap()
+}
+
+/// 失敗したことを確かめて標準エラーを返す
+fn run_err_with(conf: &str, args: &[&str]) -> String {
+    let mut all = vec!["-f", conf];
+    all.extend_from_slice(args);
+    run_err(&all)
 }
 
 fn wait_for(conf: &str, server: &str, id: &str, daemon: &Daemon) {
@@ -81,7 +88,7 @@ fn delete_connection_to_other_system() {
     wait_for(client, &talker_host, &talker, &talker_daemon);
 
     // talker の戻り値は型なしなので、case を付けた接続は作れない (conditional-dataflow.md §10.4、#701)
-    let out = run_ok_with(
+    let out = run_err_with(
         client,
         &[
             "connection",

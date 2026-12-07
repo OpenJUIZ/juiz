@@ -1,12 +1,11 @@
-//! Container の 3D モデルの CLI (issue #382、仕様 docs/spec/container-model.md §9)
+//! `juiz model check` と Container の 3D モデルの道具 (issue #382、仕様 docs/spec/container-model.md §9)
 //!
 //! ```text
-//! juiz container model <id> [--info] [-o <出力先>]   # モデル情報を表示する・中身を書き出す
 //! juiz model check <file> [--format <形式>] [--up-axis y|z] [--scale <数>]
 //! ```
 //!
-//! - `container model` は BrokerProxy の `container_model_info` / `container_model` を使う。
-//!   HTTP の BrokerProxy は生のバイト列の経路 (§6.2)、それ以外は JSON の経路 (§6.3) で取る。
+//! `juiz container model`・`set-model` (System を立てる) は commands::container_model にある。
+//!
 //! - `model check` は System を起動しない。core の作成時の検査 (`ContainerModel::load`、§5.2) をそのまま
 //!   通し、加えて SDF の書き間違い・glTF の外部参照・外接箱の大きさを警告する (§9.2)。
 
@@ -18,8 +17,6 @@ use juiz_core::prelude::*;
 use juiz_sdk::anyhow::anyhow;
 use juiz_sdk::geometry::{Quaternion, Transform, Vector3};
 use juiz_sdk::manifests::{ModelFormat, ModelManifest};
-
-use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
 pub(crate) enum ModelSubCommands {
@@ -50,113 +47,7 @@ pub(crate) enum ModelSubCommands {
 }
 
 // ---------------------------------------------------------------------------
-// juiz container model
-
-/// `juiz container model`
-pub(crate) fn on_container_model(
-    manifest: Value,
-    working_dir: &Path,
-    args: Args,
-    identifier: String,
-    info: bool,
-    output: Option<String>,
-) -> JuizResult<()> {
-    crate::transformations::print_error(crate::transformations::run_with_proxy(
-        manifest,
-        working_dir,
-        &args,
-        |proxy| {
-            if output.is_none() || info {
-                let v = proxy.container_model_info(&identifier)?;
-                println!("{}", serde_json::to_string_pretty(&v)?);
-            }
-            if let Some(out) = output.as_deref() {
-                let d = ContainerModelData::from_value(&proxy.container_model(&identifier)?)?;
-                let path = write_model(&d, Path::new(out))?;
-                println!(
-                    "wrote: {} ({} bytes, {})",
-                    path.display(),
-                    d.data.len(),
-                    d.info["format"].as_str().unwrap_or_default()
-                );
-            }
-            Ok(())
-        },
-    ))
-}
-
-/// `juiz container set-model` の引数 (issue #389)
-pub(crate) struct SetModelOptions {
-    pub file: Option<String>,
-    pub clear: bool,
-    pub format: Option<String>,
-    pub scale: Option<f64>,
-    pub up_axis: Option<String>,
-    pub color: Option<String>,
-}
-
-/// `juiz container set-model` の送る値 (`container/set_model` の `model`、container-model.md §13.2)。
-/// ファイルの中身を base64 にして送る (パスは送らない)
-pub(crate) fn set_model_value(o: &SetModelOptions) -> JuizResult<Value> {
-    use base64::Engine;
-    if o.clear {
-        return Ok(Value::Null);
-    }
-    let Some(file) = o.file.as_deref() else {
-        return Err(anyhow!("give a model file, or --clear to remove the model"));
-    };
-    let path = Path::new(file);
-    let data = std::fs::read(path)
-        .map_err(|e| anyhow!("can not read the model file '{file}': {e}"))?;
-    let mut v = serde_json::Map::new();
-    v.insert(
-        "data".to_owned(),
-        jvalue!(base64::engine::general_purpose::STANDARD.encode(&data)),
-    );
-    if let Some(name) = path.file_name() {
-        v.insert("file_name".to_owned(), jvalue!(name.to_string_lossy()));
-    }
-    if let Some(f) = &o.format {
-        v.insert("format".to_owned(), jvalue!(f));
-    }
-    if let Some(s) = o.scale {
-        v.insert("scale".to_owned(), jvalue!(s));
-    }
-    if let Some(a) = &o.up_axis {
-        v.insert("up_axis".to_owned(), jvalue!(a));
-    }
-    if let Some(c) = &o.color {
-        v.insert("color".to_owned(), jvalue!(c));
-    }
-    Ok(Value::Object(v))
-}
-
-/// `juiz container set-model` (issue #389)。差し替えた後のモデル情報を表示する
-pub(crate) fn on_container_set_model(
-    manifest: Value,
-    working_dir: &Path,
-    args: Args,
-    identifier: String,
-    options: SetModelOptions,
-) -> JuizResult<()> {
-    let value = match set_model_value(&options) {
-        Ok(v) => v,
-        Err(e) => {
-            println!("Error: {e:#}");
-            return Ok(());
-        }
-    };
-    crate::transformations::print_error(crate::transformations::run_with_proxy(
-        manifest,
-        working_dir,
-        &args,
-        |proxy| {
-            let v = proxy.container_set_model(&identifier, &value)?;
-            println!("{}", serde_json::to_string_pretty(&v)?);
-            Ok(())
-        },
-    ))
-}
+// juiz container model・container list --long で使う道具 (サブコマンドは commands::container_model)
 
 /// 取り出したモデルを書き出す。`out` がディレクトリなら `<file_name>` で書く。書いた先を返す
 pub(crate) fn write_model(d: &ContainerModelData, out: &Path) -> JuizResult<PathBuf> {
@@ -250,7 +141,7 @@ pub(crate) fn run_model_command(subcommand: &ModelSubCommands) -> i32 {
                 0
             }
             Err(e) => {
-                println!("error: {e:#}");
+                eprintln!("error: {e:#}");
                 1
             }
         },

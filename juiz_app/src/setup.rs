@@ -38,21 +38,16 @@ pub(crate) fn on_setup(
 }
 
 fn on_setup_home() -> JuizResult<()> {
-    match home::home_dir() {
-        Some(homepath) => return create_juiz_home_dir(&homepath),
-        None => println!("Impossible to get your home dir!"),
-    }
-    return Ok(());
+    create_juiz_home_dir(&home_dir()?)
 }
 
 fn on_setup_cleanhome(force: bool) -> JuizResult<()> {
-    println!("cleanhome");
-    match home::home_dir() {
-        Some(homepath) => return remove_juiz_home_dir(&homepath, force),
-        None => println!("Impossible to get your home dir!"),
-    }
-    println!("cleanhome");
-    return Ok(());
+    remove_juiz_home_dir(&home_dir()?, force)
+}
+
+/// ホームディレクトリ。分からなければエラー (以前は表示して終了コード 0 だった、issue #752)
+fn home_dir() -> JuizResult<PathBuf> {
+    home::home_dir().ok_or_else(|| juiz_core::anyhow::anyhow!("impossible to get your home dir"))
 }
 
 fn create_juiz_home_dir(homepath: &Path) -> JuizResult<()> {

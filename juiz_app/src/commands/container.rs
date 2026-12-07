@@ -1,3 +1,5 @@
+//! `juiz container` (Container の一覧・profile・削除。pose は transformations、model は container_model)
+
 use std::path::Path;
 
 use juiz_core::log;
@@ -6,8 +8,10 @@ use juiz_core::utils::yaml_conf_load;
 
 use clap::Subcommand;
 
-use crate::composition::{container_details, slots_lines};
-use crate::namespace::{format_list, ListEntry};
+use super::container_model::{self, SetModelOptions};
+use super::{lines_text, transformations, with_server_system};
+use crate::display::composition::{container_details, slots_lines};
+use crate::display::list::{format_list, list_rows, ListEntry, ListRow};
 use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
@@ -118,19 +122,6 @@ pub(crate) fn on_container(
     subcommand: ContSubCommands,
     args: Args,
 ) -> JuizResult<()> {
-    match on_container_inner(manifest, working_dir, subcommand, args) {
-        Ok(_) => return Ok(()),
-        Err(e) => println!("Error: {e:?}"),
-    };
-    Ok(())
-}
-
-pub(crate) fn on_container_inner(
-    manifest: Value,
-    working_dir: &Path,
-    subcommand: ContSubCommands,
-    args: Args,
-) -> JuizResult<()> {
     let recursive = args.recursive;
     match subcommand {
         ContSubCommands::List {
@@ -140,43 +131,30 @@ pub(crate) fn on_container_inner(
         } => {
             log::trace!("container list command is selected.");
             let manifest2 = yaml_conf_load(filepath.clone())?;
-            let server = args.server;
-            System::new(manifest2)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| on_container_list(system, recursive, namespace, long))
+            let rows = with_server_system(manifest2, working_dir, &args, |system| {
+                container_list(system, recursive, namespace.as_deref(), long)
+            })?;
+            println!("{}", format_list(&rows, long));
         }
         ContSubCommands::Info { identifier } => {
-            let server = args.server;
-            System::new(manifest)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| on_container_info(system, identifier))
+            let profile = with_server_system(manifest, working_dir, &args, |system| {
+                container_info(system, &identifier)
+            })?;
+            print!("{}", format_container_info(&profile));
         }
         ContSubCommands::Pose {
             identifier,
             reference,
             set,
-        } => crate::transformations::on_container_pose(
-            manifest,
-            working_dir,
-            args,
-            identifier,
-            reference,
-            set,
-        ),
+        } => transformations::on_container_pose(manifest, working_dir, &args, &identifier, &reference, set)?,
         ContSubCommands::PoseState { identifier } => {
-            crate::transformations::on_container_pose_state(manifest, working_dir, args, identifier)
+            transformations::on_container_pose_state(manifest, working_dir, &args, &identifier)?
         }
         ContSubCommands::Model {
             identifier,
             info,
             output,
-        } => crate::model::on_container_model(manifest, working_dir, args, identifier, info, output),
+        } => container_model::on_container_model(manifest, working_dir, &args, &identifier, info, output)?,
         ContSubCommands::SetModel {
             identifier,
             file,
@@ -185,12 +163,12 @@ pub(crate) fn on_container_inner(
             scale,
             up_axis,
             color,
-        } => crate::model::on_container_set_model(
+        } => container_model::on_container_set_model(
             manifest,
             working_dir,
-            args,
-            identifier,
-            crate::model::SetModelOptions {
+            &args,
+            &identifier,
+            SetModelOptions {
                 file,
                 clear,
                 format,
@@ -198,64 +176,57 @@ pub(crate) fn on_container_inner(
                 up_axis,
                 color,
             },
-        ),
+        )?,
         ContSubCommands::Destroy { identifier } => {
-            let server = args.server;
-            System::new(manifest)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| on_container_destroy(system, identifier))
+            let id = with_server_system(manifest, working_dir, &args, |system| {
+                container_destroy(system, &identifier)
+            })?;
+            println!("destroyed: {id}");
         }
     }
+    Ok(())
 }
 
-fn on_container_list(
+/// Container の一覧。`long` なら CompositeContainer のスロットや Anchor の種類などを行の下に添える (issue #170)
+fn container_list(
     system: &mut System,
     recursive: bool,
-    namespace: Option<String>,
+    namespace: Option<&str>,
     long: bool,
-) -> JuizResult<()> {
-    log::trace!("on_container_list() called");
+) -> JuizResult<Vec<ListRow>> {
+    log::trace!("container_list() called");
     let ids = system.container_list(recursive)?;
     log::debug!("system.container_list() returns '{ids:?}'");
     let entries = ids.iter().map(ListEntry::from).collect();
-    // CompositeContainer はスロットと参照先の Container を行の下に出す (issue #170)
-    let details = |e: &ListEntry| match ContainerIdentifier::try_from(e.identifier.clone()) {
-        Ok(id) => container_details(system, &id),
-        Err(_) => Vec::new(),
-    };
-    println!(
-        "{}",
-        format_list(entries, namespace.as_deref(), long, &details)?
-    );
-    Ok(())
+    list_rows(entries, namespace, long, &|e| {
+        match ContainerIdentifier::try_from(e.identifier.clone()) {
+            Ok(id) => container_details(system, &id),
+            Err(_) => Vec::new(),
+        }
+    })
 }
 
-fn on_container_info(system: &mut System, id: String) -> JuizResult<()> {
-    let p = system
+/// Container の profile
+fn container_info(system: &mut System, id: &str) -> JuizResult<ContainerProfile> {
+    let c = system
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .container(&id.try_into()?);
-    match p {
-        Ok(ps) => {
-            let profile = ps.lock()?.profile()?;
-            println!("{profile}");
-            // Composite の中身 (issue #170)
-            for line in slots_lines(&profile) {
-                println!("  {line}");
-            }
-        }
-        Err(e) => println!("Error: {e:?}"),
-    }
-    Ok(())
+        .container(&id.to_owned().try_into()?)?;
+    let profile = c.lock()?.profile()?;
+    Ok(profile)
 }
 
-/// Container を消す。ID の broker が指すサーバーで消す (issue #171)
-fn on_container_destroy(system: &mut System, id: String) -> JuizResult<()> {
-    let cid: ContainerIdentifier = id.try_into()?;
+/// `info` の表示。profile と、その下に Composite の中身 (issue #170)
+fn format_container_info(profile: &ContainerProfile) -> String {
+    let mut s = format!("{profile}\n");
+    s.push_str(&lines_text(slots_lines(profile).into_iter().map(|l| format!("  {l}"))));
+    s
+}
+
+/// Container を消し、消した Container の ID を返す。ID の broker が指すサーバーで消す (issue #171)
+fn container_destroy(system: &mut System, id: &str) -> JuizResult<String> {
+    let cid: ContainerIdentifier = id.to_owned().try_into()?;
     let profile = if cid.broker_type_name == "core" {
         system.core_broker().lock_mut()?.container_destroy(&cid)?
     } else {
@@ -270,7 +241,5 @@ fn on_container_destroy(system: &mut System, id: String) -> JuizResult<()> {
         let p = juiz_write(&proxy)?.container_destroy(&local)?;
         p
     };
-    let id: String = profile.identifier().into();
-    println!("destroyed: {id}");
-    Ok(())
+    Ok(profile.identifier().into())
 }

@@ -1,3 +1,5 @@
+//! `juiz ec` (実行コンテキストの一覧・start・stop)
+
 use juiz_core::anyhow::anyhow;
 use juiz_core::log;
 use juiz_core::prelude::juiz_lock;
@@ -7,7 +9,8 @@ use std::path::Path;
 use clap::Subcommand;
 use juiz_core::prelude::*;
 
-use crate::namespace::{format_list, no_details, ListEntry};
+use super::with_server_system;
+use crate::display::list::{format_list, list_rows, no_details, ListEntry, ListRow};
 use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
@@ -62,19 +65,6 @@ pub(crate) enum EcSubCommands {
 }
 
 pub(crate) fn on_execution_context(
-    manifest: Value,
-    working_dir: &Path,
-    subcommand: EcSubCommands,
-    args: Args,
-) -> JuizResult<()> {
-    match on_ec_inner(manifest, working_dir, subcommand, args) {
-        Ok(_) => return Ok(()),
-        Err(e) => println!("Error: {e:?}"),
-    };
-    Ok(())
-}
-
-pub(crate) fn on_ec_inner(
     _manifest: Value,
     working_dir: &Path,
     subcommand: EcSubCommands,
@@ -88,55 +78,46 @@ pub(crate) fn on_ec_inner(
         } => {
             log::trace!("ec list command is selected.");
             let manifest2 = yaml_conf_load(filepath.clone())?;
-            let server = args.server;
             let recursive = args.recursive;
-            System::new(manifest2)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| on_ec_list(system, recursive, namespace, long))
+            let rows = with_server_system(manifest2, working_dir, &args, |system| {
+                ec_list(system, recursive, namespace.as_deref(), long)
+            })?;
+            println!("{}", format_list(&rows, long));
         }
-
         EcSubCommands::Start {
             identifier,
             filepath,
         } => {
             log::trace!("ec start command is selected.");
             let manifest2 = yaml_conf_load(filepath.clone())?;
-            let server = args.server;
-            System::new(manifest2)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| on_ec_start(system, server, identifier))
+            let server = args.server.clone();
+            with_server_system(manifest2, working_dir, &args, |system| {
+                ec_start_or_stop(system, &server, &identifier, true)
+            })?;
         }
-
         EcSubCommands::Stop {
             identifier,
             filepath,
         } => {
             log::trace!("ec stop command is selected.");
             let manifest2 = yaml_conf_load(filepath.clone())?;
-            let server = args.server;
-            System::new(manifest2)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| on_ec_stop(system, server, identifier))
+            let server = args.server.clone();
+            with_server_system(manifest2, working_dir, &args, |system| {
+                ec_start_or_stop(system, &server, &identifier, false)
+            })?;
         }
     }
+    Ok(())
 }
 
-fn on_ec_list(
+/// 実行コンテキストの一覧
+fn ec_list(
     system: &mut System,
     recursive: bool,
-    namespace: Option<String>,
+    namespace: Option<&str>,
     long: bool,
-) -> JuizResult<()> {
-    log::info!("on_ec_list() called");
+) -> JuizResult<Vec<ListRow>> {
+    log::info!("ec_list() called");
     let ec_ids: Vec<Value> = system.ec_list(recursive)?;
     let mut entries: Vec<ListEntry> = Vec::new();
     for v in ec_ids.iter() {
@@ -147,25 +128,7 @@ fn on_ec_list(
         })?;
         entries.push(id.try_into()?);
     }
-    println!(
-        "{}",
-        format_list(entries, namespace.as_deref(), long, &no_details)?
-    );
-    Ok(())
-}
-
-fn on_ec_start(system: &mut System, server: String, id: String) -> JuizResult<()> {
-    if let Err(e) = ec_start_or_stop(system, &server, &id, true) {
-        println!("Error: {e:?}");
-    }
-    Ok(())
-}
-
-fn on_ec_stop(system: &mut System, server: String, id: String) -> JuizResult<()> {
-    if let Err(e) = ec_start_or_stop(system, &server, &id, false) {
-        println!("Error: {e:?}");
-    }
-    Ok(())
+    list_rows(entries, namespace, long, &no_details)
 }
 
 /// 識別子で指定した EC を start (start = true) または stop (start = false) する。
