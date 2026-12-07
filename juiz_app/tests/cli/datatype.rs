@@ -6,7 +6,7 @@
 use assert_cmd::prelude::*;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::time::{Duration, Instant};
+use crate::common::{wait_ok, STARTUP};
 
 const PORT: u16 = 8052;
 
@@ -90,19 +90,16 @@ plugins:
     );
 
     // 起動を待つ
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let list = loop {
+    let list = wait_ok("types to appear", STARTUP, || {
         let out = run(&client, &["type", "list"]);
         let stdout = String::from_utf8_lossy(&out.stdout).to_string();
         if out.status.success() && stdout.contains("robot.geometry.Pose2D@sha256:") {
-            break stdout;
-        }
-        if Instant::now() > deadline {
+            Ok(stdout)
+        } else {
             let log = std::fs::read_to_string(dir.join("robot.log")).unwrap_or_default();
-            panic!("types did not appear. out: {out:?}\nlog:\n{log}");
+            Err(format!("out: {out:?}\nlog:\n{log}"))
         }
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    });
     // 識別子の JSON 配列
     let ids: Vec<String> = juiz_sdk::serde_json::from_str(list.trim()).unwrap();
     assert!(

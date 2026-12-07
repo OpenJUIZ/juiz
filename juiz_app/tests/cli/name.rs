@@ -8,7 +8,7 @@
 //! 置き場所はテストごとの一時ディレクトリ (JUIZ_IPC_DIR) にする。
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::common::{juiz, path_str, temp_dir, Daemon};
 use juiz_core::prelude::*;
@@ -30,14 +30,8 @@ fn list_json(ipc_dir: &Path) -> Vec<Value> {
     serde_json::from_slice::<Vec<Value>>(&o.stdout).unwrap()
 }
 
-fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !f() {
-        if Instant::now() > deadline {
-            panic!("timed out waiting for {what}");
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
+fn wait_until(what: &str, f: impl FnMut() -> bool) {
+    super::common::wait_until(what, Duration::from_secs(30), f)
 }
 
 fn spawn(dir: &Path, ipc_dir: &Path, conf: &Path, log: &str) -> Daemon {

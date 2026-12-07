@@ -6,7 +6,12 @@
 use assert_cmd::prelude::*;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+pub use juiz_core::testing::{try_wait_until, wait_ok, wait_until};
+
+/// juiz の起動を待つ上限。別プロセスの起動とプラグインの読み込みを含むので長め
+pub const STARTUP: Duration = Duration::from_secs(60);
 
 /// 起動した juiz をテストの終わりに止める。
 ///
@@ -57,13 +62,26 @@ impl Daemon {
 
     /// log に text が出るまで待つ
     pub fn wait_log(&self, text: &str) {
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while !self.log_text().contains(text) {
-            if Instant::now() > deadline {
-                panic!("'{text}' did not appear. log:\n{}", self.log_text());
-            }
-            std::thread::sleep(Duration::from_millis(200));
+        if !try_wait_until(STARTUP, || self.log_text().contains(text)) {
+            panic!("'{text}' did not appear. log:\n{}", self.log_text());
         }
+    }
+
+    /// f が真を返すまで待つ。[`STARTUP`] を過ぎたら log を添えて panic する
+    pub fn wait_until(&self, what: &str, f: impl FnMut() -> bool) {
+        if !try_wait_until(STARTUP, f) {
+            panic!("timed out waiting for {what}. log:\n{}", self.log_text());
+        }
+    }
+
+    /// f が Some を返すまで待ち、その値を返す。[`STARTUP`] を過ぎたら log を添えて panic する
+    pub fn wait_for<T>(&self, what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+        let mut value = None;
+        self.wait_until(what, || {
+            value = f();
+            value.is_some()
+        });
+        value.unwrap()
     }
 
     /// 止めて、終わるまで待つ。Unix では SIGTERM で正常に終わったかを返す
@@ -78,12 +96,12 @@ impl Daemon {
             let _ = Command::new("kill")
                 .args([&format!("-{signal}"), &self.child.id().to_string()])
                 .status();
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < deadline {
-                if let Ok(Some(status)) = self.child.try_wait() {
-                    return status.success();
-                }
-                std::thread::sleep(Duration::from_millis(100));
+            let mut status = None;
+            if try_wait_until(Duration::from_secs(10), || {
+                status = self.child.try_wait().ok().flatten();
+                status.is_some()
+            }) {
+                return status.is_some_and(|s| s.success());
             }
         }
         #[cfg(not(unix))]

@@ -8,10 +8,10 @@
 use std::sync::{Arc, Mutex, RwLock};
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::geometry::{Pose, Quaternion, Vector3};
 use juiz_sdk::manifests::{PoseListenerManifest, TransformManifest};
 
-const PORT: i64 = 8065;
 const EPS: f64 = 1e-9;
 const H: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
@@ -65,7 +65,7 @@ fn register_factories(worker: &mut CoreWorker) -> JuizResult<()> {
 
 fn proxy(system: &System, kind: &str) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
     let name = match kind {
-        "http" => format!("localhost:{PORT}"),
+        "http" => format!("localhost:{}", system.http_port()?),
         _ => "local".to_owned(),
     };
     system
@@ -283,7 +283,8 @@ fn check_http_json(system: &System) -> JuizResult<()> {
         )?;
         w.create_container_ref("part", "base_json", Vec::<(&str, Value)>::new().into())?;
     }
-    let base_url = format!("http://localhost:{PORT}/api");
+    let port = system.http_port()?;
+    let base_url = format!("http://localhost:{port}/api");
     let client = reqwest::blocking::Client::new();
     let r = client
         .post(format!("{base_url}/transform/create"))
@@ -351,7 +352,7 @@ fn check_http_json(system: &System) -> JuizResult<()> {
 
     // OpenAPI に値の型が載る
     let api: Value = client
-        .get(format!("http://localhost:{PORT}/api-docs/openapi.json"))
+        .get(format!("http://localhost:{port}/api-docs/openapi.json"))
         .send()?
         .json()?;
     assert!(api["components"]["schemas"]["juiz_std.geometry.PoseStamped"].is_object());
@@ -387,7 +388,7 @@ fn transformations_api() -> JuizResult<()> {
     crate::common::logger::init();
     Ok(System::new(jvalue!({
         "name": "transformations_api_test",
-        "option": { "http_broker": { "start": true, "port": PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
     }))?
     .setup()?
     .run_and_do_once(|system| {
@@ -405,15 +406,14 @@ fn transformations_api() -> JuizResult<()> {
 #[test]
 fn transformations_tree_of_subsystem() -> JuizResult<()> {
     crate::common::logger::init();
-    const MASTER_PORT: i64 = 8100;
     let master = jvalue!({
         "name": "tree_sub_master",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
     });
-    // 同じポートを指定すると次のポートで待ち受け、先の juiz のサブシステムとして登録される
-    let sub = jvalue!({
+    // mastersystem で先の juiz のサブシステムとして登録される
+    let mut sub = jvalue!({
         "name": "tree_sub_sub",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
         "containers": [
             { "type_name": "static_anchor", "name": "world" },
             { "type_name": "frame", "name": "robot0" },
@@ -425,6 +425,8 @@ fn transformations_tree_of_subsystem() -> JuizResult<()> {
         ],
     });
     System::new(master)?.setup()?.run_and_do_once(|master| {
+        let master_port = master.http_port()?;
+        sub["mastersystem"] = master.mastersystem_conf()?;
         System::new(sub.clone())?.setup()?.run_and_do_once(|_sub| {
             assert_eq!(master.core_broker().lock()?.anchor_list()?, Vec::<String>::new());
             let ids = master.core_broker().lock()?.container_list(true, None)?;
@@ -452,7 +454,7 @@ fn transformations_tree_of_subsystem() -> JuizResult<()> {
             // 親の HTTP から
             let client = reqwest::blocking::Client::new();
             let r = client
-                .get(format!("http://localhost:{MASTER_PORT}/api/transformations/tree"))
+                .get(format!("http://localhost:{master_port}/api/transformations/tree"))
                 .query(&[("anchor", world.as_str())])
                 .send()?;
             assert_eq!(r.status(), 200);

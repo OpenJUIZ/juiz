@@ -10,7 +10,7 @@ fn starts_two_brokers_without_plugins() -> JuizResult<()> {
             "option": {
                 "http_broker" : {
                     "start": true,
-                    "port": 8001
+                    "port": 0
                 }
             },
             "plugins": {
@@ -46,7 +46,7 @@ fn loads_rust_process() -> JuizResult<()> {
             "option": {
                 "http_broker" : {
                     "start": true,
-                    "port": 8002
+                    "port": 0
                 }
             },
             "plugins": {
@@ -105,7 +105,7 @@ fn loads_rust_container() -> JuizResult<()> {
             "option": {
                 "http_broker" : {
                     "start": true,
-                    "port": 8003
+                    "port": 0
                 }
             },
             "plugins": {

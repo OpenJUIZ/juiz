@@ -9,14 +9,12 @@
 //! プラグイン (increment_process、example_container とその ContainerProcess、timer_ec) は ../target/debug から読む。
 
 use juiz_core::prelude::*;
-
-const MASTER_PORT: i64 = 8028;
-const SUB_PORT: i64 = 8029;
+use juiz_core::testing::SystemTestExt;
 
 fn sub_manifest() -> Value {
     jvalue!({
         "name": "system_api_test_sub",
-        "option": { "http_broker": { "port": SUB_PORT } },
+        "option": { "http_broker": { "port": 0 } },
         "plugins": {
             "process_factories": {
                 "increment_process": { "path": "../target/debug" }
@@ -45,7 +43,7 @@ fn sub_manifest() -> Value {
 fn master_manifest() -> Value {
     jvalue!({
         "name": "system_api_test_master",
-        "option": { "http_broker": { "port": MASTER_PORT } },
+        "option": { "http_broker": { "port": 0 } },
         "plugins": {
             "process_factories": {
                 "increment_process": { "path": "../target/debug" }
@@ -85,14 +83,14 @@ fn check_lists(master: &System) -> JuizResult<()> {
     Ok(())
 }
 
-fn check_other_apis(master: &mut System) -> JuizResult<()> {
+fn check_other_apis(master: &mut System, sub_port: u16) -> JuizResult<()> {
     assert!(master.has_broker_factory("http")?);
     assert!(!master.has_broker_factory("nothing")?);
     master.wait_brokers_started()?;
 
     let bp = master.create_broker_proxy(&jvalue!({
         "type_name": "http",
-        "name": format!("localhost:{SUB_PORT}")
+        "name": format!("localhost:{sub_port}")
     }))?;
     assert_eq!(juiz_borrow(&bp)?.process_list(false, None)?.len(), 1);
 
@@ -107,18 +105,19 @@ fn system_api_with_subsystem() -> JuizResult<()> {
     System::new(sub_manifest())?
         .start_http_broker(true)
         .setup()?
-        .run_and_do_once(|_sub| {
+        .run_and_do_once(|sub| {
+            let sub_port = sub.http_port()?;
             System::new(master_manifest())?
                 .start_http_broker(true)
                 .setup()?
-                .add_subsystem_by_id(Some(format!("http://localhost:{SUB_PORT}")))?
-                .add_systemproxy_by_id(Some(format!("http://localhost:{SUB_PORT}")))?
+                .add_subsystem_by_id(Some(format!("http://localhost:{sub_port}")))?
+                .add_systemproxy_by_id(Some(format!("http://localhost:{sub_port}")))?
                 // 何も渡さなければ何もしない
                 .add_subsystem_by_id(None)?
                 .add_systemproxy_by_id(None)?
                 .run_and_do_once(|master| {
                     check_lists(master)?;
-                    check_other_apis(master)?;
+                    check_other_apis(master, sub_port)?;
                     Ok(())
                 })
         })
@@ -128,21 +127,19 @@ fn system_api_with_subsystem() -> JuizResult<()> {
 #[test]
 fn system_manifest_subsystems_and_mastersystem() -> JuizResult<()> {
     crate::common::logger::init();
-    const PORT_A: i64 = 8030;
-    const PORT_B: i64 = 8031;
-    let with_port = |mut m: Value, name: &str, port: i64| {
+    let with_name = |mut m: Value, name: &str| {
         m["name"] = jvalue!(name);
-        m["option"]["http_broker"]["port"] = jvalue!(port);
         m
     };
-    System::new(with_port(sub_manifest(), "system_manifest_sub", PORT_A))?
+    System::new(with_name(sub_manifest(), "system_manifest_sub"))?
         .start_http_broker(true)
         .setup()?
-        .run_and_do_once(|_sub| {
+        .run_and_do_once(|sub| {
+            let port_a = sub.http_port()?;
             // subsystems: 起動したらサブシステムとして登録する
-            let mut m = with_port(master_manifest(), "system_manifest_master", PORT_B);
+            let mut m = with_name(master_manifest(), "system_manifest_master");
             m["subsystems"] =
-                jvalue!([{ "type_name": "http", "name": format!("localhost:{PORT_A}") }]);
+                jvalue!([{ "type_name": "http", "name": format!("localhost:{port_a}") }]);
             System::new(m)?
                 .start_http_broker(true)
                 .setup()?
@@ -152,9 +149,9 @@ fn system_manifest_subsystems_and_mastersystem() -> JuizResult<()> {
                 })?;
 
             // mastersystem: 起動したら相手をマスターとして登録し、相手のサブシステムになる
-            let mut m = with_port(master_manifest(), "system_manifest_child", PORT_B);
+            let mut m = with_name(master_manifest(), "system_manifest_child");
             m["mastersystem"] =
-                jvalue!({ "broker_type": "http", "broker_name": format!("localhost:{PORT_A}") });
+                jvalue!({ "broker_type": "http", "broker_name": format!("localhost:{port_a}") });
             System::new(m)?
                 .start_http_broker(true)
                 .setup()?
@@ -195,7 +192,7 @@ fn system_run_and_do_until_signal() -> JuizResult<()> {
     let spins = Arc::new(AtomicUsize::new(0));
     let spins2 = spins.clone();
     let mut called = false;
-    let mut system = System::new(jvalue!({ "name": "system_run_test" }))?.setup()?;
+    let mut system = System::new(jvalue!({ "name": "system_run_test", "option": { "http_broker": { "start": false } } }))?.setup()?;
     system.set_spin_sleeptime(std::time::Duration::from_millis(1));
     // spin は SIGTERM の受け取りを登録したあとに呼ばれるので、ここで送ってもプロセスは止まらない
     system.set_spin_callback(Box::new(move || {
@@ -222,7 +219,7 @@ fn system_run_and_do_until_sigbreak() -> JuizResult<()> {
     use std::sync::Arc;
     let spins = Arc::new(AtomicUsize::new(0));
     let spins2 = spins.clone();
-    let mut system = System::new(jvalue!({ "name": "system_run_sigbreak_test" }))?.setup()?;
+    let mut system = System::new(jvalue!({ "name": "system_run_sigbreak_test", "option": { "http_broker": { "start": false } } }))?.setup()?;
     system.set_spin_sleeptime(std::time::Duration::from_millis(1));
     system.set_spin_callback(Box::new(move || {
         if spins2.fetch_add(1, Ordering::SeqCst) == 2 {

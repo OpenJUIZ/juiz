@@ -40,6 +40,7 @@ fn skip_without_haskell_examples() -> bool {
 fn system_manifest() -> Value {
     jvalue!({
         "name": "haskell_component_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "components": {
                 "example_component_hs": { "language": "haskell", "path": "../target" }
@@ -209,6 +210,7 @@ fn haskell_broken_component_is_rejected() -> JuizResult<()> {
     }
     let r = System::new(jvalue!({
         "name": "haskell_broken_component_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "components": {
                 "broken_component_hs": { "language": "haskell", "path": "../target" }

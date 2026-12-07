@@ -34,7 +34,7 @@ fn check_system_contents(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
 #[test]
 fn core_broker_api_with_rust_python_cpp_plugins() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(system_manifest("core_broker_api_test", 8011))?
+    System::new(system_manifest("core_broker_api_test", 0))?
         .setup()?
         .run_and_do_once(|system| {
             let mut cb = system.core_broker().lock_mut()?;

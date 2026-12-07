@@ -8,18 +8,17 @@
 use std::io::Cursor;
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::image::{self, DynamicImage, ImageFormat, Rgb, RgbImage};
 use reqwest::blocking::Client;
 
-const PORT: i64 = 8026;
-const MASTER_PORT: i64 = 8027;
 const BOUNDARY: &str = "juiz-test-boundary";
 
 fn system_manifest() -> Value {
     jvalue!({
         "name": "http_router_test",
         "option": {
-            "http_broker": { "start": true, "port": PORT },
+            "http_broker": { "start": true, "port": 0 },
             "pythonpath": ["../../../bindings/pyjuiz"]
         },
         "plugins": {
@@ -35,14 +34,32 @@ fn system_manifest() -> Value {
     })
 }
 
-fn url(path: &str) -> String {
-    format!("http://localhost:{PORT}{path}")
+/// HTTP のクライアントと、つなぐ先のポート。Client のメソッドはそのまま呼べる
+struct Http {
+    client: Client,
+    port: u16,
 }
 
-fn client() -> JuizResult<Client> {
-    Ok(Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()?)
+impl std::ops::Deref for Http {
+    type Target = Client;
+    fn deref(&self) -> &Client {
+        &self.client
+    }
+}
+
+impl Http {
+    fn url(&self, path: &str) -> String {
+        format!("http://localhost:{}{path}", self.port)
+    }
+}
+
+fn client(port: u16) -> JuizResult<Http> {
+    Ok(Http {
+        client: Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()?,
+        port,
+    })
 }
 
 fn png_bytes(img: &RgbImage) -> Vec<u8> {
@@ -71,11 +88,11 @@ fn multipart_body(fields: &[(&str, Option<&str>, Vec<u8>)]) -> Vec<u8> {
 }
 
 fn put_multipart(
-    c: &Client,
+    c: &Http,
     identifier: &str,
     fields: &[(&str, Option<&str>, Vec<u8>)],
 ) -> JuizResult<reqwest::blocking::Response> {
-    Ok(c.put(url("/api/process/call"))
+    Ok(c.put(c.url("/api/process/call"))
         .query(&[("identifier", identifier)])
         .header(
             "Content-Type",
@@ -115,10 +132,10 @@ fn assert_error_status(
     Ok(())
 }
 
-fn check_image_response(c: &Client) -> JuizResult<()> {
+fn check_image_response(c: &Http) -> JuizResult<()> {
     // 画像を返すプロセスの call は PNG で返る
     let res = c
-        .patch(url("/api/process/call"))
+        .patch(c.url("/api/process/call"))
         .query(&[(
             "identifier",
             "core://core/process/make0::py_bench_make_image",
@@ -131,7 +148,7 @@ fn check_image_response(c: &Client) -> JuizResult<()> {
     Ok(())
 }
 
-fn check_multipart_put(c: &Client) -> JuizResult<()> {
+fn check_multipart_put(c: &Http) -> JuizResult<()> {
     let inv0 = "core://core/process/inv0::py_bench_invert";
     let src = RgbImage::from_pixel(4, 3, Rgb([10, 20, 30]));
     let res = put_multipart(c, inv0, &[("img", Some("image/png"), png_bytes(&src))])?;
@@ -152,7 +169,7 @@ fn check_multipart_put(c: &Client) -> JuizResult<()> {
     )?;
     // multipart として読めない本体も 400
     let res = c
-        .put(url("/api/process/call"))
+        .put(c.url("/api/process/call"))
         .query(&[("identifier", inv0)])
         .header(
             "Content-Type",
@@ -164,16 +181,16 @@ fn check_multipart_put(c: &Client) -> JuizResult<()> {
     Ok(())
 }
 
-fn check_errors(c: &Client) -> JuizResult<()> {
+fn check_errors(c: &Http) -> JuizResult<()> {
     // 無いプロセスの call は 500 と理由
     let res = c
-        .patch(url("/api/process/call"))
+        .patch(c.url("/api/process/call"))
         .query(&[("identifier", "core://core/process/nothing::py_bench_invert")])
         .json(&jvalue!({}))
         .send()?;
     assert_error(res, "nothing")?;
     let res = c
-        .get(url("/api/process/profile"))
+        .get(c.url("/api/process/profile"))
         .query(&[("identifier", "core://core/process/nothing::py_bench_invert")])
         .send()?;
     assert_eq!(res.status(), reqwest::StatusCode::INTERNAL_SERVER_ERROR);
@@ -181,7 +198,7 @@ fn check_errors(c: &Client) -> JuizResult<()> {
 }
 
 /// identifier が要る口に identifier を付けずに要求すると、どれも 500 と理由を返す
-fn check_missing_identifier(c: &Client) -> JuizResult<()> {
+fn check_missing_identifier(c: &Http) -> JuizResult<()> {
     use reqwest::Method;
     let cases = [
         (Method::GET, "process/profile"),
@@ -210,7 +227,7 @@ fn check_missing_identifier(c: &Client) -> JuizResult<()> {
     ];
     for (method, path) in cases {
         let res = c
-            .request(method.clone(), url(&format!("/api/{path}")))
+            .request(method.clone(), c.url(&format!("/api/{path}")))
             .json(&jvalue!({}))
             .send()?;
         assert_eq!(
@@ -231,7 +248,7 @@ fn check_missing_identifier(c: &Client) -> JuizResult<()> {
         "load_component",
     ] {
         let res = c
-            .patch(url(&format!("/api/system/{function}")))
+            .patch(c.url(&format!("/api/system/{function}")))
             .json(&jvalue!({"language": "rust"}))
             .send()?;
         assert_eq!(
@@ -242,7 +259,7 @@ fn check_missing_identifier(c: &Client) -> JuizResult<()> {
     }
     for function in ["try_connect_to", "notify_connected_from"] {
         let res = c
-            .patch(url(&format!("/api/process/{function}")))
+            .patch(c.url(&format!("/api/process/{function}")))
             .json(&jvalue!({"nothing": 1}))
             .send()?;
         assert_eq!(
@@ -254,12 +271,12 @@ fn check_missing_identifier(c: &Client) -> JuizResult<()> {
     Ok(())
 }
 
-fn check_openapi(c: &Client) -> JuizResult<()> {
-    let v: Value = c.get(url("/api/system/openapi.json")).send()?.json()?;
+fn check_openapi(c: &Http) -> JuizResult<()> {
+    let v: Value = c.get(c.url("/api/system/openapi.json")).send()?.json()?;
     assert_eq!(v["openapi"], jvalue!("3.0.1"));
 
     // /api-docs/openapi.json には各クラスの口と、読み込んだ Factory の引数のスキーマが入る
-    let v: Value = c.get(url("/api-docs/openapi.json")).send()?.json()?;
+    let v: Value = c.get(c.url("/api-docs/openapi.json")).send()?.json()?;
     for path in [
         "/api/system/profile",
         "/api/system/uuid",
@@ -277,21 +294,22 @@ fn check_openapi(c: &Client) -> JuizResult<()> {
 
 /// HTTP の system/add_mastersystem は、渡された broker_name のホストを要求元のアドレスに置き換えてから
 /// 相手 (マスター) の System に自分をサブシステムとして登録してもらう
-fn check_add_mastersystem(c: &Client, system: &System) -> JuizResult<()> {
+fn check_add_mastersystem(c: &Http, system: &System) -> JuizResult<()> {
     let master_manifest = jvalue!({
         "name": "http_router_test_master",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } }
+        "option": { "http_broker": { "start": true, "port": 0 } }
     });
     System::new(master_manifest)?
         .setup()?
         .run_and_do_once(|master| {
+            let master_port = master.http_port()?;
             let res = c
-                .patch(url("/api/system/add_mastersystem"))
+                .patch(c.url("/api/system/add_mastersystem"))
                 .json(&jvalue!({
                     "profile": {
                         "subsystem": {
                             "broker_type": "http",
-                            "broker_name": format!("somewhere:{MASTER_PORT}")
+                            "broker_name": format!("somewhere:{master_port}")
                         }
                     }
                 }))
@@ -301,7 +319,7 @@ fn check_add_mastersystem(c: &Client, system: &System) -> JuizResult<()> {
             let profile = system.core_broker().lock()?.system_profile()?;
             assert_eq!(
                 profile["mastersystem"][0]["name"],
-                jvalue!(format!("127.0.0.1:{MASTER_PORT}"))
+                jvalue!(format!("127.0.0.1:{master_port}"))
             );
             let subs = master.core_broker().lock()?.system_profile()?["subsystems"].clone();
             assert_eq!(subs.as_array().map(|a| a.len()), Some(1), "{subs:?}");
@@ -315,7 +333,7 @@ fn http_router_image_multipart_and_errors_with_python_processes() -> JuizResult<
     System::new(system_manifest())?
         .setup()?
         .run_and_do_once(|system| {
-            let c = client()?;
+            let c = client(system.http_port()?)?;
             check_image_response(&c)?;
             check_multipart_put(&c)?;
             check_errors(&c)?;

@@ -39,6 +39,7 @@ fn conf() -> Value {
     jvalue!({
         "name": "python_none_test",
         "option": {
+            "http_broker": { "start": false },
             // Python プラグインの位置からの相対パス (tests/python -> リポジトリルート)
             "pythonpath": ["../../../bindings/pyjuiz", "../../../bindings/pyjuiz/test/gen"]
         },

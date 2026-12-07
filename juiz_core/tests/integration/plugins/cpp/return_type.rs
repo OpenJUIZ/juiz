@@ -9,6 +9,7 @@ use juiz_sdk::process_identifier::ProcessIdentifier;
 fn system_manifest() -> Value {
     jvalue!({
         "name": "cpp_return_type_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "process_factories": {
                 "limit_process_cpp": { "language": "c++", "path": "../target" },

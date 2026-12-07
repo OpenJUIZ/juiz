@@ -13,13 +13,13 @@
 use std::path::Path;
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::{
     connections::ConnectionManifest,
     process_identifier::ProcessIdentifier,
     types::{compare_types, Compatibility, DataType, RecordField, RecordType, TypeSchema},
 };
 
-const PORT: i64 = 8024;
 
 const PY_PROCESSES: [&str; 4] = [
     "py_typed_make_pose",
@@ -41,7 +41,7 @@ fn conf(http: bool) -> Value {
     jvalue!({
         "name": "python_datatype_test",
         "option": {
-            "http_broker": { "start": http, "port": PORT },
+            "http_broker": { "start": http, "port": 0 },
             // Python プラグインの位置からの相対パス (tests/python -> リポジトリルート)
             "pythonpath": ["../../../bindings/pyjuiz", "../../../bindings/pyjuiz/test/gen"]
         },
@@ -290,12 +290,13 @@ fn incompatible_connection_with_python_is_error() -> JuizResult<()> {
 /// 生成した client stub で HTTP 越しに呼ぶ (bindings/pyjuiz/test/system/typed_client_test.py)
 #[test]
 fn typed_client_over_http() -> JuizResult<()> {
-    with_system(true, |_system| {
+    with_system(true, |system| {
+        let port = system.http_port()?;
         let python = std::env::var("PYO3_PYTHON").unwrap_or_else(|_| "python3".to_owned());
         let output = std::process::Command::new(python)
             .current_dir("../bindings/pyjuiz")
             .env("PYTHONPATH", ".")
-            .args(["test/system/typed_client_test.py", PORT.to_string().as_str()])
+            .args(["test/system/typed_client_test.py", port.to_string().as_str()])
             .output()?;
         assert!(
             output.status.success(),

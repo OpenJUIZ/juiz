@@ -18,7 +18,9 @@ use crate::plugin::replace_target_in_plugin_paths;
 use crate::prelude::*;
 
 use crate::brokers::broker_factories_wrapper::BrokerFactoriesWrapper;
-use crate::brokers::builtin_broker_factories::broker_factory_not_found;
+use crate::brokers::builtin_broker_factories::{
+    broker_factory_not_found, BrokerFactoryFunction, BrokerProxyFactoryFunction, JuizBrokerEntryFn,
+};
 
 use super::system_builder;
 use super::system_store::{SystemStore, SystemStorePtr};
@@ -63,6 +65,10 @@ pub struct System {
     naming_started: bool,
     /// 登録のときに同じ名前の相手の死活を確かめる方法と、つなげる種類 (§6)
     naming_probe: (Arc<dyn crate::naming::ProfileProbe>, Vec<String>),
+    /// この System だけに組み込むブローカー (Rust の関数で作るもの)。setup() で登録する (#750)
+    builtin_broker_factories: Vec<(BrokerFactoryFunction, BrokerProxyFactoryFunction)>,
+    /// この System だけに組み込む C ABI のブローカーの入口。setup() で登録する (#750)
+    builtin_cabi_brokers: Vec<JuizBrokerEntryFn>,
 }
 
 fn check_system_manifest(manifest: Value) -> JuizResult<Value> {
@@ -124,6 +130,8 @@ impl System {
                 Arc::new(crate::naming::CoreProbe),
                 crate::naming::core_kinds(),
             ),
+            builtin_broker_factories: Vec::new(),
+            builtin_cabi_brokers: Vec::new(),
         })
     }
 
@@ -137,6 +145,53 @@ impl System {
 
     pub fn core_broker(&self) -> &CoreBrokerPtr {
         &self.core_broker
+    }
+
+    /// この System だけにブローカーの種類を組み込む。setup() の前に呼ぶ。
+    ///
+    /// [`crate::register_builtin_broker_factory`] はプロセスの中のすべての System に効くが、こちらはこの System だけ。
+    /// 同じテストバイナリの中のテスト同士が干渉しない (#750)。conf で同じ type_name のプラグインを読み込んだら
+    /// そちらを使う。プロセス全体の登録と同じ type_name なら、こちらを先に登録する
+    pub fn add_builtin_broker_factory(
+        mut self,
+        broker_factory: BrokerFactoryFunction,
+        broker_proxy_factory: BrokerProxyFactoryFunction,
+    ) -> Self {
+        self.builtin_broker_factories
+            .push((broker_factory, broker_proxy_factory));
+        self
+    }
+
+    /// この System だけに C ABI のブローカーを組み込む (docs/spec/broker-plugin-abi.md §6.4 の 2)。setup() の前に呼ぶ。
+    /// [`Self::add_builtin_broker_factory`] と同じく、プロセス全体の [`crate::register_builtin_cabi_broker`] より先に登録する
+    pub fn add_builtin_cabi_broker(mut self, entry: JuizBrokerEntryFn) -> Self {
+        self.builtin_cabi_brokers.push(entry);
+        self
+    }
+
+    /// setup() で登録する組み込みのブローカー。この System だけのものが先、プロセス全体のものが後
+    pub(crate) fn builtin_brokers(
+        &self,
+    ) -> (
+        Vec<(BrokerFactoryFunction, BrokerProxyFactoryFunction)>,
+        Vec<JuizBrokerEntryFn>,
+    ) {
+        let mut factories = self.builtin_broker_factories.clone();
+        factories.extend(crate::brokers::builtin_broker_factories::builtin_broker_factories());
+        let mut cabi = self.builtin_cabi_brokers.clone();
+        cabi.extend(crate::brokers::builtin_broker_factories::builtin_cabi_brokers());
+        (factories, cabi)
+    }
+
+    /// 起動したブローカーの名前 (HTTP なら実際に待ち受けている `127.0.0.1:<ポート>`)。その種類のブローカーが無ければ None。
+    /// ポート 0 で起動したときに実際のポートを知るのに使う (#750)
+    pub fn broker_name(&self, type_name: &str) -> JuizResult<Option<String>> {
+        let broker = match self.store.lock()?.brokers.get(type_name) {
+            Some(b) => b.clone(),
+            None => return Ok(None),
+        };
+        let name = broker.lock()?.profile().name.clone();
+        Ok(Some(name))
     }
 
     pub fn set_working_dir(mut self, path: &Path) -> Self {

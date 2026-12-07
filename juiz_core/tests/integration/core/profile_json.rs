@@ -10,14 +10,19 @@
 //! Rust の例が cargo build で ../target/debug にビルドされている前提。
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 
-const PORT: i64 = 8098;
+/// HTTP のクライアントと、つなぐ先のポート
+struct Http {
+    client: reqwest::blocking::Client,
+    port: u16,
+}
 
 fn system_manifest() -> Value {
     jvalue!({
         "name": "profile_json_test",
         "option": {
-            "http_broker": { "start": true, "port": PORT }
+            "http_broker": { "start": true, "port": 0 }
         },
         "plugins": {
             "process_factories": {
@@ -50,8 +55,8 @@ fn system_manifest() -> Value {
     })
 }
 
-fn get(client: &reqwest::blocking::Client, path: &str, identifier: Option<&str>) -> JuizResult<Value> {
-    let mut req = client.get(format!("http://localhost:{PORT}/api/{path}"));
+fn get(client: &Http, path: &str, identifier: Option<&str>) -> JuizResult<Value> {
+    let mut req = client.client.get(format!("http://localhost:{}/api/{path}", client.port));
     if let Some(id) = identifier {
         req = req.query(&[("identifier", id)]);
     }
@@ -74,7 +79,7 @@ fn normalize_container(mut c: Value) -> Value {
     c
 }
 
-fn collect(client: &reqwest::blocking::Client) -> JuizResult<Value> {
+fn collect(client: &Http) -> JuizResult<Value> {
     let system = get(client, "system/profile", None)?;
     let store = &system["core_store"];
     Ok(jvalue!({
@@ -138,10 +143,13 @@ fn profile_json_is_unchanged() -> JuizResult<()> {
     crate::common::logger::init();
     System::new(system_manifest())?
         .setup()?
-        .run_and_do_once(|_system| {
-            let client = reqwest::blocking::Client::builder()
-                .timeout(std::time::Duration::from_secs(10))
-                .build()?;
+        .run_and_do_once(|system| {
+            let client = Http {
+                client: reqwest::blocking::Client::builder()
+                    .timeout(std::time::Duration::from_secs(10))
+                    .build()?,
+                port: system.http_port()?,
+            };
             let actual = collect(&client)?;
             if let Ok(out) = std::env::var("JUIZ_PROFILE_JSON_DUMP") {
                 std::fs::write(&out, serde_json::to_string_pretty(&actual)?)?;

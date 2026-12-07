@@ -69,5 +69,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 assert_cmd = "2.0.14"
+# テストの道具 (条件が成り立つまで待つ、#750)
+juiz_core = { workspace = true, default-features = false, features = ["testing"] }
 predicates = "3.1.0"
 

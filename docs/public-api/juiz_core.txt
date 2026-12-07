@@ -986,9 +986,12 @@ pub fn juiz_core::prelude::ProcessProxy::try_connect_to(&mut self, juiz_sdk::pro
 pub struct juiz_core::prelude::System
 pub juiz_core::prelude::System::tokio_runtime: tokio::runtime::runtime::Runtime
 impl juiz_core::prelude::System
+pub fn juiz_core::prelude::System::add_builtin_broker_factory(self, juiz_core::BrokerFactoryFunction, juiz_core::BrokerProxyFactoryFunction) -> Self
+pub fn juiz_core::prelude::System::add_builtin_cabi_broker(self, juiz_sdk::broker_cabi::JuizBrokerEntryFn) -> Self
 pub fn juiz_core::prelude::System::add_subsystem_by_id(self, core::option::Option<juiz_sdk::identifier::Identifier>) -> juiz_sdk::result::result::JuizResult<Self>
 pub fn juiz_core::prelude::System::add_systemproxy_by_id(self, core::option::Option<juiz_sdk::identifier::Identifier>) -> juiz_sdk::result::result::JuizResult<Self>
 pub fn juiz_core::prelude::System::any_process_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::process_identifier::ProcessIdentifier>>
+pub fn juiz_core::prelude::System::broker_name(&self, &str) -> juiz_sdk::result::result::JuizResult<core::option::Option<alloc::string::String>>
 pub fn juiz_core::prelude::System::cleanup_brokers(&mut self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::prelude::System::container_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::manifests::container_identifier::ContainerIdentifier>>
 pub fn juiz_core::prelude::System::container_process_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::process_identifier::ProcessIdentifier>>

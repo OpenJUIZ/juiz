@@ -182,6 +182,11 @@ async fn on_start_inner(broker_manifest: Value, crud_broker: Arc<Mutex<CRUDBroke
         Ok(b) => (b.listener, b.port),
         Err(reason) => return start_failed(&crud_broker, reason),
     };
+    // ポート 0 は OS が空いている番号を選ぶ。名前には実際の番号を使う (テストの道具、#750)
+    let port = match (port, listener.local_addr()) {
+        (0, Ok(addr)) => addr.port() as i64,
+        _ => port,
+    };
     log::info!("バインド成功(host={host}, port={port})");
     // 名前の更新を済ませてから起動済みにする。wait_until_started() の直後に
     // profile() が読まれるので、順序が逆だと古い名前が登録されることがある (issue #55)

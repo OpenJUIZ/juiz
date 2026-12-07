@@ -9,7 +9,7 @@
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Output};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::common::{juiz, path_str, temp_dir, Daemon};
 use juiz_core::prelude::*;
@@ -17,14 +17,8 @@ use juiz_core::prelude::*;
 const TARGET_PORT: u16 = 8160;
 const CHILD_PORT: u16 = 8161;
 
-fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !f() {
-        if Instant::now() > deadline {
-            panic!("timed out waiting for {what}");
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
+fn wait_until(what: &str, f: impl FnMut() -> bool) {
+    super::common::wait_until(what, Duration::from_secs(30), f)
 }
 
 fn spawn(dir: &Path, ipc_dir: &Path, conf: &Path, log: &str) -> Daemon {

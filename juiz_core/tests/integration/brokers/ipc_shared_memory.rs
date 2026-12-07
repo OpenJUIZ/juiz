@@ -14,9 +14,10 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use juiz_core::prelude::*;
+use juiz_core::testing;
 use juiz_sdk::image::{DynamicImage, RgbImage};
 use juiz_sdk::process_identifier::ProcessIdentifier;
 
@@ -224,12 +225,10 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         drop(self.child.stdin.take());
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < deadline {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(50));
+        if testing::try_wait_until(Duration::from_secs(5), || {
+            matches!(self.child.try_wait(), Ok(Some(_)))
+        }) {
+            return;
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -340,15 +339,9 @@ fn shm_topic_between_processes() -> JuizResult<()> {
             juiz_borrow(&proxy)?.process_call(&report_id, CapsuleMap::new())?.extract_value()
         };
         let wait_until = |what: &str, f: &dyn Fn(&Value) -> bool| -> JuizResult<Value> {
-            let deadline = Instant::now() + Duration::from_secs(60);
-            loop {
-                let r = report()?;
-                if f(&r) {
-                    return Ok(r);
-                }
-                assert!(Instant::now() < deadline, "timeout waiting for {what}: {r}");
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            Ok(testing::wait_for(what, Duration::from_secs(60), || {
+                Some(report().unwrap()).filter(|r| f(r))
+            }))
         };
         let normal_of = |r: &Value, width: u64| -> Vec<u64> {
             r["normal"]

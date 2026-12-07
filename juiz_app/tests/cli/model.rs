@@ -6,9 +6,8 @@
 //!
 //! プラグイン (example_container) は scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
+use crate::common::{path_str, plugin_dir_str, run, temp_dir, try_wait_until, Daemon, STARTUP};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 const PORT: u16 = 8089;
 const IPC: &str = "model_cli_test";
@@ -84,8 +83,7 @@ fn container_model_subcommands() {
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
+    robot.wait_until("juiz to start", || {
         let out = run(&[
             "-f",
             path_str(&client_conf),
@@ -94,14 +92,8 @@ fn container_model_subcommands() {
             "container",
             "list",
         ]);
-        if String::from_utf8_lossy(&out.stdout).contains("pantilt0::example_container") {
-            break;
-        }
-        if Instant::now() > deadline {
-            panic!("juiz did not start. log:\n{}", robot.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+        String::from_utf8_lossy(&out.stdout).contains("pantilt0::example_container")
+    });
     let glb = glb();
     let sha = juiz_core::models::sha256_hex(&glb);
     let ipc = format!("ipc://{IPC}");
@@ -282,23 +274,17 @@ transforms:
         run(&all)
     };
     // 写しができるまで待つ (pose の基準に名前 map が使えるようになるまで)
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
+    if !try_wait_until(STARTUP, || {
         let out = client(&["container", "pose", "base0", "--reference", "map"]);
-        if String::from_utf8_lossy(&out.stdout)
+        String::from_utf8_lossy(&out.stdout)
             .trim_start()
             .starts_with('{')
-        {
-            break;
-        }
-        if Instant::now() > deadline {
-            panic!(
-                "replica of map was not made. robot log:\n{}\nmap log:\n{}",
-                robot.log_text(),
-                map.log_text()
-            );
-        }
-        std::thread::sleep(Duration::from_millis(300));
+    }) {
+        panic!(
+            "replica of map was not made. robot log:\n{}\nmap log:\n{}",
+            robot.log_text(),
+            map.log_text()
+        );
     }
     let glb = glb();
     let out = client(&["container", "model", "map", "--info"]);
@@ -376,18 +362,11 @@ fn import_urdf_and_set_model() {
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let table = loop {
+    let table = robot.wait_for("juiz to start", || {
         let out = run(&["-f", path_str(&client_conf), "-s", &server, "container", "list", "--long"]);
         let s = String::from_utf8_lossy(&out.stdout).into_owned();
-        if s.contains("head::frame") {
-            break s;
-        }
-        if Instant::now() > deadline {
-            panic!("juiz did not start. log:\n{}", robot.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    };
+        s.contains("head::frame").then_some(s)
+    });
     assert!(table.contains("base_link::static_anchor"), "{table}");
     assert!(table.contains("model: stl"), "{table}");
     assert!(table.contains("model: sdf"), "{table}");

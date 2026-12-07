@@ -8,7 +8,7 @@
 //! 仕様は docs/spec/datatype.md の §8 と §19。プラグインは使わず、型付きの manifest の Factory をテストの中で登録する。
 use std::sync::{Arc, RwLock};
 
-use juiz_core::{prelude::*, types::TypeEntry};
+use juiz_core::{prelude::*, testing::SystemTestExt, types::TypeEntry};
 use juiz_sdk::{
     connections::{ConnectionManifest, ConnectionProfile},
     manifests::TopicManifest,
@@ -16,7 +16,6 @@ use juiz_sdk::{
     types::{DataType, RecordField, RecordType, TypeSchema},
 };
 
-const PORT: i64 = 8022;
 
 fn point2d() -> DataType {
     DataType::Record(
@@ -148,7 +147,7 @@ fn system_manifest(on_call: bool, http: bool) -> Value {
     jvalue!({
         "name": "type_check_test",
         "option": {
-            "http_broker": { "start": http, "port": PORT },
+            "http_broker": { "start": http, "port": 0 },
             "type_check": { "on_call": on_call }
         },
     })
@@ -396,18 +395,13 @@ fn type_registry_api() -> JuizResult<()> {
         check_registry(&*system.core_broker().lock()?)?;
 
         // HTTP の BrokerProxy から
-        let host = format!("localhost:{PORT}");
-        let bp: Arc<RwLock<dyn BrokerProxy>> =
-            system
-                .core_broker()
-                .lock()?
-                .worker()
-                .broker_proxy("http", host.as_str(), true)?;
+        let port = system.http_port()?;
+        let bp: Arc<RwLock<dyn BrokerProxy>> = system.http_proxy()?;
         check_registry(&*bp.read().unwrap())?;
 
         // JSON そのもの
         let schema: Value = reqwest::blocking::get(format!(
-            "http://localhost:{PORT}/api/type/schema?identifier={}",
+            "http://localhost:{port}/api/type/schema?identifier={}",
             twist().identifier()
         ))?
         .json()?;
@@ -420,8 +414,9 @@ fn type_registry_api() -> JuizResult<()> {
 
 /// OpenAPI 定義に型と Factory の引数のスキーマが入る (issue #197)
 fn check_openapi(system: &System) -> JuizResult<()> {
+    let port = system.http_port()?;
     let api: Value =
-        reqwest::blocking::get(format!("http://localhost:{PORT}/api-docs/openapi.json"))?.json()?;
+        reqwest::blocking::get(format!("http://localhost:{port}/api-docs/openapi.json"))?.json()?;
     let schemas = &api["components"]["schemas"];
     // 完全名が 1 つの型はそのままのキー
     assert_eq!(schemas["robot.geometry.Twist"]["type"], "object");
@@ -461,7 +456,7 @@ fn check_openapi(system: &System) -> JuizResult<()> {
     // Process ごとの openapi_spec
     create(system, "read_pose", "rp_openapi")?;
     let spec: Value = reqwest::blocking::get(format!(
-        "http://localhost:{PORT}/api/process/openapi_spec?identifier=core://core/process/rp_openapi::read_pose"
+        "http://localhost:{port}/api/process/openapi_spec?identifier=core://core/process/rp_openapi::read_pose"
     ))?
     .json()?;
     assert_eq!(

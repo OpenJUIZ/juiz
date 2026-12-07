@@ -14,6 +14,7 @@ const EXAMPLES: [&str; 2] = ["example_component_zig", "increment_process_zig"];
 fn system_manifest() -> Value {
     jvalue!({
         "name": "zig_component_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "components": {
                 "example_component_zig": { "language": "zig", "path": "../target" }
@@ -182,6 +183,7 @@ fn zig_library_without_component_is_rejected() -> JuizResult<()> {
     }
     let r = System::new(jvalue!({
         "name": "zig_not_component_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "components": {
                 "increment_process_zig": { "language": "zig", "path": "../target" }

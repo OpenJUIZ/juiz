@@ -371,11 +371,5 @@ fn ratio_executes_periodically() {
 }
 
 fn wait_count(d: &Daemon, text: &str, n: usize) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while count(&d.log_text(), text) < n {
-        if std::time::Instant::now() > deadline {
-            panic!("'{text}' did not appear {n} times. log:\n{}", d.log_text());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    d.wait_until(&format!("'{text}' {n} times"), || count(&d.log_text(), text) >= n);
 }

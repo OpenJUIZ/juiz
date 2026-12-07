@@ -176,7 +176,7 @@ scripts/test.sh --prepare-only               # 準備だけ行う
 GHC と cabal は任意で、無ければ Haskell の例のビルドとテスト(`plugins::haskell::process`)を飛ばします(CI では `JUIZ_REQUIRE_HASKELL=1` にして飛ばしません)。Zig 0.17 も任意で、無ければ Zig の例のビルドとテスト(`plugins::zig`)を飛ばします(CI では `JUIZ_REQUIRE_ZIG=1`)。`juiz pkg create -b haskell` の雛形を作ってパッケージにするテスト(juiz_app の `cli` の `pkg::`)は、Linux では patchelf も使い、無ければ飛ばします。
 `cargo test` だけを実行すると、例のプラグインを読み込むテスト(`core::system` や `brokers::*_api` など)は失敗します。そのときのエラーには、見つからなかったプラグインのパスや足りない Python モジュールと、必要な準備が表示されます。
 
-テストは `--test-threads=1` で 1 件ずつ走らせます。統合テストや CLI のテストが固定のポート(8000 番台)を使うため、並列にするとポートがぶつかって落ちます。
+テストは `--test-threads=1` で 1 件ずつ走らせます。CLI のテスト(juiz_app の `cli`)は起動した juiz を固定のポート(8000 番台)で指すため、並列にするとポートがぶつかって落ちます。juiz_core の統合テストはポート 0 で起動するようにした(#750)ので、並列でも通ります(使用中のポートの扱いそのものを確かめる `core::subsystem`・`brokers::port_fallback` は固定のポートのまま、`core::subsystem` はファイルの中で 1 つずつ動かします)。
 
 Rust 以外のテスト:
 
@@ -288,7 +288,12 @@ macOS・Windows(`test-macos.yml`・`test-windows.yml`)は 1 版で、それぞ�
 ### テストを書くときの決まり
 
 - **logger**: 1 本のバイナリで全テストが走るので、`env_logger::try_init()` ではなく `common::logger::init()` を使います。
-- **ポート**: 固定のポートを使うときは、ほかのテストが使っていない番号を選びます(`grep -rn "80[0-9][0-9]" */tests brokers/*/tests` などで確かめる)。同じポートを使うテストが同じバイナリにあると、前のテストが閉じ切る前に次が始まって落ちることがあります。
+- **テストの道具**: juiz_core の feature `testing`(`juiz_core::testing`、#750)を dev-dependencies で入れて使います。
+  - `TestSystem`: conf の JSON を書かずに System を組む。`.http()` で HTTP ブローカーをポート 0 で立て、`.process_fn(manifest, 関数)` で Rust の関数の Process を登録する。プラグインなど、ほかの conf の項目は `.conf(key, value)`・`.option(key, value)` で書く。
+  - `SystemTestExt`(System に生える): `http_port()`・`http_address()`・`http_proxy()` で実際のポートと自分への BrokerProxy、`mastersystem_conf()` で「この System を親にする」conf の値を取る。
+  - 待ち: `thread::sleep` で待たずに、`wait_until(what, timeout, 条件)`・`wait_for`(値を返す)・`wait_ok`(最後のエラーを添える)・`try_wait_until`(panic しない)を使います。「しばらく何も起きない」ことは `assert_stays(what, 時間, 条件)` で確かめます。上限の目安は `TIMEOUT`(30 秒)。
+- **ポート**: HTTP ブローカーはポート 0(`TestSystem::http()` か conf の `"port": 0`)で立て、実際のポートは `system.http_port()` で取ります。サブシステムにするときは、同じポートを指定して使用中の相手を親にする(adopt_master)のではなく、子の conf の `mastersystem` に `master.mastersystem_conf()` を入れます。HTTP ブローカーを使わない System は `"option": { "http_broker": { "start": false } }` にします(書かないと既定の 8000 番で立ち、ほかのテストの System を親にすることがあります)。使用中のポートの扱いそのものを確かめるときだけ固定のポートを使い、ほかのテストが使っていない番号を選びます(`grep -rn "80[0-9][0-9]" */tests brokers/*/tests` などで確かめる)。
+- **組み込みのブローカー**: テストで組み込みにするときは、プロセス全体の `register_builtin_cabi_broker` ではなく、その System だけの `System::add_builtin_cabi_broker`(`TestSystem::builtin_cabi_broker`)を使います。ほかのテストの System に漏れません。
 - **前提が無いとき**: 任意の道具(GHC・cabal・patchelf など)が無いときは、テストの中で理由を表示して早めに戻ります(`scripts/test.sh` が CI で必須にしているものは除く)。黙って通さず、何を飛ばしたかを出力に残してください。
 - **既定でスキップしない**: 失敗するからといって `#[ignore]` を付けたりテストを消したりしません。`#[ignore]` は bench と、手で条件を用意するテスト(理由を `#[ignore = "..."]` に書く)だけに使います。
 - **何を確かめるか**: 1 つのテスト関数では 1 つの振る舞いを確かめます。同じ準備で複数の振る舞いを確かめたいときは、準備を補助関数にして関数を分けます。

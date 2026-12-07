@@ -39,6 +39,7 @@ fn skip_without_haskell_examples() -> bool {
 fn system_manifest() -> Value {
     jvalue!({
         "name": "haskell_plugin_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "process_factories": {
                 "increment_process_hs": { "language": "haskell", "path": "../target" },
@@ -255,6 +256,7 @@ fn haskell_plugin_without_init_function_is_rejected() -> JuizResult<()> {
     // C++ の例は juiz_hs_init を持たない
     let manifest = jvalue!({
         "name": "haskell_plugin_without_init_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "process_factories": {
                 "increment_process_cpp": { "language": "haskell", "path": "../target" }

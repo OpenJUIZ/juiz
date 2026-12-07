@@ -7,7 +7,6 @@
 use crate::common::{juiz, path_str, run, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -244,26 +243,20 @@ fn start(cmd_args: &[&str], app: &Path, log: PathBuf, first_id: &str) -> Daemon 
     let mut cmd = juiz();
     cmd.args(cmd_args).current_dir(app);
     let d = Daemon::spawn_command(cmd, log);
-    let deadline = Instant::now() + Duration::from_secs(60);
     let kind = if first_id.contains("/container_process/") {
         "container-process"
     } else {
         "process"
     };
-    loop {
+    d.wait_until(first_id, || {
         let out = juiz()
             .args([kind, "call", first_id, "{}", "-p"])
             .current_dir(app)
             .output()
             .unwrap();
-        if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("Value(") {
-            return d;
-        }
-        if Instant::now() > deadline {
-            panic!("{first_id} did not start. log:\n{}", d.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+        out.status.success() && String::from_utf8_lossy(&out.stdout).contains("Value(")
+    });
+    d
 }
 
 fn call(app: &Path, kind: &str, id: &str, args: &str) -> String {

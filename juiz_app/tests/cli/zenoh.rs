@@ -38,21 +38,19 @@ brokers:
         .stderr(log_file)
         .spawn()
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        if std::time::Instant::now() > deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!(
-                "juiz did not stop:\n{}",
-                std::fs::read_to_string(&log).unwrap_or_default()
-            );
-        }
-        std::thread::sleep(std::time::Duration::from_millis(200));
-    };
+    let mut status = None;
+    if !super::common::try_wait_until(super::common::STARTUP, || {
+        status = child.try_wait().unwrap();
+        status.is_some()
+    }) {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!(
+            "juiz did not stop:\n{}",
+            std::fs::read_to_string(&log).unwrap_or_default()
+        );
+    }
+    let status = status.unwrap();
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(!status.success(), "{text}");
     // 置き場所 (JUIZ_BROKER_HOME) は空なので、juiz broker install を案内する (broker-plugin-abi.md §6.4)

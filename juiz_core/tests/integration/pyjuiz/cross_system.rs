@@ -5,22 +5,20 @@
 //! bindings/pyjuiz/test/system/cross_system_test.py を実行する。
 
 use juiz_core::prelude::*;
-
-const PORT_S1: i64 = 8096;
-const PORT_S2: i64 = 8097;
+use juiz_core::testing::SystemTestExt;
 
 fn s1_manifest() -> Value {
     jvalue!({
         "name": "pyjuiz_cross_system_s1",
-        "option": { "http_broker": { "start": true, "port": PORT_S1 } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
         "containers": [ { "type_name": "static_anchor", "name": "map" } ]
     })
 }
 
-fn s2_manifest() -> Value {
+fn s2_manifest(port_s1: u16) -> Value {
     jvalue!({
         "name": "pyjuiz_cross_system_s2",
-        "option": { "http_broker": { "start": true, "port": PORT_S2 } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
         "plugins": {
             "container_factories": { "example_container": { "path": "../target/debug" } }
         },
@@ -29,7 +27,7 @@ fn s2_manifest() -> Value {
             { "type_name": "example_container", "name": "base0" },
             { "type_name": "example_container", "name": "c2" }
         ],
-        "mastersystem": { "broker_type": "http", "broker_name": format!("localhost:{PORT_S1}") }
+        "mastersystem": { "broker_type": "http", "broker_name": format!("localhost:{port_s1}") }
     })
 }
 
@@ -38,10 +36,12 @@ fn pyjuiz_transforms_across_systems() -> JuizResult<()> {
     crate::common::logger::init();
     System::new(s1_manifest())?
         .setup()?
-        .run_and_do_once(|_s1| {
-            System::new(s2_manifest())?
+        .run_and_do_once(|s1| {
+            let port_s1 = s1.http_port()?;
+            System::new(s2_manifest(port_s1))?
                 .setup()?
-                .run_and_do_once(|_s2| {
+                .run_and_do_once(|s2| {
+                    let port_s2 = s2.http_port()?;
                     let python =
                         std::env::var("PYO3_PYTHON").unwrap_or_else(|_| "python3".to_owned());
                     let output = std::process::Command::new(python)
@@ -49,8 +49,8 @@ fn pyjuiz_transforms_across_systems() -> JuizResult<()> {
                         .env("PYTHONPATH", ".")
                         .args([
                             "test/system/cross_system_test.py",
-                            PORT_S1.to_string().as_str(),
-                            PORT_S2.to_string().as_str(),
+                            port_s1.to_string().as_str(),
+                            port_s2.to_string().as_str(),
                         ])
                         .output()?;
                     assert!(

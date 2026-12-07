@@ -5,7 +5,8 @@
 //! プラグインは使わず、テストの中で Container・Process の Factory を登録する。
 
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+
+use juiz_core::testing::{wait_until, TIMEOUT};
 
 use juiz_core::prelude::*;
 use juiz_core::transformations::TransformationsPtr;
@@ -244,13 +245,6 @@ fn periodic_anchor_follows_in_next_period() -> JuizResult<()> {
                 juiz_sdk::manifests::transform_identifier(&map_id, &base0.identifier().to_string());
             (camera0, map_id, tid)
         };
-        let wait_until = |f: &dyn Fn() -> bool| {
-            let start = Instant::now();
-            while !f() {
-                assert!(start.elapsed() < Duration::from_secs(5), "timeout");
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        };
         let handle = camera0.pose_handle();
         let entry_is = |p: Pose| {
             handle
@@ -258,14 +252,14 @@ fn periodic_anchor_follows_in_next_period() -> JuizResult<()> {
                 .unwrap()
                 .is_some_and(|e| e.pose.approx_eq(&p, EPS))
         };
-        wait_until(&|| entry_is(pose(1.0, 0.1, 0.3, z90())));
+        wait_until("camera0 follows map", TIMEOUT, || entry_is(pose(1.0, 0.1, 0.3, z90())));
         // 親の Transform を変えると、子は次の周期で追従する
         registry(&system.core_broker().lock()?.worker()).update_transform(
             &tid,
             Some(Vector3::new(2.0, 0.0, 0.0)),
             None,
         )?;
-        wait_until(&|| entry_is(pose(2.0, 0.1, 0.3, z90())));
+        wait_until("camera0 follows the update", TIMEOUT, || entry_is(pose(2.0, 0.1, 0.3, z90())));
         Ok(())
     })
 }
@@ -469,11 +463,12 @@ fn destroy_removes_transforms_and_pose_state() -> JuizResult<()> {
         // Anchor を消すと、すべての PoseState から自分の項目を消し、スレッドを止める
         let world = worker.container_from_typename_and_name("periodic_anchor", "world")?;
         let world_id = world.identifier();
-        std::thread::sleep(Duration::from_millis(50));
-        assert!(camera0
-            .pose_handle()
-            .entry(&world_id.to_string())?
-            .is_some());
+        wait_until("camera0 gets the entry of world", TIMEOUT, || {
+            camera0
+                .pose_handle()
+                .entry(&world_id.to_string())
+                .is_ok_and(|e| e.is_some())
+        });
         worker.destroy_container_ref(&world_id)?;
         assert!(camera0
             .pose_handle()

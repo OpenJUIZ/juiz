@@ -21,6 +21,10 @@ pub mod transformations;
 
 pub mod types;
 
+/// テストの道具 (System の組み立て・ポート 0・条件が成り立つまで待つ、feature `testing`、#750)
+#[cfg(feature = "testing")]
+pub mod testing;
+
 pub mod prelude;
 
 pub use brokers::{

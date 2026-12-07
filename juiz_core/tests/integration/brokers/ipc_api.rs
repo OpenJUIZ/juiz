@@ -11,11 +11,12 @@
 //! cargo build で ../target/debug にビルドされている前提 (CI の test.yml と同じ)。
 
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use juiz_broker_suite::data;
 use juiz_broker_suite::fixture::{rust_system_manifest, target_dir, RUST_ONLY};
 use juiz_core::prelude::*;
+use juiz_core::testing::wait_ok;
 
 use crate::brokers::broker_api::{args, find_process, int_of, suite, Expect};
 
@@ -180,19 +181,16 @@ fn ipc_broker_api_between_processes() -> JuizResult<()> {
     .setup()?
     .run_and_do_once(|system| {
         let proxy = ipc_proxy(system, ipc_name)?;
-        let deadline = Instant::now() + Duration::from_secs(60);
-        let ids = loop {
-            if let Some(status) = server.0.try_wait()? {
+        let ids = wait_ok("connecting to the juiz server", Duration::from_secs(60), || {
+            if let Some(status) = server.0.try_wait().unwrap() {
                 panic!("juiz server exited ({status})");
             }
-            match juiz_borrow(&proxy)?.process_list(false, None) {
-                Ok(ids) if !ids.is_empty() => break ids,
-                r => {
-                    assert!(Instant::now() < deadline, "can not connect to server: {r:?}");
-                    std::thread::sleep(Duration::from_millis(200));
-                }
+            match juiz_borrow(&proxy).unwrap().process_list(false, None) {
+                Ok(ids) if !ids.is_empty() => Ok(ids),
+                Ok(_) => Err("no process yet".to_owned()),
+                Err(e) => Err(e.to_string()),
             }
-        };
+        });
         let inc0 = find_process(&ids, "inc0");
         assert_eq!(inc0.broker_type_name, "ipc");
         assert_eq!(int_of(juiz_borrow(&proxy)?.process_call(inc0, args("arg1", 41))), 42);

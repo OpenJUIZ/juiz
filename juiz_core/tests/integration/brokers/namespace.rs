@@ -4,25 +4,25 @@
 //! - list の `?namespace=` で、そのネームスペースとその下だけに絞り込める
 //! - 再帰的な system/profile に namespace が載る
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::process_identifier::ProcessIdentifier;
 
-/// 1 台目の juiz。2 台目は同じポートを指定して次のポート (SUB_PORT) で待ち受け、サブシステムになる
-const MASTER_PORT: i64 = 8040;
-const SUB_PORT: i64 = 8041;
+/// 1 台目の juiz。どちらもポート 0 で待ち受け、2 台目は mastersystem で 1 台目のサブシステムになる
 
 fn master_manifest() -> Value {
     jvalue!({
         "name": "namespace_broker_master",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } }
+        "option": { "http_broker": { "start": true, "port": 0 } }
     })
 }
 
 /// robot1 を既定にして、robot1・robot1/arm・robot2・ルートに Process を置く
-fn sub_manifest() -> Value {
+fn sub_manifest(master_port: u16) -> Value {
     jvalue!({
         "name": "namespace_broker_sub",
         "namespace": "robot1",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
+        "mastersystem": { "broker_type": "http", "broker_name": format!("localhost:{master_port}") },
         "plugins": {
             "process_factories": {
                 "increment_process": { "path": "../target/debug" }
@@ -77,7 +77,7 @@ fn client() -> JuizResult<reqwest::blocking::Client> {
 }
 
 /// GET /api/<class>/list?namespace=... の結果。Process などは識別子のオブジェクト、EC は識別子の文字列
-fn http_list(port: i64, class_name: &str, query: &[(&str, &str)]) -> JuizResult<Vec<Value>> {
+fn http_list(port: u16, class_name: &str, query: &[(&str, &str)]) -> JuizResult<Vec<Value>> {
     let res = client()?
         .get(format!("http://127.0.0.1:{port}/api/{class_name}/list"))
         .query(query)
@@ -113,7 +113,7 @@ fn full_names(ids: &[Value]) -> Vec<String> {
     names
 }
 
-fn check_call_over_subsystem(master: &System) -> JuizResult<()> {
+fn check_call_over_subsystem(master: &System, sub_port: u16) -> JuizResult<()> {
     let ids = master.core_broker().lock()?.process_list(true, None)?;
     // サブシステムの Process は http://<住所>/process/<namespace>/<name>::<type> で見える
     let r1 = find(&ids, "robot1/inc0");
@@ -153,7 +153,7 @@ fn check_call_over_subsystem(master: &System) -> JuizResult<()> {
     // 一覧が返す http:// の識別子をそのまま 2 台目に渡しても、自分宛てとして呼べる
     for id in [r1, arm, r2] {
         let res = client()?
-            .patch(format!("http://127.0.0.1:{SUB_PORT}/api/process/call"))
+            .patch(format!("http://127.0.0.1:{sub_port}/api/process/call"))
             .query(&[("identifier", id.to_string().as_str())])
             .json(&jvalue!({"arg1": 1}))
             .send()?;
@@ -163,10 +163,10 @@ fn check_call_over_subsystem(master: &System) -> JuizResult<()> {
     Ok(())
 }
 
-fn check_list_filter() -> JuizResult<()> {
+fn check_list_filter(master_port: u16, sub_port: u16) -> JuizResult<()> {
     let names = |class_name: &str, namespace: &str| -> JuizResult<Vec<String>> {
         Ok(full_names(&http_list(
-            SUB_PORT,
+            sub_port,
             class_name,
             &[("namespace", namespace)],
         )?))
@@ -187,7 +187,7 @@ fn check_list_filter() -> JuizResult<()> {
     // 空・ルートなら絞り込まない
     assert_eq!(names("process", "")?.len(), 4);
     assert_eq!(names("process", "/")?.len(), 4);
-    assert_eq!(http_list(SUB_PORT, "process", &[])?.len(), 4);
+    assert_eq!(http_list(sub_port, "process", &[])?.len(), 4);
 
     assert_eq!(names("container", "robot1")?, vec!["robot1/container0"]);
     assert!(names("container", "robot2")?.is_empty());
@@ -205,14 +205,14 @@ fn check_list_filter() -> JuizResult<()> {
 
     // 不正なネームスペースはエラー
     let res = client()?
-        .get(format!("http://127.0.0.1:{SUB_PORT}/api/process/list"))
+        .get(format!("http://127.0.0.1:{sub_port}/api/process/list"))
         .query(&[("namespace", "a|b")])
         .send()?;
     assert!(res.status().is_server_error(), "{:?}", res.text());
 
     // 1 台目からの再帰的な一覧でも、サブシステムの中身を絞り込める
     let ids = http_list(
-        MASTER_PORT,
+        master_port,
         "process",
         &[("recursive", "true"), ("namespace", "robot2")],
     )?;
@@ -225,7 +225,8 @@ fn check_list_filter() -> JuizResult<()> {
 fn check_recursive_profile(master: &System) -> JuizResult<()> {
     let profile = client()?
         .get(format!(
-            "http://127.0.0.1:{MASTER_PORT}/api/system/profile"
+            "http://127.0.0.1:{}/api/system/profile",
+            master.http_port()?
         ))
         .query(&[("recursive", "true")])
         .send()?
@@ -293,11 +294,13 @@ fn namespaced_objects_are_reachable_over_http_subsystem() -> JuizResult<()> {
     System::new(master_manifest())?
         .setup()?
         .run_and_do_once(|master| {
-            System::new(sub_manifest())?
+            let master_port = master.http_port()?;
+            System::new(sub_manifest(master_port))?
                 .setup()?
-                .run_and_do_once(|_sub| {
-                    check_call_over_subsystem(master)?;
-                    check_list_filter()?;
+                .run_and_do_once(|sub| {
+                    let sub_port = sub.http_port()?;
+                    check_call_over_subsystem(master, sub_port)?;
+                    check_list_filter(master_port, sub_port)?;
                     check_recursive_profile(master)?;
                     Ok(())
                 })

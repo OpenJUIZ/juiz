@@ -11,12 +11,10 @@ use crate::brokers::broker_api;
 use broker_api::*;
 use juiz_core::prelude::*;
 
-const PORT: i64 = 8013;
-
 #[test]
 fn local_broker_api_with_rust_python_cpp_plugins() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(system_manifest("local_broker_api_test", PORT))?
+    System::new(system_manifest("local_broker_api_test", 0))?
         .setup()?
         .run_and_do_once(|system| {
             let proxy = system

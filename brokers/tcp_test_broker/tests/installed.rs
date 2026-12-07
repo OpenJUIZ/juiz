@@ -2,8 +2,9 @@
 //! (docs/spec/broker-plugin-abi.md §6.4 の 3・§10、issue #638)
 //!
 //! 組み込み (register_builtin_cabi_broker) にすると置き場所を見ないので、tests/broker とは別のテストの
-//! バイナリにして、何も登録しない。置き場所は JUIZ_BROKER_HOME で一時ディレクトリにする (環境変数は
-//! プロセスで共有なので、このバイナリのテストは 1 つだけ)。
+//! バイナリにして、プロセス全体には何も登録しない。置き場所は JUIZ_BROKER_HOME で一時ディレクトリにする (環境変数は
+//! プロセスで共有なので、置き場所を使うテストは 1 つだけ)。
+//! プロセス全体の登録が無いので、System ごとの組み込み (#750) がほかの System に漏れないこともここで確かめる。
 //!
 //! プラグインは target/debug の cdylib (先に `cargo build -p juiz_tcp_test_broker`。scripts/test.sh はそうしている)。
 
@@ -13,6 +14,7 @@ use juiz_broker_suite::fixture::target_dir;
 use juiz_core::env_logger;
 use juiz_core::installed::{BrokerPackageManifest, BROKER_HOME_ENV, BROKER_PACKAGE_FILE};
 use juiz_core::prelude::*;
+use juiz_core::testing::TestSystem;
 use juiz_core::HOST_TARGET;
 
 const SERVER_PORT: i64 = 5446;
@@ -110,4 +112,21 @@ fn installed_broker_is_loaded_when_needed() -> JuizResult<()> {
     })?;
     let _ = std::fs::remove_dir_all(&home);
     Ok(())
+}
+
+/// System ごとの組み込み (System::add_builtin_cabi_broker、#750) は、その System だけに効く。
+/// プロセス全体の登録 (register_builtin_cabi_broker) と違い、同じプロセスのほかの System には出ない
+#[test]
+fn builtin_per_system_does_not_leak() -> JuizResult<()> {
+    let _ = env_logger::try_init();
+    let with = TestSystem::new("tcptest_per_system_with")
+        .builtin_cabi_broker(tcp_test_broker::broker_factory_cabi)
+        .build()?;
+    assert!(with.has_broker_factory("tcptest")?);
+    let without = TestSystem::new("tcptest_per_system_without").build()?;
+    assert!(!without.has_broker_factory("tcptest")?);
+    let mut with = with;
+    with.run_and_do_once(|_| Ok(()))?;
+    let mut without = without;
+    without.run_and_do_once(|_| Ok(()))
 }
