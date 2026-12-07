@@ -73,7 +73,7 @@ fn check_ec_proxy(system: &mut System) -> JuizResult<()> {
         )?;
         // どのブローカーでも包まずに返す (issue #532)
         let v = juiz_borrow(&proxy)?.ec_get_state(&id)?;
-        Ok(v)
+        Ok(serde_json::to_value(v)?)
     };
     let wait_for = |system: &mut System, expected: &str| {
         wait_until(expected, TIMEOUT, || state(system).unwrap() == jvalue!(expected))

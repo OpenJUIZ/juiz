@@ -614,10 +614,8 @@ fn transform_over_star_ipc() -> JuizResult<()> {
                             .translation(Vector3::new(1.0, 0.0, 0.0)),
                         )?;
                         assert!(
-                            p["identifier"]
-                                .as_str()
-                                .is_some_and(|id| id.ends_with("|core://core/container/base0::part")),
-                            "{p}"
+                            p.identifier.ends_with("|core://core/container/base0::part"),
+                            "{p:?}"
                         );
                         Ok(())
                     })
@@ -654,7 +652,7 @@ fn restarted_app_recreates_its_transform_ipc() -> JuizResult<()> {
             .into_iter()
             .map(|id| {
                 let p = t.transform_profile(&id)?;
-                let x = p["transform"]["translation"]["x"].as_f64().unwrap_or(f64::NAN);
+                let x = p.transform.translation.x;
                 Ok((id, x))
             })
             .collect()

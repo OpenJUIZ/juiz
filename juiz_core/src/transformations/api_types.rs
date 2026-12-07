@@ -123,3 +123,141 @@ pub struct PoseStateResponse {
     #[serde(default)]
     pub entries: Vec<PoseStateEntry>,
 }
+
+// ---- profile の型 (リファクタリング Step 11、issue #754) ----
+//
+// これまで `JuizResult<Value>` で返していた Transform・Pose 通知・Anchor の応答の型。
+// ワイヤの JSON は 0.11 と同じ (ゴールデンテスト `brokers/broker_suite/golden/wire_format` で確かめる)。
+
+use juiz_sdk::geometry::{Pose, Time, Transform};
+
+/// Transform の profile (`transform/profile`・`create`・`update`・`destroy` の応答、§13.1)
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TransformProfile {
+    /// `transform://<始点の ID>|<終点の ID>`
+    pub identifier: String,
+    pub source: String,
+    pub destination: String,
+    pub transform: Transform,
+    pub stamp: Time,
+    /// set_transform で書いてよい Container (§7.5)。空なら JSON に出さない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writers: Vec<String>,
+    /// System をまたぐ Transform の取り込みの状態 (§19.10)。そうでなければ JSON に出さない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Value>,
+}
+
+/// Pose 通知の profile (`pose_listener/profile`・`create`・`destroy` の応答、§8.3)
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PoseListenerProfile {
+    /// `pose_listener://<Container の ID>|<Process の ID>|<arg>`
+    pub identifier: String,
+    pub container: String,
+    pub process: String,
+    pub arg: String,
+    /// 基準。無ければ null
+    #[serde(default)]
+    pub reference: Option<String>,
+    #[serde(default)]
+    pub on_update: bool,
+    #[serde(default)]
+    pub initial: bool,
+}
+
+/// Anchor の木を更新したときの応答 (`anchor/update`、§4.4 の 3)
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AnchorUpdated {
+    pub identifier: String,
+    pub stamp: Time,
+}
+
+/// Anchor の木の節 (`transformations/tree` の応答、§13.1)。根は Anchor で `transform` を持たない
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TransformTreeNode {
+    pub identifier: String,
+    pub pose: Pose,
+    /// 親からの Transform。根には無い
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transform: Option<Transform>,
+    #[serde(default)]
+    pub children: Vec<TransformTreeNode>,
+}
+
+macro_rules! value_conversions {
+    ($($t:ty),*) => {$(
+        impl TryFrom<Value> for $t {
+            type Error = juiz_sdk::anyhow::Error;
+            fn try_from(value: Value) -> Result<Self, Self::Error> {
+                Ok(serde_json::from_value(value)?)
+            }
+        }
+        impl TryFrom<&$t> for Value {
+            type Error = juiz_sdk::anyhow::Error;
+            fn try_from(v: &$t) -> Result<Self, Self::Error> {
+                Ok(serde_json::to_value(v)?)
+            }
+        }
+        impl TryFrom<$t> for Value {
+            type Error = juiz_sdk::anyhow::Error;
+            fn try_from(v: $t) -> Result<Self, Self::Error> {
+                Value::try_from(&v)
+            }
+        }
+    )*};
+}
+value_conversions!(TransformProfile, PoseListenerProfile, AnchorUpdated, TransformTreeNode);
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    fn round_trip<T>(v: Value)
+    where
+        T: TryFrom<Value, Error = juiz_sdk::anyhow::Error>,
+        for<'a> Value: TryFrom<&'a T, Error = juiz_sdk::anyhow::Error>,
+    {
+        let t = T::try_from(v.clone()).unwrap();
+        assert_eq!(Value::try_from(&t).unwrap(), v);
+    }
+
+    #[test]
+    fn transform_profile_round_trips() {
+        round_trip::<TransformProfile>(jvalue!({
+            "destination": "core://core/container/camera0::part",
+            "identifier": "transform://core://core/container/base0::part|core://core/container/camera0::part",
+            "source": "core://core/container/base0::part",
+            "stamp": {"nanosec": 5, "sec": 1},
+            "transform": {"rotation": {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0},
+                          "translation": {"x": 0.2, "y": 0.0, "z": 0.3}}
+        }));
+        round_trip::<TransformProfile>(jvalue!({
+            "destination": "d", "identifier": "transform://s|d", "source": "s",
+            "stamp": {"nanosec": 5, "sec": 1},
+            "transform": {"rotation": {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0},
+                          "translation": {"x": 0.0, "y": 0.0, "z": 0.0}},
+            "writers": ["w"], "remote": {"state": "ok"}
+        }));
+    }
+
+    #[test]
+    fn pose_listener_profile_round_trips() {
+        round_trip::<PoseListenerProfile>(jvalue!({
+            "arg": "pose", "container": "c", "identifier": "pose_listener://c|p|pose",
+            "initial": false, "on_update": false, "process": "p", "reference": null
+        }));
+    }
+
+    #[test]
+    fn tree_round_trips() {
+        let pose = jvalue!({"orientation": {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0},
+                            "position": {"x": 1.0, "y": 0.0, "z": 0.0}});
+        let tf = jvalue!({"rotation": {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0},
+                          "translation": {"x": 1.0, "y": 0.0, "z": 0.0}});
+        round_trip::<TransformTreeNode>(jvalue!({
+            "identifier": "a", "pose": pose, "children": [
+                {"identifier": "b", "pose": pose, "transform": tf, "children": []}
+            ]
+        }));
+    }
+}

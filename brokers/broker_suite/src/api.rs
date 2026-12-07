@@ -224,20 +224,11 @@ pub fn check_containers(bp: &mut dyn BrokerProxy, fx: &Fixture) -> JuizResult<()
 }
 
 fn ec_ids(bp: &mut dyn BrokerProxy) -> JuizResult<Vec<String>> {
-    Ok(not_wrapped(bp.ec_list(false)?)
-        .as_array()
-        .expect("ec_list is not an array")
-        .iter()
-        .map(|v| {
-            v.as_str()
-                .expect("EC identifier is not a string")
-                .to_owned()
-        })
-        .collect())
+    bp.ec_list(false)
 }
 
 fn ec_state(bp: &mut dyn BrokerProxy, id: &Identifier) -> JuizResult<Value> {
-    Ok(not_wrapped(bp.ec_get_state(id)?))
+    Ok(serde_json::to_value(bp.ec_get_state(id)?)?)
 }
 
 /// EC の状態はスレッド側で切り替わるので、しばらく待つ
@@ -256,20 +247,23 @@ pub fn check_ec(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
         .find(|id| id.contains(TIMER_EC))
         .expect("timer0 not listed")
         .clone();
-    assert_eq!(not_wrapped(bp.ec_profile(&id)?)["name"], jvalue!(TIMER_EC));
+    assert_eq!(bp.ec_profile(&id)?.name, TIMER_EC);
     assert_eq!(ec_state(bp, &id)?, jvalue!("STOPPED"));
-    not_wrapped(bp.ec_start(&id)?);
+    bp.ec_start(&id)?;
     assert!(wait_ec_state(bp, &id, "STARTED")?, "{id} did not start");
-    not_wrapped(bp.ec_stop(&id)?);
+    bp.ec_stop(&id)?;
     assert!(wait_ec_state(bp, &id, "STOPPED")?, "{id} did not stop");
 
-    let created = not_wrapped(
-        bp.ec_create(&jvalue!({"type_name": "TimerEC", "name": "timer1", "rate": 100.0}))?,
-    );
-    assert_eq!(created["name"], jvalue!("timer1"));
+    let created = bp.ec_create(
+        &ExecutionContextManifest::new("TimerEC")
+            .name("timer1")
+            .with("rate", 100.0),
+    )?;
+    assert_eq!(created.name, "timer1");
+    assert_eq!(created.extra["rate"], jvalue!(100.0));
     assert_eq!(ec_ids(bp)?.len(), n + 1);
     assert!(bp
-        .ec_create(&jvalue!({"type_name": "NoSuchEC", "name": "x"}))
+        .ec_create(&ExecutionContextManifest::new("NoSuchEC").name("x"))
         .is_err());
     assert!(ec_state(bp, &id.replace(TIMER_EC, "nothing")).is_err());
 
@@ -282,10 +276,7 @@ pub fn check_ec(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
         .expect("timer1 not listed");
     bp.ec_start(&timer1)?;
     assert!(wait_ec_state(bp, &timer1, "STARTED")?);
-    assert_eq!(
-        not_wrapped(bp.ec_destroy(&timer1)?)["name"],
-        jvalue!("timer1")
-    );
+    assert_eq!(bp.ec_destroy(&timer1)?.name, "timer1");
     assert_eq!(ec_ids(bp)?.len(), n);
     assert!(bp.ec_get_state(&timer1).is_err());
     assert!(bp.ec_destroy(&timer1).is_err());

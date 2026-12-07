@@ -54,7 +54,7 @@ impl JuizObject for ExecutionContextProxy {
     fn profile_full(&self) -> JuizResult<Value> {
         let id = self.identifier();
         log::trace!("ProcessProxy({id})::profile_full() called");
-        juiz_borrow(&self.broker_proxy)?.ec_profile(&self.identifier())
+        Value::try_from(juiz_borrow(&self.broker_proxy)?.ec_profile(&self.identifier())?)
     }
 }
 
@@ -62,13 +62,15 @@ impl ExecutionContextControl for ExecutionContextProxy {
     fn start(&mut self) -> JuizResult<Value> {
         let id = self.identifier();
         log::trace!("ExecutionContextProxy({id})::start() called");
-        juiz_write(&self.broker_proxy)?.ec_start(&self.identifier())
+        juiz_write(&self.broker_proxy)?.ec_start(&self.identifier())?;
+        Ok(jvalue!({}))
     }
 
     fn stop(&mut self) -> JuizResult<Value> {
         let id = self.identifier();
         log::trace!("ExecutionContextProxy({id})::stop() called");
-        juiz_write(&self.broker_proxy)?.ec_stop(&self.identifier())
+        juiz_write(&self.broker_proxy)?.ec_stop(&self.identifier())?;
+        Ok(jvalue!({}))
     }
 
     fn state(&self) -> JuizResult<super::execution_context_core::ExecutionContextState> {

@@ -208,7 +208,7 @@ pub(super) fn register_transform_create(t: &mut CallbackTable) {
             ],
         )?;
         let manifest = transform_manifest_from_value(&v)?;
-        Ok(cb.lock()?.transform_create(&manifest)?.into())
+        Ok(serde_json::to_value(cb.lock()?.transform_create(&manifest)?)?.into())
     });
 }
 
@@ -219,12 +219,12 @@ pub(super) fn register_transform_read(t: &mut CallbackTable) {
     });
     t.on(&api::TRANSFORM_PROFILE, |cb, args| {
         log::debug!("[READ  ] transform/profile called");
-        Ok(cb
+        Ok(serde_json::to_value(cb
             .lock()?
             .transform_profile_from_system(
                 &param(&args, "identifier")?,
                 string_arg(&args, "source_system")?.as_deref(),
-            )?
+            )?)?
             .into())
     });
 }
@@ -236,9 +236,9 @@ pub(super) fn register_transform_update(t: &mut CallbackTable) {
         let translation = vector3_arg(&args, "translation")?;
         let rotation = quaternion_arg(&args, "rotation")?;
         let source_system = string_arg(&args, "source_system")?;
-        Ok(cb
+        Ok(serde_json::to_value(cb
             .lock()?
-            .transform_update_from_system(&id, source_system.as_deref(), translation, rotation)?
+            .transform_update_from_system(&id, source_system.as_deref(), translation, rotation)?)?
             .into())
     });
 }
@@ -246,12 +246,12 @@ pub(super) fn register_transform_update(t: &mut CallbackTable) {
 pub(super) fn register_transform_delete(t: &mut CallbackTable) {
     t.on(&api::TRANSFORM_DESTROY, |cb, args| {
         log::debug!("[DELETE] transform/destroy called");
-        Ok(cb
+        Ok(serde_json::to_value(cb
             .lock()?
             .transform_destroy_from_system(
                 &param(&args, "identifier")?,
                 string_arg(&args, "source_system")?.as_deref(),
-            )?
+            )?)?
             .into())
     });
 }
@@ -266,9 +266,9 @@ pub(super) fn register_anchor_read(t: &mut CallbackTable) {
 pub(super) fn register_anchor_update(t: &mut CallbackTable) {
     t.on(&api::ANCHOR_UPDATE, |cb, args| {
         log::debug!("[UPDATE] anchor/update called");
-        Ok(cb
+        Ok(serde_json::to_value(cb
             .lock()?
-            .anchor_update(&param(&args, "identifier")?)?
+            .anchor_update(&param(&args, "identifier")?)?)?
             .into())
     });
 }
@@ -280,7 +280,7 @@ pub(super) fn register_transformations_read(t: &mut CallbackTable) {
             Some(a) => a,
             None => param(&args, "identifier").map_err(|_| missing("anchor"))?,
         };
-        Ok(cb.lock()?.transformations_tree(&anchor)?.into())
+        Ok(serde_json::to_value(cb.lock()?.transformations_tree(&anchor)?)?.into())
     });
 }
 
@@ -309,7 +309,7 @@ pub(super) fn register_pose_listener_create(t: &mut CallbackTable) {
                 message: format!("{v}: {e}")
             })
         })?;
-        Ok(cb.lock_mut()?.pose_listener_create(&manifest)?.into())
+        Ok(serde_json::to_value(cb.lock_mut()?.pose_listener_create(&manifest)?)?.into())
     });
 }
 
@@ -320,9 +320,9 @@ pub(super) fn register_pose_listener_read(t: &mut CallbackTable) {
     });
     t.on(&api::POSE_LISTENER_PROFILE, |cb, args| {
         log::debug!("[READ  ] pose_listener/profile called");
-        Ok(cb
+        Ok(serde_json::to_value(cb
             .lock()?
-            .pose_listener_profile(&param(&args, "identifier")?)?
+            .pose_listener_profile(&param(&args, "identifier")?)?)?
             .into())
     });
 }
@@ -330,9 +330,9 @@ pub(super) fn register_pose_listener_read(t: &mut CallbackTable) {
 pub(super) fn register_pose_listener_delete(t: &mut CallbackTable) {
     t.on(&api::POSE_LISTENER_DESTROY, |cb, args| {
         log::debug!("[DELETE] pose_listener/destroy called");
-        Ok(cb
+        Ok(serde_json::to_value(cb
             .lock()?
-            .pose_listener_destroy(&param(&args, "identifier")?)?
+            .pose_listener_destroy(&param(&args, "identifier")?)?)?
             .into())
     });
 }

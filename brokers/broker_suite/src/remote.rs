@@ -800,18 +800,18 @@ pub fn transformations_api(b: &RemoteBroker) -> JuizResult<()> {
         let tid =
             "transform://core://core/container/base0::part|core://core/container/camera0::part";
         let t = bp.transform_update(tid, Some(Vector3::new(0.1, 0.0, 0.3)), None)?;
-        assert_eq!(t["transform"]["translation"]["x"], jvalue!(0.1));
+        assert_eq!(t.transform.translation.x, 0.1);
         bp.anchor_update("map")?;
         let tree = bp.transformations_tree("map")?;
         assert_eq!(
-            tree["children"][0]["children"][0]["identifier"],
-            jvalue!("core://core/container/camera0::part")
+            tree.children[0].children[0].identifier,
+            "core://core/container/camera0::part"
         );
 
         let l = bp.pose_listener_create(&PoseListenerManifest::new("camera0", "rec0"))?;
-        let lid = l["identifier"].as_str().unwrap().to_owned();
+        let lid = l.identifier;
         assert_eq!(bp.pose_listener_list()?, vec![lid.clone()]);
-        assert_eq!(bp.pose_listener_profile(&lid)?["arg"], jvalue!("pose"));
+        assert_eq!(bp.pose_listener_profile(&lid)?.arg, "pose");
         bp.pose_listener_destroy(&lid)?;
         assert!(bp.pose_listener_list()?.is_empty());
 

@@ -4,6 +4,7 @@
 //! 取り込みの口 (`PoseStateFetcher`) を、ブローカー名から相手の登録所の `pose_state` を直接呼ぶ
 //! 偽の通信 ([`Net`]) に差し替える。相手を「落とす」と取り込みは失敗する。
 
+use crate::common::json;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -180,7 +181,7 @@ fn example_a_source_is_anchor() -> JuizResult<()> {
         "",
     )?;
     // Transform の ID の source はブローカー付きの ID のまま (§19.2 の 4)
-    assert_eq!(created[0]["source"], jvalue!(map_remote));
+    assert_eq!(created[0].source, map_remote);
     // 1 回目が届くまでは写しがない (§19.4)
     let e = error_text(camera0.pose("map"));
     assert!(
@@ -206,7 +207,7 @@ fn example_a_source_is_anchor() -> JuizResult<()> {
     // 取り込みの辺は Transform の一覧に出ない
     assert_eq!(reg2.transform_list()?.len(), 3);
     let tid = transform_identifier(&map_remote, "core://core/container/odom::part");
-    let profile = reg2.transform_profile(&tid)?;
+    let profile = json(reg2.transform_profile(&tid)?);
     assert_eq!(profile["remote"]["state"], jvalue!("ok"));
     assert_eq!(profile["remote"]["rate"], jvalue!(50.0));
     assert_eq!(profile["remote"]["timeout"], jvalue!(3.0));
@@ -384,7 +385,7 @@ fn cycle_is_not_imported() -> JuizResult<()> {
         "core://core/container/x::part",
     );
     assert_eq!(
-        s1.reg().transform_profile(&tid)?["remote"]["state"],
+        json(s1.reg().transform_profile(&tid)?)["remote"]["state"],
         jvalue!("ok")
     );
     Ok(())
@@ -414,7 +415,7 @@ fn disconnect_and_reconnect() -> JuizResult<()> {
 
     net.set_up(&s1.broker, false);
     wait_until("stale", || {
-        s2.reg().transform_profile(&tid).unwrap()["remote"]["state"] == jvalue!("stale")
+        json(s2.reg().transform_profile(&tid).unwrap())["remote"]["state"] == jvalue!("stale")
     });
     // timeout 前は最後の値が読める
     assert_pose(
@@ -422,7 +423,7 @@ fn disconnect_and_reconnect() -> JuizResult<()> {
         &pose(1.0, 0.0, 0.0, Quaternion::identity()),
     );
     wait_until("lost", || {
-        s2.reg().transform_profile(&tid).unwrap()["remote"]["state"] == jvalue!("lost")
+        json(s2.reg().transform_profile(&tid).unwrap())["remote"]["state"] == jvalue!("lost")
     });
     let e = error_text(odom.pose("map"));
     assert!(
@@ -437,7 +438,7 @@ fn disconnect_and_reconnect() -> JuizResult<()> {
     net.set_up(&s1.broker, true);
     wait_until("restored", || odom.pose("map").is_ok());
     assert_eq!(
-        s2.reg().transform_profile(&tid)?["remote"]["state"],
+        json(s2.reg().transform_profile(&tid)?)["remote"]["state"],
         jvalue!("ok")
     );
 
@@ -583,10 +584,10 @@ fn cross_system_errors() -> JuizResult<()> {
     // 自分の System の Transform に rate を書いても使わない (WARN) だけで作れる
     s2.reg()
         .create_transforms(&[TransformManifest::new("odom", "other").rate(5.0)], "")?;
-    let t = s2.reg().transform_profile(&transform_identifier(
+    let t = json(s2.reg().transform_profile(&transform_identifier(
         "core://core/container/odom::part",
         "core://core/container/other::part",
-    ))?;
+    ))?);
     assert!(t.get("remote").is_none());
     Ok(())
 }

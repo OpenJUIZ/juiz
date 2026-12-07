@@ -10,6 +10,8 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 use crate::types::TypeEntry;
+use crate::transformations::api_types::{AnchorUpdated, PoseListenerProfile, TransformProfile, TransformTreeNode};
+use crate::ecs::{ExecutionContextManifest, ExecutionContextProfile, ExecutionContextState};
 use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
 use juiz_sdk::manifests::{PoseListenerManifest, TransformManifest};
 use juiz_sdk::types::TypeSchema;
@@ -319,33 +321,32 @@ pub trait ContainerProcessBrokerProxy {
     fn container_process_openapi_spec(&self, id: &ProcessIdentifier) -> JuizResult<Value>;
 }
 
-/// EC の API。Value を返すものは、どのブローカーでも core と同じく
-/// `{"__value__": ..., "__option__": ...}` で包まずに中身を返す (issue #532)
+/// EC の API。manifest・profile・状態は型で渡す (issue #754)。ワイヤの JSON は 0.11 と同じ
 pub trait ExecutionContextBrokerProxy {
-    fn ec_create(&mut self, manifest: &Value) -> JuizResult<Value>;
+    fn ec_create(&mut self, manifest: &ExecutionContextManifest)
+        -> JuizResult<ExecutionContextProfile>;
 
-    fn ec_destroy(&mut self, identifier: &Identifier) -> JuizResult<Value>;
+    /// 止めてから消す。消す前の profile を返す
+    fn ec_destroy(&mut self, identifier: &Identifier) -> JuizResult<ExecutionContextProfile>;
 
-    /// 実行コンテキストのリスト取得
+    /// 実行コンテキストの識別子の一覧
     ///
-    /// Broker支配下のプロセスのIDのリストを取得する
-    ///
-    /// * `recursive` - サブシステムのプロセスを再起的に読み込む場合はtrue
-    fn ec_list(&self, recursive: bool) -> JuizResult<Value>;
+    /// * `recursive` - サブシステム・マスターシステムのものも集める場合は true
+    fn ec_list(&self, recursive: bool) -> JuizResult<Vec<Identifier>>;
 
-    fn ec_profile(&self, id: &Identifier) -> JuizResult<Value>;
+    fn ec_profile(&self, id: &Identifier) -> JuizResult<ExecutionContextProfile>;
 
     /// 古い名前。[`Self::ec_profile`] を使う (docs/spec/manifest-profile.md §7)
     #[deprecated(since = "0.2.11", note = "use ec_profile")]
-    fn ec_profile_full(&self, id: &Identifier) -> JuizResult<Value> {
+    fn ec_profile_full(&self, id: &Identifier) -> JuizResult<ExecutionContextProfile> {
         self.ec_profile(id)
     }
 
-    fn ec_get_state(&self, id: &Identifier) -> JuizResult<Value>;
+    fn ec_get_state(&self, id: &Identifier) -> JuizResult<ExecutionContextState>;
 
-    fn ec_start(&mut self, id: &Identifier) -> JuizResult<Value>;
+    fn ec_start(&mut self, id: &Identifier) -> JuizResult<()>;
 
-    fn ec_stop(&mut self, id: &Identifier) -> JuizResult<Value>;
+    fn ec_stop(&mut self, id: &Identifier) -> JuizResult<()>;
 }
 pub trait BrokerBrokerProxy {
     /// ブローカのリスト取得
@@ -545,15 +546,15 @@ pub trait TransformationsBrokerProxy {
     /// Transform の ID (`transform://<始点の ID>|<終点の ID>`) の一覧
     fn transform_list(&self) -> JuizResult<Vec<String>>;
 
-    /// `{identifier, source, destination, transform, stamp}`。System をまたぐ Transform には `remote` (§19.10)。
+    /// Transform の profile。System をまたぐ Transform には `remote` (§19.10)。
     /// ID の終点が別 System の Container なら、その System に回す (§19.2 の 7)
-    fn transform_profile(&self, identifier: &str) -> JuizResult<Value> {
+    fn transform_profile(&self, identifier: &str) -> JuizResult<TransformProfile> {
         self.transform_profile_from_system(identifier, None)
     }
 
     /// 古い名前。[`Self::transform_profile`] を使う (docs/spec/manifest-profile.md §7)
     #[deprecated(since = "0.2.11", note = "use transform_profile")]
-    fn transform_profile_full(&self, identifier: &str) -> JuizResult<Value> {
+    fn transform_profile_full(&self, identifier: &str) -> JuizResult<TransformProfile> {
         self.transform_profile(identifier)
     }
 
@@ -563,17 +564,17 @@ pub trait TransformationsBrokerProxy {
         &self,
         identifier: &str,
         source_system: Option<&str>,
-    ) -> JuizResult<Value>;
+    ) -> JuizResult<TransformProfile>;
 
     /// 古い名前。[`Self::transform_profile_from_system`] を使う (docs/spec/manifest-profile.md §7)
     #[deprecated(since = "0.2.11", note = "use transform_profile_from_system")]
-    fn transform_profile_full_from_system(&self, identifier: &str, source_system: Option<&str>) -> JuizResult<Value> {
+    fn transform_profile_full_from_system(&self, identifier: &str, source_system: Option<&str>) -> JuizResult<TransformProfile> {
         self.transform_profile_from_system(identifier, source_system)
     }
 
     /// Transform を作り、profile を返す。木の規則 (§5.2) を破ればエラーで何も作らない。
     /// 終点が別 System の Container なら、その System に回して作る (§19.2 の 5)
-    fn transform_create(&self, manifest: &TransformManifest) -> JuizResult<Value>;
+    fn transform_create(&self, manifest: &TransformManifest) -> JuizResult<TransformProfile>;
 
     /// Transform の値を変える (§7.3)。`None` のものは今のまま
     fn transform_update(
@@ -581,7 +582,7 @@ pub trait TransformationsBrokerProxy {
         identifier: &str,
         translation: Option<Vector3>,
         rotation: Option<Quaternion>,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         self.transform_update_from_system(identifier, None, translation, rotation)
     }
 
@@ -592,10 +593,10 @@ pub trait TransformationsBrokerProxy {
         source_system: Option<&str>,
         translation: Option<Vector3>,
         rotation: Option<Quaternion>,
-    ) -> JuizResult<Value>;
+    ) -> JuizResult<TransformProfile>;
 
     /// Transform を消し、消したものの profile を返す
-    fn transform_destroy(&self, identifier: &str) -> JuizResult<Value> {
+    fn transform_destroy(&self, identifier: &str) -> JuizResult<TransformProfile> {
         self.transform_destroy_from_system(identifier, None)
     }
 
@@ -604,34 +605,34 @@ pub trait TransformationsBrokerProxy {
         &self,
         identifier: &str,
         source_system: Option<&str>,
-    ) -> JuizResult<Value>;
+    ) -> JuizResult<TransformProfile>;
 
     /// Anchor の ID の一覧
     fn anchor_list(&self) -> JuizResult<Vec<String>>;
 
-    /// Anchor の木を今すぐ更新する (§4.4 の 3)。`{identifier, stamp}`
-    fn anchor_update(&self, identifier: &str) -> JuizResult<Value>;
+    /// Anchor の木を今すぐ更新する (§4.4 の 3)。更新した Anchor と時刻を返す
+    fn anchor_update(&self, identifier: &str) -> JuizResult<AnchorUpdated>;
 
-    /// Anchor の木 `{identifier, pose, transform?, children: [...]}` の入れ子
-    fn transformations_tree(&self, anchor: &str) -> JuizResult<Value>;
+    /// Anchor の木 (根は Anchor)
+    fn transformations_tree(&self, anchor: &str) -> JuizResult<TransformTreeNode>;
 
     /// Pose 通知の ID (`pose_listener://<Container の ID>|<Process の ID>|<arg>`) の一覧
     fn pose_listener_list(&self) -> JuizResult<Vec<String>>;
 
-    /// `{identifier, container, process, arg, reference, on_update, initial}`
-    fn pose_listener_profile(&self, identifier: &str) -> JuizResult<Value>;
+    /// Pose 通知の profile
+    fn pose_listener_profile(&self, identifier: &str) -> JuizResult<PoseListenerProfile>;
 
     /// 古い名前。[`Self::pose_listener_profile`] を使う (docs/spec/manifest-profile.md §7)
     #[deprecated(since = "0.2.11", note = "use pose_listener_profile")]
-    fn pose_listener_profile_full(&self, identifier: &str) -> JuizResult<Value> {
+    fn pose_listener_profile_full(&self, identifier: &str) -> JuizResult<PoseListenerProfile> {
         self.pose_listener_profile(identifier)
     }
 
     /// Pose 通知を登録し、profile を返す (§8.3)
-    fn pose_listener_create(&mut self, manifest: &PoseListenerManifest) -> JuizResult<Value>;
+    fn pose_listener_create(&mut self, manifest: &PoseListenerManifest) -> JuizResult<PoseListenerProfile>;
 
     /// Pose 通知の登録を外し、外したものの profile を返す
-    fn pose_listener_destroy(&self, identifier: &str) -> JuizResult<Value>;
+    fn pose_listener_destroy(&self, identifier: &str) -> JuizResult<PoseListenerProfile>;
 }
 
 pub trait BrokerProxy:

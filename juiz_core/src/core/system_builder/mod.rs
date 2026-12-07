@@ -62,23 +62,11 @@ pub(crate) use containers::{register_container_factory, register_container_proce
 pub(crate) use processes::register_process_factory;
 
 pub(crate) fn setup_ec_activation(system: &mut System) -> JuizResult<()> {
-    let ec_ids = system
-        .core_broker()
-        .lock()?
-        .ec_list(false)?
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap().to_owned())
-        .collect::<Vec<String>>();
+    let ec_ids = system.core_broker().lock()?.ec_list(false)?;
     for ec_id in ec_ids.iter() {
         let ec = system.core_broker().lock()?.worker().ec(&ec_id)?;
-        let prof = juiz_lock(&ec)?.profile_full()?;
-        let auto_start = match obj_get_bool(&prof, "auto_start") {
-            Ok(v) => v,
-            Err(_) => false,
-        };
-        if auto_start {
+        let prof = ExecutionContextProfile::try_from(juiz_lock(&ec)?.profile_full()?)?;
+        if prof.auto_start {
             juiz_lock(&ec)?.start()?;
         }
     }

@@ -101,7 +101,7 @@ fn connections_accept_container_name_and_timer_ec_is_builtin() -> JuizResult<()>
             .core_broker()
             .lock()?
             .ec_profile(&"core://core/execution_context/timer0::TimerEC".to_owned())?;
-        assert_eq!(prof["rate"], jvalue!(10.0), "{prof}");
+        assert_eq!(prof.extra["rate"], jvalue!(10.0), "{prof:?}");
         Ok(())
     })
 }

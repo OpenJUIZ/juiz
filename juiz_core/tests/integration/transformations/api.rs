@@ -5,6 +5,7 @@
 //! 数値は仕様 docs/spec/transformations.md §3.5 の例。HTTP の JSON と OpenAPI・type/list も確かめる。
 //! qmp は brokers/qmp_broker/tests/qmp_transformations_api_test.rs。
 
+use crate::common::json;
 use std::sync::{Arc, Mutex, RwLock};
 
 use juiz_core::prelude::*;
@@ -92,11 +93,11 @@ fn build_tree(system: &System, bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<
             )?;
         }
     }
-    let p = bp.transform_create(
+    let p = json(bp.transform_create(
         &TransformManifest::new(&format!("map_{k}"), &format!("base_{k}"))
             .translation(Vector3::new(1.0, 0.0, 0.0))
             .rotation(z90()),
-    )?;
+    )?);
     assert_eq!(
         p["identifier"],
         jvalue!(format!(
@@ -136,7 +137,7 @@ fn check_pose(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
     let tid = format!(
         "transform://core://core/container/{base}::part|core://core/container/{camera}::part"
     );
-    let t = bp.transform_profile(&tid)?;
+    let t = json(bp.transform_profile(&tid)?);
     let value: juiz_sdk::geometry::Transform = (&t["transform"]).try_into()?;
     assert!(value.approx_eq(
         &juiz_sdk::geometry::Transform::new(Vector3::new(0.2, 0.0, 0.3), Quaternion::identity()),
@@ -163,7 +164,7 @@ fn check_transform(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
     assert!(bp.transform_list()?.contains(&tid));
 
     // 値の変更 (省いたものは今のまま)
-    let p = bp.transform_update(&tid, Some(Vector3::new(0.1, 0.0, 0.3)), None)?;
+    let p = json(bp.transform_update(&tid, Some(Vector3::new(0.1, 0.0, 0.3)), None)?);
     assert_eq!(
         p["destination"],
         jvalue!(format!("core://core/container/{camera}::part"))
@@ -172,7 +173,7 @@ fn check_transform(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
         &bp.container_pose(&camera, &map)?.pose,
         &pose(1.0, 0.1, 0.3, z90()),
     );
-    let p = bp.transform_update(&tid, None, Some(z90()))?;
+    let p = json(bp.transform_update(&tid, None, Some(z90()))?);
     let value: juiz_sdk::geometry::Transform = (&p["transform"]).try_into()?;
     assert!(value.approx_eq(
         &juiz_sdk::geometry::Transform::new(Vector3::new(0.1, 0.0, 0.3), z90()),
@@ -188,10 +189,10 @@ fn check_transform(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
     // Anchor の一覧・更新・木
     let anchor_id = format!("core://core/container/{map}::static_anchor");
     assert!(bp.anchor_list()?.contains(&anchor_id));
-    let u = bp.anchor_update(&map)?;
+    let u = json(bp.anchor_update(&map)?);
     assert_eq!(u["identifier"], jvalue!(anchor_id));
     assert!(u["stamp"].is_object(), "{u}");
-    let tree = bp.transformations_tree(&map)?;
+    let tree = json(bp.transformations_tree(&map)?);
     assert_eq!(tree["identifier"], jvalue!(anchor_id));
     let base_node = &tree["children"][0];
     assert_eq!(
@@ -210,7 +211,7 @@ fn check_transform(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
     assert!(e.contains("not an Anchor"), "{e}");
 
     // 消すと木から外れ、読めなくなる
-    let p = bp.transform_destroy(&tid)?;
+    let p = json(bp.transform_destroy(&tid)?);
     assert_eq!(p["identifier"], jvalue!(tid));
     assert!(!bp.transform_list()?.contains(&tid));
     let e = error_text(bp.container_pose(&camera, &map));
@@ -223,14 +224,14 @@ fn check_transform(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
 fn check_pose_listener(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
     let (map, base) = (format!("map_{k}"), format!("base_{k}"));
     let p =
-        bp.pose_listener_create(&PoseListenerManifest::new(&base, "recorder").reference(&map))?;
+        json(bp.pose_listener_create(&PoseListenerManifest::new(&base, "recorder").reference(&map))?);
     let id = p["identifier"].as_str().unwrap().to_owned();
     assert_eq!(
         id,
         format!("pose_listener://core://core/container/{base}::part|core://core/process/recorder::pose_recorder|pose")
     );
     assert!(bp.pose_listener_list()?.contains(&id));
-    assert_eq!(bp.pose_listener_profile(&id)?["arg"], jvalue!("pose"));
+    assert_eq!(json(bp.pose_listener_profile(&id)?)["arg"], jvalue!("pose"));
     let e = error_text(bp.pose_listener_create(&PoseListenerManifest::new(&base, "recorder")));
     assert!(e.contains("already exists"), "{e}");
 
@@ -241,16 +242,16 @@ fn check_pose_listener(bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<()> {
     assert_eq!(received[0]["header"]["frame_id"], jvalue!(map));
     assert_eq!(received[0]["pose"]["position"]["x"], jvalue!(2.0));
 
-    assert_eq!(bp.pose_listener_destroy(&id)?["identifier"], jvalue!(id));
+    assert_eq!(json(bp.pose_listener_destroy(&id)?)["identifier"], jvalue!(id));
     assert!(!bp.pose_listener_list()?.contains(&id));
 
     // initial: true なら登録したときに今の値で 1 回呼ぶ (§8.3)
     RECEIVED.lock().unwrap().clear();
-    let p = bp.pose_listener_create(
+    let p = json(bp.pose_listener_create(
         &PoseListenerManifest::new(&base, "recorder")
             .reference(&map)
             .initial(true),
-    )?;
+    )?);
     assert_eq!(p["initial"], jvalue!(true));
     let received = RECEIVED.lock().unwrap().clone();
     assert_eq!(received.len(), 1, "{received:?}");
@@ -449,7 +450,7 @@ fn transformations_tree_of_subsystem() -> JuizResult<()> {
                 assert_eq!(lidar["identifier"], jvalue!(id_of("lidar0")), "{tree}");
                 assert_eq!(lidar["pose"]["position"]["z"], jvalue!(0.5), "{tree}");
             };
-            check(&master.core_broker().lock()?.transformations_tree(&world)?);
+            check(&json(master.core_broker().lock()?.transformations_tree(&world)?));
 
             // 親の HTTP から
             let client = reqwest::blocking::Client::new();

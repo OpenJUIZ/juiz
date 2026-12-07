@@ -205,7 +205,7 @@ pub(crate) fn on_transform(
                 tm = tm.rotation(parse_quaternion(&r)?);
             }
             let p = with_server_proxy(m, wd, &args, |proxy| proxy.transform_create(&tm))?;
-            println!("created: {}", transform_line(&p));
+            println!("created: {}", transform_line(&Value::try_from(&p)?));
         }
         TransformSubCommands::Update {
             target,
@@ -218,14 +218,14 @@ pub(crate) fn on_transform(
                 let id = find_transform(proxy, &target)?;
                 proxy.transform_update(&id, translation, rotation)
             })?;
-            println!("updated: {}", transform_line(&p));
+            println!("updated: {}", transform_line(&Value::try_from(&p)?));
         }
         TransformSubCommands::Delete { target } => {
             let p = with_server_proxy(m, wd, &args, |proxy| {
                 let id = find_transform(proxy, &target)?;
                 proxy.transform_destroy(&id)
             })?;
-            println!("deleted: {}", p["identifier"].as_str().unwrap_or_default());
+            println!("deleted: {}", p.identifier);
         }
     }
     Ok(())
@@ -244,7 +244,7 @@ pub(crate) fn on_anchor(
         }
         AnchorSubCommands::Update { anchor } => {
             let v = with_server_proxy(manifest, working_dir, &args, |proxy| proxy.anchor_update(&anchor))?;
-            println!("updated: {}", v["identifier"].as_str().unwrap_or_default());
+            println!("updated: {}", v.identifier);
         }
         AnchorSubCommands::Tree { anchor, json } => {
             let tree =
@@ -252,7 +252,7 @@ pub(crate) fn on_anchor(
             if json {
                 println!("{}", serde_json::to_string_pretty(&tree)?);
             } else {
-                print!("{}", lines_text(tree_lines(&tree)));
+                print!("{}", lines_text(tree_lines(&Value::try_from(&tree)?)));
             }
         }
     }
@@ -265,7 +265,7 @@ fn transform_list(proxy: &mut dyn BrokerProxy, long: bool) -> JuizResult<(Vec<St
     let mut profiles = Vec::new();
     if long {
         for id in ids.iter() {
-            profiles.push(proxy.transform_profile(id)?);
+            profiles.push(Value::try_from(proxy.transform_profile(id)?)?);
         }
     }
     Ok((ids, profiles))
@@ -385,8 +385,8 @@ fn find_transform(proxy: &dyn BrokerProxy, target: &[String]) -> JuizResult<Stri
             let mut found = Vec::new();
             for id in proxy.transform_list()? {
                 let p = proxy.transform_profile(&id)?;
-                if matches_container(source, p["source"].as_str().unwrap_or_default())
-                    && matches_container(destination, p["destination"].as_str().unwrap_or_default())
+                if matches_container(source, &p.source)
+                    && matches_container(destination, &p.destination)
                 {
                     found.push(id);
                 }

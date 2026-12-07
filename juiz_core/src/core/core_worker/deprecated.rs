@@ -147,7 +147,7 @@ impl CoreWorker {
         &mut self,
         manifest: Value,
     ) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
-        self.create_ec(manifest)
+        self.create_ec(&manifest.try_into()?)
     }
 
     /// 古い名前。[`Self::ec`] を使う

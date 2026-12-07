@@ -61,7 +61,9 @@ pub use brokers::port_policy;
 /// IPC ブローカー (docs/spec/ipc-broker.md、feature "ipc-broker")
 #[cfg(feature = "ipc-broker")]
 pub use brokers::ipc;
-pub use core::{SubsystemCheckFunctionType, SystemStore, SystemStorePtr};
+pub use core::{
+    ExecutionContextConfig, SubsystemCheckFunctionType, SystemConfig, SystemStore, SystemStorePtr,
+};
 // conf の plugins の path の {target} 置換とその置き換え先 (docs/spec/app-package.md §5、#284)
 pub use plugin::{load_component_manifest_file, replace_target_in_plugin_paths, HOST_TARGET};
 pub use plugin::{rust_cabi_native_encode_count, RustCabiNative};
@@ -70,8 +72,8 @@ pub use plugin::SUPPORTED_ABI_VERSIONS as RUST_PLUGIN_ABI_VERSIONS;
 // juiz run が使う、埋め込みの Python の確認 (docs/spec/app-package.md §9、#285)
 pub use plugin::{python_check, PythonCheck, PYTHON_ENABLED};
 pub use ecs::{
-    execution_context_core::ExecutionContextState, ExecutionContext, ExecutionContextCore,
-    ExecutionContextFactory,
+    ExecutionContext, ExecutionContextCore, ExecutionContextFactory, ExecutionContextManifest,
+    ExecutionContextProfile, ExecutionContextState,
 };
 
 // Re export

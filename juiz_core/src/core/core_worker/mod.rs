@@ -545,9 +545,9 @@ impl CoreWorker {
 impl CoreWorker {
     pub fn create_ec(
         &mut self,
-        manifest: Value,
+        manifest: &crate::ecs::ExecutionContextManifest,
     ) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
-        log::trace!("CoreWorker::create_ec(manifest={}) called", manifest);
+        log::trace!("CoreWorker::create_ec(manifest={manifest:?}) called");
         self.store.ecs.create(manifest)
     }
 
