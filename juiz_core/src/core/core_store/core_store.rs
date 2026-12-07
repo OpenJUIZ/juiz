@@ -1,39 +1,32 @@
 use super::buffer_object_collection::BufferObjectCollection;
-use super::mutex_object_collection::MutexObjectCollection;
-use super::object_collection::ObjectCollection;
 use std::collections::HashMap;
 
-use crate::core::{container_profile_value, process_profile_value};
-use crate::ecs::{
-    execution_context_function::ExecutionContextFunction,
-    execution_context_holder_factory::ExecutionContextHolderFactory,
+use crate::core::container_profile_value;
+use crate::core::registries::{
+    ContainerProcessRegistry, ContainerRegistry, EcRegistry, ProcessRegistry, TopicRegistry,
 };
 use crate::prelude::*;
-use crate::topics::TopicPtr;
 
-use juiz_sdk::anyhow::{self, anyhow};
-use juiz_sdk::manifests::ContainerIdentifier;
-use juiz_sdk::manifests::ContainerProfile;
+use juiz_sdk::anyhow::{self};
+use juiz_sdk::manifests::{ContainerIdentifier, ContainerProfile};
 use juiz_sdk::process_identifier::ProcessIdentifier;
 use juiz_sdk::topic_identifier::TopicIdentifier;
+use uuid::Uuid;
 
+/// System の中身。機能ごとの登録所 (issue #749) と、ブローカー・Transformations・3D モデルを持つ
 pub struct CoreStore {
     manifest: Value,
     broker_factories_manifests: HashMap<Identifier, Value>,
     brokers_manifests: Vec<BrokerProfile>,
-    pub topics: HashMap<Identifier, TopicPtr>,
-    /// conf の topics: の共有メモリの設定 (解決した Topic の名前 → 設定)。Topic を作るときに当てる
-    pub topic_settings: HashMap<String, crate::topics::SharedMemoryConfig>,
-    /// C ABI のブローカーの Topic の口 (docs/spec/broker-plugin-abi.md §16.4)
-    pub topic_ports: Vec<std::sync::Arc<dyn crate::topics::TopicPort>>,
+    /// Topic の登録所 (conf の topics: の設定と C ABI のブローカーの Topic の口も持つ)
+    pub topics: TopicRegistry,
     /// C ABI のブローカーの Process の口 (docs/spec/broker-plugin-abi.md §17.4)
     pub(crate) service_ports: Vec<std::sync::Arc<crate::brokers::cabi_service::CabiServicePort>>,
 
-    pub processes: Box<ObjectCollection<ProcessPtr, ProcessFactoryPtr>>,
-    pub containers: Box<ObjectCollection<ContainerPtr, ContainerFactoryPtr>>,
-    pub container_processes: Box<ObjectCollection<ProcessPtr, ContainerProcessFactoryPtr>>,
-    pub ecs:
-        Box<MutexObjectCollection<dyn ExecutionContextFunction, ExecutionContextHolderFactory>>,
+    pub processes: ProcessRegistry,
+    pub containers: ContainerRegistry,
+    pub container_processes: ContainerProcessRegistry,
+    pub ecs: EcRegistry,
     pub broker_proxies: Box<BufferObjectCollection<dyn BrokerProxy, dyn BrokerProxyFactory>>,
     /// Transformations 登録所 (docs/spec/transformations.md §9.1)
     pub transformations: crate::transformations::TransformationsPtr,
@@ -51,7 +44,7 @@ impl Drop for CoreStore {
 }
 
 impl CoreStore {
-    pub fn new(manifest: Value) -> CoreStore {
+    pub fn new(system_uuid: Uuid, manifest: Value) -> CoreStore {
         let transformations = crate::transformations::Transformations::new();
         let models = crate::models::ContainerModels::new();
         // ContainerProcess からの 3D モデルの差し替えは Transformations の口を通る (container-model.md §13.2)
@@ -61,14 +54,12 @@ impl CoreStore {
             brokers_manifests: Vec::new(),
             broker_proxies: BufferObjectCollection::new("broker_proxy"),
             broker_factories_manifests: HashMap::new(),
-            topics: HashMap::new(),
-            topic_settings: HashMap::new(),
-            topic_ports: Vec::new(),
+            topics: TopicRegistry::new(system_uuid),
             service_ports: Vec::new(),
-            processes: ObjectCollection::new("process"),
-            containers: ObjectCollection::new("container"),
-            container_processes: ObjectCollection::new("container_process"),
-            ecs: MutexObjectCollection::new("ecs"),
+            processes: ProcessRegistry::new(),
+            containers: ContainerRegistry::new(),
+            container_processes: ContainerProcessRegistry::new(),
+            ecs: EcRegistry::new(),
             transformations,
             models,
         }
@@ -183,31 +174,19 @@ impl CoreStore {
     }
 
     pub fn topics_list_ids(&self) -> JuizResult<Vec<TopicIdentifier>> {
-        self.topics
-            .values()
-            .into_iter()
-            .map(|topic| topic.name().to_owned().try_into())
-            .collect()
+        self.topics.ids()
     }
 
     pub fn topics_profile_full(&self) -> JuizResult<Vec<Value>> {
-        self.topics
-            .values()
-            .into_iter()
-            .map(|t| t.profile())
-            .collect()
+        self.topics.profiles_full()
     }
 
     pub fn processes_profile_full(&self) -> JuizResult<Vec<Value>> {
-        log::trace!("process_profile() called");
-        self.processes
-            .objects()
-            .iter()
-            .map(|(_k, c)| {
-                c.lock()
-                    .and_then(|co| process_profile_value(&co.profile()?))
-            })
-            .collect()
+        self.processes.profiles_full()
+    }
+
+    pub fn container_processes_profile_full(&self) -> JuizResult<Vec<Value>> {
+        self.container_processes.profiles_full()
     }
 
     pub fn containers_profile_full(&self) -> JuizResult<Vec<Value>> {
@@ -224,114 +203,32 @@ impl CoreStore {
     }
 
     /// Container の profile。processes には、この Container に属する ContainerProcess の profile を入れる。
-    /// Container 自身の profile の processes は空のままなので、store から集める (issue #112)
+    /// Container 自身の profile の processes は空のままなので、登録所から集める (issue #112)
     pub fn container_profile(&self, container: &ContainerPtr) -> JuizResult<ContainerProfile> {
         // ContainerProcess の profile は Container を参照するので、Container のロックは先に外す
         let mut profile = { container.lock()?.profile()? };
-        let mut processes = Vec::new();
-        for (_k, cp) in self.container_processes.objects().iter() {
-            let p = cp.lock()?.profile()?;
-            let same_type =
-                p.container_type.is_none() || p.container_type.as_ref() == Some(&profile.type_name);
-            if p.container_name == profile.manifest.name && same_type {
-                processes.push(p);
-            }
-        }
-        processes.sort_by(|a, b| a.name.cmp(&b.name));
-        profile.processes = processes;
+        profile.processes = self.container_processes.profiles_of_container(&profile)?;
         Ok(profile)
     }
 
-    pub fn container_processes_profile_full(&self) -> JuizResult<Vec<Value>> {
-        self.container_processes
-            .objects()
-            .iter()
-            .map(|(_k, c)| {
-                c.lock()
-                    .and_then(|co| process_profile_value(&co.profile()?))
-            })
-            .collect()
-    }
-
     pub fn processes_id(&self) -> Vec<ProcessIdentifier> {
-        log::debug!("process_id()が呼ばれました");
-        self.processes
-            .objects()
-            .iter()
-            .map(|(_k, c)| c.identifier())
-            .collect()
+        self.processes.ids()
     }
 
     pub fn containers_id(&self) -> Vec<ContainerIdentifier> {
-        self.containers
-            .objects()
-            .iter()
-            .map(|(_k, c)| c.identifier().clone())
-            .collect()
+        self.containers.ids()
     }
 
     pub fn container_processes_id(&self) -> Vec<ProcessIdentifier> {
-        self.container_processes
-            .objects()
-            .iter()
-            .map(|(_k, c)| c.identifier())
-            .collect()
-    }
-
-    pub fn process_factories_profile_full(&self) -> JuizResult<Vec<Value>> {
-        self.processes
-            .factories()
-            .iter()
-            .map(|(_k, c)| {
-                c.lock()
-                    .or_else(|e| {
-                        Err(anyhow!(JuizError::ObjectLockError {
-                            target: e.to_string()
-                        }))
-                    })
-                    .and_then(|co| co.profile_full())
-            })
-            .collect()
-    }
-
-    pub fn container_factories_profile_full(&self) -> JuizResult<Vec<Value>> {
-        self.containers
-            .factories()
-            .iter()
-            .map(|(_k, c)| {
-                c.lock()
-                    .or_else(|e| {
-                        Err(anyhow!(JuizError::ObjectLockError {
-                            target: e.to_string()
-                        }))
-                    })
-                    .and_then(|co| co.profile_full())
-            })
-            .collect()
-    }
-
-    pub fn container_process_factories_profile_full(&self) -> JuizResult<Vec<Value>> {
-        self.container_processes
-            .factories()
-            .iter()
-            .map(|(_k, c)| {
-                c.lock()
-                    .or_else(|e| {
-                        Err(anyhow!(JuizError::ObjectLockError {
-                            target: e.to_string()
-                        }))
-                    })
-                    .and_then(|co| co.profile_full())
-            })
-            .collect()
+        self.container_processes.ids()
     }
 
     pub fn profile_full(&self) -> JuizResult<Value> {
         let r = self.broker_proxies.list_ids()?;
         Ok(jvalue!({
-            "process_factories": self.process_factories_profile_full()?,
-            "container_factories": self.container_factories_profile_full()?,
-            "container_process_factories": self.container_process_factories_profile_full()?,
+            "process_factories": self.processes.factories_profile_full()?,
+            "container_factories": self.containers.factories_profile_full()?,
+            "container_process_factories": self.container_processes.factories_profile_full()?,
             "processes": self.processes_profile_full()?,
             "containers": self.containers_profile_full()?,
             "container_processes": self.container_processes_profile_full()?,

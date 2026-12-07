@@ -2102,7 +2102,7 @@
   },
   {
     "class": "process",
-    "error": "Broker returned an error for process/create: store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs: Factory(no_such_type) can not be found.",
+    "error": "Broker returned an error for process/create: searching process factory 'no_such_type': Factory(no_such_type) can not be found.",
     "function": "create",
     "op": "create",
     "param": {},
@@ -2721,7 +2721,7 @@
   },
   {
     "class": "container_process",
-    "error": "Broker returned an error for container_process/create: store.container_processes.factory(no_such_type) in create_container_process_ref() in core_worker.rs: Factory(no_such_type) can not be found.",
+    "error": "Broker returned an error for container_process/create: searching container process factory 'no_such_type': Factory(no_such_type) can not be found.",
     "function": "create",
     "op": "create",
     "param": {
