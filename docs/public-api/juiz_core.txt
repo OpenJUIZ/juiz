@@ -898,6 +898,28 @@ pub juiz_core::prelude::CompositeChildFactory::ContainerProcess(juiz_core::prelu
 pub juiz_core::prelude::CompositeChildFactory::Process(juiz_core::prelude::ProcessFactoryPtr)
 impl core::clone::Clone for juiz_core::prelude::CompositeChildFactory
 pub fn juiz_core::prelude::CompositeChildFactory::clone(&self) -> Self
+pub enum juiz_core::prelude::ExecutionContextState
+pub juiz_core::prelude::ExecutionContextState::STARTED = 1
+pub juiz_core::prelude::ExecutionContextState::STOPPED = 2
+pub juiz_core::prelude::ExecutionContextState::UNKNOWN = 99
+impl juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::from(i64) -> Self
+pub fn juiz_core::ExecutionContextState::to_i64(&self) -> i64
+impl core::clone::Clone for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::clone(&self) -> Self
+impl core::cmp::Eq for juiz_core::ExecutionContextState
+impl core::cmp::PartialEq for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for juiz_core::ExecutionContextState
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextState
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum juiz_core::prelude::JuizObjectClass
 pub juiz_core::prelude::JuizObjectClass::Broker(&'static str)
 pub juiz_core::prelude::JuizObjectClass::BrokerFactory(&'static str)
@@ -1035,14 +1057,14 @@ pub fn juiz_core::prelude::CoreBroker::container_process_p_apply(&mut self, &jui
 pub fn juiz_core::prelude::CoreBroker::container_process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::container_process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 impl juiz_core::prelude::ExecutionContextBrokerProxy for juiz_core::prelude::CoreBroker
-pub fn juiz_core::prelude::CoreBroker::ec_create(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::ec_create(&mut self, &juiz_core::ExecutionContextManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextState>
+pub fn juiz_core::prelude::CoreBroker::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::Identifier>>
+pub fn juiz_core::prelude::CoreBroker::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::CoreBroker::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
 impl juiz_core::prelude::JuizObject for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::broker_name(&self) -> &str
 pub fn juiz_core::prelude::CoreBroker::broker_type(&self) -> &str
@@ -1085,28 +1107,28 @@ pub fn juiz_core::prelude::CoreBroker::system_uuid(&self) -> juiz_sdk::result::r
 pub fn juiz_core::prelude::CoreBroker::system_walk_via(&self, &[uuid::Uuid]) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 impl juiz_core::prelude::TransformationsBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::CoreBroker::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::AnchorUpdated>
 pub fn juiz_core::prelude::CoreBroker::container_pose(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::CoreBroker::container_pose_from_system(&self, &str, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::CoreBroker::container_pose_state(&self, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::container_set_pose(&self, &str, &str, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::CoreBroker::container_set_pose_from_system(&self, &str, &str, core::option::Option<&str>, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 pub fn juiz_core::prelude::CoreBroker::pose_listener_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 pub fn juiz_core::prelude::CoreBroker::transform_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::CoreBroker::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformTreeNode>
 impl juiz_core::prelude::TypeBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::type_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::TypeEntry>>
 pub fn juiz_core::prelude::CoreBroker::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
@@ -1169,7 +1191,7 @@ pub fn juiz_core::prelude::CoreWorker::process_proxy(&self, &juiz_sdk::identifie
 pub fn juiz_core::prelude::CoreWorker::resolve_broker_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<(alloc::string::String, alloc::string::String)>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::cleanup_ecs(&mut self) -> juiz_sdk::result::result::JuizResult<()>
-pub fn juiz_core::prelude::CoreWorker::create_ec(&mut self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
+pub fn juiz_core::prelude::CoreWorker::create_ec(&mut self, &juiz_core::ExecutionContextManifest) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
 pub fn juiz_core::prelude::CoreWorker::ec(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::composite_manifest(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_manifest::ProcessManifest>
@@ -1190,7 +1212,7 @@ pub fn juiz_core::prelude::CoreWorker::create_composite_container(&mut self, &st
 pub fn juiz_core::prelude::CoreWorker::create_container(&mut self, &str, &str, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
 pub fn juiz_core::prelude::CoreWorker::destroy_container(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
 impl juiz_core::prelude::CoreWorker
-pub fn juiz_core::prelude::CoreWorker::create_pose_listener(&mut self, juiz_sdk::manifests::transformations_manifest::PoseListenerManifest, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreWorker::create_pose_listener(&mut self, juiz_sdk::manifests::transformations_manifest::PoseListenerManifest, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::create_topic(&mut self, alloc::string::String) -> juiz_sdk::result::result::JuizResult<juiz_core::topics::TopicPtr>
 pub fn juiz_core::prelude::CoreWorker::process_publish_topic(&mut self, juiz_core::prelude::ProcessPtr, juiz_sdk::manifests::topic_manifest::TopicManifest) -> juiz_sdk::result::result::JuizResult<()>
@@ -1215,6 +1237,87 @@ pub fn juiz_core::prelude::CoreWorker::set_naming_probe(&mut self, alloc::rcs::a
 pub fn juiz_core::prelude::CoreWorker::store(&self) -> &juiz_core::core::core_store::core_store::CoreStore
 pub fn juiz_core::prelude::CoreWorker::store_mut(&mut self) -> &mut juiz_core::core::core_store::core_store::CoreStore
 pub fn juiz_core::prelude::CoreWorker::system_uuid(&self) -> uuid::Uuid
+pub struct juiz_core::prelude::ExecutionContextConfig
+pub juiz_core::prelude::ExecutionContextConfig::bind: core::option::Option<alloc::vec::Vec<juiz_sdk::value::value::Value>>
+pub juiz_core::prelude::ExecutionContextConfig::manifest: juiz_core::ExecutionContextManifest
+impl juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::bind(self, impl core::convert::Into<juiz_sdk::value::value::Value>) -> Self
+pub fn juiz_core::ExecutionContextConfig::new(juiz_core::ExecutionContextManifest) -> Self
+impl core::clone::Clone for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&serde_json::value::Value> for juiz_core::ExecutionContextConfig
+pub type juiz_core::ExecutionContextConfig::Error = anyhow::Error
+pub fn juiz_core::ExecutionContextConfig::try_from(&juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::default() -> Self
+impl core::fmt::Debug for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextConfig
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct juiz_core::prelude::ExecutionContextManifest
+pub juiz_core::prelude::ExecutionContextManifest::extra: serde_json::map::Map<alloc::string::String, juiz_sdk::value::value::Value>
+pub juiz_core::prelude::ExecutionContextManifest::name: core::option::Option<alloc::string::String>
+pub juiz_core::prelude::ExecutionContextManifest::type_name: alloc::string::String
+impl juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::name(self, &str) -> Self
+pub fn juiz_core::ExecutionContextManifest::new(&str) -> Self
+pub fn juiz_core::ExecutionContextManifest::with(self, &str, impl core::convert::Into<juiz_sdk::value::value::Value>) -> Self
+impl core::clone::Clone for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::ExecutionContextManifest> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::ExecutionContextManifest) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::ExecutionContextManifest
+pub type juiz_core::ExecutionContextManifest::Error = anyhow::Error
+pub fn juiz_core::ExecutionContextManifest::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::default() -> Self
+impl core::fmt::Debug for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextManifest
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct juiz_core::prelude::ExecutionContextProfile
+pub juiz_core::prelude::ExecutionContextProfile::auto_start: bool
+pub juiz_core::prelude::ExecutionContextProfile::broker_name: alloc::string::String
+pub juiz_core::prelude::ExecutionContextProfile::broker_type_name: alloc::string::String
+pub juiz_core::prelude::ExecutionContextProfile::class_name: alloc::string::String
+pub juiz_core::prelude::ExecutionContextProfile::extra: serde_json::map::Map<alloc::string::String, juiz_sdk::value::value::Value>
+pub juiz_core::prelude::ExecutionContextProfile::identifier: juiz_sdk::identifier::Identifier
+pub juiz_core::prelude::ExecutionContextProfile::name: alloc::string::String
+pub juiz_core::prelude::ExecutionContextProfile::namespace: alloc::string::String
+pub juiz_core::prelude::ExecutionContextProfile::state: juiz_core::ExecutionContextState
+pub juiz_core::prelude::ExecutionContextProfile::targets: alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>
+pub juiz_core::prelude::ExecutionContextProfile::type_name: alloc::string::String
+impl core::clone::Clone for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::ExecutionContextProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::ExecutionContextProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<juiz_core::ExecutionContextProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(juiz_core::ExecutionContextProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::ExecutionContextProfile
+pub type juiz_core::ExecutionContextProfile::Error = anyhow::Error
+pub fn juiz_core::ExecutionContextProfile::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextProfile
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct juiz_core::prelude::ObjectCore
 impl juiz_core::prelude::ObjectCore
 pub fn juiz_core::prelude::ObjectCore::create<T: alloc::string::ToString, D: alloc::string::ToString>(juiz_core::prelude::JuizObjectClass, T, D) -> juiz_core::prelude::ObjectCore
@@ -1289,12 +1392,14 @@ impl juiz_core::prelude::System
 pub fn juiz_core::prelude::System::any_process_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::prelude::System::broker_name(&self, &str) -> juiz_sdk::result::result::JuizResult<core::option::Option<alloc::string::String>>
 pub fn juiz_core::prelude::System::cleanup_brokers(&mut self) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::System::config(&self) -> juiz_sdk::result::result::JuizResult<juiz_core::SystemConfig>
 pub fn juiz_core::prelude::System::container_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::container::ContainerIdentifier>>
 pub fn juiz_core::prelude::System::container_process_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::prelude::System::core_broker(&self) -> &juiz_core::prelude::CoreBrokerPtr
 pub fn juiz_core::prelude::System::create_broker(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::BrokerPtr>
 pub fn juiz_core::prelude::System::create_broker_proxy(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
 pub fn juiz_core::prelude::System::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::value::value::Value>>
+pub fn juiz_core::prelude::System::from_config(&juiz_core::SystemConfig) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::System>
 pub fn juiz_core::prelude::System::has_broker_factory(&self, &str) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::prelude::System::lan_advertisement(&self) -> core::option::Option<&str>
 pub fn juiz_core::prelude::System::naming_registration(&self) -> core::option::Option<&juiz_core::naming::Registration>
@@ -1331,6 +1436,54 @@ pub fn juiz_core::prelude::System::profile_full(&self) -> juiz_sdk::result::resu
 pub fn juiz_core::prelude::System::type_name(&self) -> &str
 impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::prelude::System
 pub fn juiz_core::prelude::System::core(&self) -> &juiz_core::prelude::ObjectCore
+pub struct juiz_core::prelude::SystemConfig
+pub juiz_core::prelude::SystemConfig::broker_proxies: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::brokers: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::composite_containers: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::composites: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::connections: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::containers: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::ecs: alloc::vec::Vec<juiz_core::ExecutionContextConfig>
+pub juiz_core::prelude::SystemConfig::mastersystem: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::name: core::option::Option<alloc::string::String>
+pub juiz_core::prelude::SystemConfig::namespace: core::option::Option<alloc::string::String>
+pub juiz_core::prelude::SystemConfig::option: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::others: serde_json::map::Map<alloc::string::String, juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::package: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::plugins: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::pose_listeners: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::processes: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::subsystems: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::topics: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::prelude::SystemConfig::transforms: alloc::vec::Vec<juiz_sdk::value::value::Value>
+impl juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::new(&str) -> Self
+pub fn juiz_core::SystemConfig::option(&self, &str) -> core::option::Option<&juiz_sdk::value::value::Value>
+pub fn juiz_core::SystemConfig::set(&mut self, &str, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::SystemConfig::set_option(&mut self, &str, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::SystemConfig::to_value(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+impl core::clone::Clone for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::SystemConfig> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::SystemConfig) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<&serde_json::value::Value> for juiz_core::SystemConfig
+pub type juiz_core::SystemConfig::Error = anyhow::Error
+pub fn juiz_core::SystemConfig::try_from(&juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::SystemConfig
+pub type juiz_core::SystemConfig::Error = anyhow::Error
+pub fn juiz_core::SystemConfig::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::default() -> Self
+impl core::fmt::Debug for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::SystemConfig
+impl serde_core::ser::Serialize for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub trait juiz_core::prelude::Broker: core::fmt::Debug + 'static
 pub fn juiz_core::prelude::Broker::identifier(&self) -> juiz_sdk::identifier::broker::BrokerIdentifier
 pub fn juiz_core::prelude::Broker::profile(&self) -> juiz_sdk::manifests::broker_profile::BrokerProfile
@@ -1514,32 +1667,32 @@ pub trait juiz_core::prelude::DestinationConnection: juiz_core::prelude::Connect
 pub fn juiz_core::prelude::DestinationConnection::execute_destination(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::DestinationConnection::push(&self, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub trait juiz_core::prelude::ExecutionContextBrokerProxy
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_create(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_create(&mut self, &juiz_core::ExecutionContextManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextState>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::Identifier>>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
 impl juiz_core::prelude::ExecutionContextBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_create(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_create(&mut self, &juiz_core::ExecutionContextManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextState>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::Identifier>>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
 impl juiz_core::prelude::ExecutionContextBrokerProxy for juiz_core::prelude::CoreBroker
-pub fn juiz_core::prelude::CoreBroker::ec_create(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::ec_create(&mut self, &juiz_core::ExecutionContextManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextState>
+pub fn juiz_core::prelude::CoreBroker::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::Identifier>>
+pub fn juiz_core::prelude::CoreBroker::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::prelude::CoreBroker::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::CoreBroker::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
 pub trait juiz_core::prelude::JuizObject: juiz_core::prelude::JuizObjectCoreHolder
 pub fn juiz_core::prelude::JuizObject::broker_name(&self) -> &str
 pub fn juiz_core::prelude::JuizObject::broker_type(&self) -> &str
@@ -1738,76 +1891,76 @@ pub fn juiz_core::prelude::CoreBroker::system_uuid(&self) -> juiz_sdk::result::r
 pub fn juiz_core::prelude::CoreBroker::system_walk_via(&self, &[uuid::Uuid]) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub trait juiz_core::prelude::TransformationsBrokerProxy
 pub fn juiz_core::prelude::TransformationsBrokerProxy::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::AnchorUpdated>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::container_pose(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::container_pose_from_system(&self, &str, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::container_pose_state(&self, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::container_set_pose(&self, &str, &str, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::container_set_pose_from_system(&self, &str, &str, core::option::Option<&str>, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::TransformationsBrokerProxy::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::TransformationsBrokerProxy::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformTreeNode>
 impl juiz_core::prelude::TransformationsBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::CRUDBrokerProxyAdapter::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::AnchorUpdated>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_pose(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_pose_from_system(&self, &str, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_pose_state(&self, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_set_pose(&self, &str, &str, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_set_pose_from_system(&self, &str, &str, core::option::Option<&str>, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::transform_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformTreeNode>
 impl juiz_core::prelude::TransformationsBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::CoreBroker::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::AnchorUpdated>
 pub fn juiz_core::prelude::CoreBroker::container_pose(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::CoreBroker::container_pose_from_system(&self, &str, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::CoreBroker::container_pose_state(&self, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::container_set_pose(&self, &str, &str, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::prelude::CoreBroker::container_set_pose_from_system(&self, &str, &str, core::option::Option<&str>, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 pub fn juiz_core::prelude::CoreBroker::pose_listener_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::CoreBroker::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 pub fn juiz_core::prelude::CoreBroker::transform_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::prelude::CoreBroker::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::prelude::CoreBroker::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::prelude::CoreBroker::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformTreeNode>
 pub trait juiz_core::prelude::TypeBrokerProxy
 pub fn juiz_core::prelude::TypeBrokerProxy::type_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::TypeEntry>>
 pub fn juiz_core::prelude::TypeBrokerProxy::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
@@ -2112,6 +2265,57 @@ pub fn juiz_core::telemetry::topic_forwarded()
 pub fn juiz_core::telemetry::topic_receive() -> juiz_core::telemetry::TopicReceive
 pub mod juiz_core::transformations
 pub mod juiz_core::transformations::api_types
+pub struct juiz_core::transformations::api_types::AnchorUpdated
+pub juiz_core::transformations::api_types::AnchorUpdated::identifier: alloc::string::String
+pub juiz_core::transformations::api_types::AnchorUpdated::stamp: juiz_sdk::geometry::stamped::Time
+impl core::clone::Clone for juiz_core::transformations::api_types::AnchorUpdated
+pub fn juiz_core::transformations::api_types::AnchorUpdated::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::transformations::api_types::AnchorUpdated
+pub fn juiz_core::transformations::api_types::AnchorUpdated::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::transformations::api_types::AnchorUpdated> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::transformations::api_types::AnchorUpdated) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<juiz_core::transformations::api_types::AnchorUpdated> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(juiz_core::transformations::api_types::AnchorUpdated) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::transformations::api_types::AnchorUpdated
+pub type juiz_core::transformations::api_types::AnchorUpdated::Error = anyhow::Error
+pub fn juiz_core::transformations::api_types::AnchorUpdated::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for juiz_core::transformations::api_types::AnchorUpdated
+pub fn juiz_core::transformations::api_types::AnchorUpdated::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::transformations::api_types::AnchorUpdated
+impl serde_core::ser::Serialize for juiz_core::transformations::api_types::AnchorUpdated
+pub fn juiz_core::transformations::api_types::AnchorUpdated::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::transformations::api_types::AnchorUpdated
+pub fn juiz_core::transformations::api_types::AnchorUpdated::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct juiz_core::transformations::api_types::PoseListenerProfile
+pub juiz_core::transformations::api_types::PoseListenerProfile::arg: alloc::string::String
+pub juiz_core::transformations::api_types::PoseListenerProfile::container: alloc::string::String
+pub juiz_core::transformations::api_types::PoseListenerProfile::identifier: alloc::string::String
+pub juiz_core::transformations::api_types::PoseListenerProfile::initial: bool
+pub juiz_core::transformations::api_types::PoseListenerProfile::on_update: bool
+pub juiz_core::transformations::api_types::PoseListenerProfile::process: alloc::string::String
+pub juiz_core::transformations::api_types::PoseListenerProfile::reference: core::option::Option<alloc::string::String>
+impl core::clone::Clone for juiz_core::transformations::api_types::PoseListenerProfile
+pub fn juiz_core::transformations::api_types::PoseListenerProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::transformations::api_types::PoseListenerProfile
+pub fn juiz_core::transformations::api_types::PoseListenerProfile::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::transformations::api_types::PoseListenerProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::transformations::api_types::PoseListenerProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<juiz_core::transformations::api_types::PoseListenerProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(juiz_core::transformations::api_types::PoseListenerProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::transformations::api_types::PoseListenerProfile
+pub type juiz_core::transformations::api_types::PoseListenerProfile::Error = anyhow::Error
+pub fn juiz_core::transformations::api_types::PoseListenerProfile::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for juiz_core::transformations::api_types::PoseListenerProfile
+pub fn juiz_core::transformations::api_types::PoseListenerProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::transformations::api_types::PoseListenerProfile
+impl serde_core::ser::Serialize for juiz_core::transformations::api_types::PoseListenerProfile
+pub fn juiz_core::transformations::api_types::PoseListenerProfile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::transformations::api_types::PoseListenerProfile
+pub fn juiz_core::transformations::api_types::PoseListenerProfile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct juiz_core::transformations::api_types::PoseStateEntry
 pub juiz_core::transformations::api_types::PoseStateEntry::anchor: alloc::string::String
 pub juiz_core::transformations::api_types::PoseStateEntry::origin_anchor: alloc::string::String
@@ -2170,6 +2374,59 @@ impl serde_core::ser::Serialize for juiz_core::transformations::api_types::PoseS
 pub fn juiz_core::transformations::api_types::PoseStateResponse::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for juiz_core::transformations::api_types::PoseStateResponse
 pub fn juiz_core::transformations::api_types::PoseStateResponse::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct juiz_core::transformations::api_types::TransformProfile
+pub juiz_core::transformations::api_types::TransformProfile::destination: alloc::string::String
+pub juiz_core::transformations::api_types::TransformProfile::identifier: alloc::string::String
+pub juiz_core::transformations::api_types::TransformProfile::remote: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::transformations::api_types::TransformProfile::source: alloc::string::String
+pub juiz_core::transformations::api_types::TransformProfile::stamp: juiz_sdk::geometry::stamped::Time
+pub juiz_core::transformations::api_types::TransformProfile::transform: juiz_sdk::geometry::pose::Transform
+pub juiz_core::transformations::api_types::TransformProfile::writers: alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for juiz_core::transformations::api_types::TransformProfile
+pub fn juiz_core::transformations::api_types::TransformProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::transformations::api_types::TransformProfile
+pub fn juiz_core::transformations::api_types::TransformProfile::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::transformations::api_types::TransformProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::transformations::api_types::TransformProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<juiz_core::transformations::api_types::TransformProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(juiz_core::transformations::api_types::TransformProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::transformations::api_types::TransformProfile
+pub type juiz_core::transformations::api_types::TransformProfile::Error = anyhow::Error
+pub fn juiz_core::transformations::api_types::TransformProfile::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for juiz_core::transformations::api_types::TransformProfile
+pub fn juiz_core::transformations::api_types::TransformProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::transformations::api_types::TransformProfile
+impl serde_core::ser::Serialize for juiz_core::transformations::api_types::TransformProfile
+pub fn juiz_core::transformations::api_types::TransformProfile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::transformations::api_types::TransformProfile
+pub fn juiz_core::transformations::api_types::TransformProfile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct juiz_core::transformations::api_types::TransformTreeNode
+pub juiz_core::transformations::api_types::TransformTreeNode::children: alloc::vec::Vec<juiz_core::transformations::api_types::TransformTreeNode>
+pub juiz_core::transformations::api_types::TransformTreeNode::identifier: alloc::string::String
+pub juiz_core::transformations::api_types::TransformTreeNode::pose: juiz_sdk::geometry::pose::Pose
+pub juiz_core::transformations::api_types::TransformTreeNode::transform: core::option::Option<juiz_sdk::geometry::pose::Transform>
+impl core::clone::Clone for juiz_core::transformations::api_types::TransformTreeNode
+pub fn juiz_core::transformations::api_types::TransformTreeNode::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::transformations::api_types::TransformTreeNode
+pub fn juiz_core::transformations::api_types::TransformTreeNode::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::transformations::api_types::TransformTreeNode> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::transformations::api_types::TransformTreeNode) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<juiz_core::transformations::api_types::TransformTreeNode> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(juiz_core::transformations::api_types::TransformTreeNode) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::transformations::api_types::TransformTreeNode
+pub type juiz_core::transformations::api_types::TransformTreeNode::Error = anyhow::Error
+pub fn juiz_core::transformations::api_types::TransformTreeNode::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for juiz_core::transformations::api_types::TransformTreeNode
+pub fn juiz_core::transformations::api_types::TransformTreeNode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::transformations::api_types::TransformTreeNode
+impl serde_core::ser::Serialize for juiz_core::transformations::api_types::TransformTreeNode
+pub fn juiz_core::transformations::api_types::TransformTreeNode::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::transformations::api_types::TransformTreeNode
+pub fn juiz_core::transformations::api_types::TransformTreeNode::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub const juiz_core::transformations::api_types::TRANSFORMATIONS_TYPE_USER: &str
 pub fn juiz_core::transformations::api_types::check_pose_value(&juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::api_types::check_quaternion_value(&str, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<()>
@@ -2196,14 +2453,14 @@ impl juiz_core::transformations::Transformations
 pub fn juiz_core::transformations::Transformations::add_container(&self, &juiz_core::prelude::ContainerPtr, core::option::Option<juiz_sdk::manifests::transformations_manifest::AnchorManifest>) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::Transformations::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
 pub fn juiz_core::transformations::Transformations::clear(&self) -> juiz_sdk::result::result::JuizResult<()>
-pub fn juiz_core::transformations::Transformations::create_transforms(&self, &[juiz_sdk::manifests::transformations_manifest::TransformManifest], &str) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::value::value::Value>>
-pub fn juiz_core::transformations::Transformations::create_transforms_forwarded(&self, &[juiz_sdk::manifests::transformations_manifest::TransformManifest], &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::value::value::Value>>
-pub fn juiz_core::transformations::Transformations::destroy_pose_listener(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::transformations::Transformations::destroy_transform(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::transformations::Transformations::create_transforms(&self, &[juiz_sdk::manifests::transformations_manifest::TransformManifest], &str) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::transformations::api_types::TransformProfile>>
+pub fn juiz_core::transformations::Transformations::create_transforms_forwarded(&self, &[juiz_sdk::manifests::transformations_manifest::TransformManifest], &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::transformations::api_types::TransformProfile>>
+pub fn juiz_core::transformations::Transformations::destroy_pose_listener(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::transformations::Transformations::destroy_transform(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 pub fn juiz_core::transformations::Transformations::new() -> juiz_core::transformations::TransformationsPtr
 pub fn juiz_core::transformations::Transformations::pose_by_name(&self, &str, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::transformations::Transformations::pose_listener_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::transformations::Transformations::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::transformations::Transformations::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 pub fn juiz_core::transformations::Transformations::remove_container(&self, &str) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::Transformations::remove_listeners_of_process(&self, &str) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::Transformations::set_models(&self, &alloc::rcs::arc::Arc<juiz_core::models::ContainerModels>) -> juiz_sdk::result::result::JuizResult<()>
@@ -2211,10 +2468,10 @@ pub fn juiz_core::transformations::Transformations::set_pose_by_name(&self, &str
 pub fn juiz_core::transformations::Transformations::set_transform_by(&self, &juiz_sdk::identifier::container::ContainerIdentifier, &str, &str, &juiz_sdk::geometry::pose::Transform) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::TransformStamped>
 pub fn juiz_core::transformations::Transformations::start(&self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::Transformations::transform_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::transformations::Transformations::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::transformations::Transformations::tree(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::transformations::Transformations::update_anchor(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::transformations::Transformations::update_transform(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::transformations::Transformations::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::transformations::Transformations::tree(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformTreeNode>
+pub fn juiz_core::transformations::Transformations::update_anchor(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::AnchorUpdated>
+pub fn juiz_core::transformations::Transformations::update_transform(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 impl juiz_core::transformations::Transformations
 pub fn juiz_core::transformations::Transformations::knows(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::transformations::Transformations::pose_by_name_from_system(&self, &str, &str, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
@@ -2299,8 +2556,21 @@ pub juiz_core::ExecutionContextState::UNKNOWN = 99
 impl juiz_core::ExecutionContextState
 pub fn juiz_core::ExecutionContextState::from(i64) -> Self
 pub fn juiz_core::ExecutionContextState::to_i64(&self) -> i64
-impl alloc::string::ToString for juiz_core::ExecutionContextState
-pub fn juiz_core::ExecutionContextState::to_string(&self) -> alloc::string::String
+impl core::clone::Clone for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::clone(&self) -> Self
+impl core::cmp::Eq for juiz_core::ExecutionContextState
+impl core::cmp::PartialEq for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for juiz_core::ExecutionContextState
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextState
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextState
+pub fn juiz_core::ExecutionContextState::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct juiz_core::CRUDBroker
 impl juiz_core::CRUDBroker
 pub fn juiz_core::CRUDBroker::clear_started(&mut self)
@@ -2377,14 +2647,14 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::container_process_p_apply(&mut self, &
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 impl juiz_core::prelude::ExecutionContextBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_create(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_create(&mut self, &juiz_core::ExecutionContextManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_get_state(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextState>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::Identifier>>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_core::ExecutionContextProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::CRUDBrokerProxyAdapter::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<()>
 impl juiz_core::prelude::JuizObject for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::broker_name(&self) -> &str
 pub fn juiz_core::CRUDBrokerProxyAdapter::broker_type(&self) -> &str
@@ -2427,28 +2697,28 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::system_uuid(&self) -> juiz_sdk::result
 pub fn juiz_core::CRUDBrokerProxyAdapter::system_walk_via(&self, &[uuid::Uuid]) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 impl juiz_core::prelude::TransformationsBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::CRUDBrokerProxyAdapter::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::anchor_update(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::AnchorUpdated>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_pose(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_pose_from_system(&self, &str, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_pose_state(&self, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_set_pose(&self, &str, &str, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
 pub fn juiz_core::CRUDBrokerProxyAdapter::container_set_pose_from_system(&self, &str, &str, core::option::Option<&str>, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_create(&mut self, &juiz_sdk::manifests::transformations_manifest::PoseListenerManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::pose_listener_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::PoseListenerProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_create(&self, &juiz_sdk::manifests::transformations_manifest::TransformManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_destroy_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::transform_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::CRUDBrokerProxyAdapter::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_profile_full_from_system(&self, &str, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update(&self, &str, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transform_update_from_system(&self, &str, core::option::Option<&str>, core::option::Option<juiz_sdk::geometry::pose::Vector3>, core::option::Option<juiz_sdk::geometry::pose::Quaternion>) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::transformations_tree(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::transformations::api_types::TransformTreeNode>
 impl juiz_core::prelude::TypeBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::type_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::TypeEntry>>
 pub fn juiz_core::CRUDBrokerProxyAdapter::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
@@ -2463,6 +2733,28 @@ pub fn juiz_core::CRUDBrokerRunner<F, Fut>::profile(&self) -> juiz_sdk::manifest
 pub fn juiz_core::CRUDBrokerRunner<F, Fut>::start(&mut self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::CRUDBrokerRunner<F, Fut>::stop(&mut self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::CRUDBrokerRunner<F, Fut>::wait_until_started(&mut self, core::time::Duration) -> juiz_sdk::result::result::JuizResult<()>
+pub struct juiz_core::ExecutionContextConfig
+pub juiz_core::ExecutionContextConfig::bind: core::option::Option<alloc::vec::Vec<juiz_sdk::value::value::Value>>
+pub juiz_core::ExecutionContextConfig::manifest: juiz_core::ExecutionContextManifest
+impl juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::bind(self, impl core::convert::Into<juiz_sdk::value::value::Value>) -> Self
+pub fn juiz_core::ExecutionContextConfig::new(juiz_core::ExecutionContextManifest) -> Self
+impl core::clone::Clone for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&serde_json::value::Value> for juiz_core::ExecutionContextConfig
+pub type juiz_core::ExecutionContextConfig::Error = anyhow::Error
+pub fn juiz_core::ExecutionContextConfig::try_from(&juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::default() -> Self
+impl core::fmt::Debug for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextConfig
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextConfig
+pub fn juiz_core::ExecutionContextConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct juiz_core::ExecutionContextCore
 pub juiz_core::ExecutionContextCore::state: core::sync::atomic::AtomicI64
 impl juiz_core::ExecutionContextCore
@@ -2475,6 +2767,65 @@ pub fn juiz_core::ExecutionContextCore::state(&self) -> juiz_core::ExecutionCont
 pub fn juiz_core::ExecutionContextCore::svc(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::ExecutionContextCore::svc_scheduled(&self, std::time::Instant, core::time::Duration) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::ExecutionContextCore::unbind(&mut self, juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<()>
+pub struct juiz_core::ExecutionContextManifest
+pub juiz_core::ExecutionContextManifest::extra: serde_json::map::Map<alloc::string::String, juiz_sdk::value::value::Value>
+pub juiz_core::ExecutionContextManifest::name: core::option::Option<alloc::string::String>
+pub juiz_core::ExecutionContextManifest::type_name: alloc::string::String
+impl juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::name(self, &str) -> Self
+pub fn juiz_core::ExecutionContextManifest::new(&str) -> Self
+pub fn juiz_core::ExecutionContextManifest::with(self, &str, impl core::convert::Into<juiz_sdk::value::value::Value>) -> Self
+impl core::clone::Clone for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::ExecutionContextManifest> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::ExecutionContextManifest) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::ExecutionContextManifest
+pub type juiz_core::ExecutionContextManifest::Error = anyhow::Error
+pub fn juiz_core::ExecutionContextManifest::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::default() -> Self
+impl core::fmt::Debug for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextManifest
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextManifest
+pub fn juiz_core::ExecutionContextManifest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct juiz_core::ExecutionContextProfile
+pub juiz_core::ExecutionContextProfile::auto_start: bool
+pub juiz_core::ExecutionContextProfile::broker_name: alloc::string::String
+pub juiz_core::ExecutionContextProfile::broker_type_name: alloc::string::String
+pub juiz_core::ExecutionContextProfile::class_name: alloc::string::String
+pub juiz_core::ExecutionContextProfile::extra: serde_json::map::Map<alloc::string::String, juiz_sdk::value::value::Value>
+pub juiz_core::ExecutionContextProfile::identifier: juiz_sdk::identifier::Identifier
+pub juiz_core::ExecutionContextProfile::name: alloc::string::String
+pub juiz_core::ExecutionContextProfile::namespace: alloc::string::String
+pub juiz_core::ExecutionContextProfile::state: juiz_core::ExecutionContextState
+pub juiz_core::ExecutionContextProfile::targets: alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>
+pub juiz_core::ExecutionContextProfile::type_name: alloc::string::String
+impl core::clone::Clone for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::ExecutionContextProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::ExecutionContextProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<juiz_core::ExecutionContextProfile> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(juiz_core::ExecutionContextProfile) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::ExecutionContextProfile
+pub type juiz_core::ExecutionContextProfile::Error = anyhow::Error
+pub fn juiz_core::ExecutionContextProfile::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::ExecutionContextProfile
+impl serde_core::ser::Serialize for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::ExecutionContextProfile
+pub fn juiz_core::ExecutionContextProfile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct juiz_core::HTTPBrokerProxy
 impl juiz_core::HTTPBrokerProxy
 pub fn juiz_core::HTTPBrokerProxy::new(&juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::HTTPBrokerProxy>
@@ -2513,6 +2864,54 @@ pub fn juiz_core::RustCabiNative::kind(&self) -> juiz_sdk::value::native::Native
 pub fn juiz_core::RustCabiNative::language(&self) -> &str
 pub fn juiz_core::RustCabiNative::type_name(&self) -> alloc::string::String
 pub fn juiz_core::RustCabiNative::type_tag(&self) -> core::option::Option<&juiz_sdk::value::native::NativeTypeTag>
+pub struct juiz_core::SystemConfig
+pub juiz_core::SystemConfig::broker_proxies: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::brokers: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::composite_containers: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::composites: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::connections: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::containers: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::ecs: alloc::vec::Vec<juiz_core::ExecutionContextConfig>
+pub juiz_core::SystemConfig::mastersystem: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::name: core::option::Option<alloc::string::String>
+pub juiz_core::SystemConfig::namespace: core::option::Option<alloc::string::String>
+pub juiz_core::SystemConfig::option: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::others: serde_json::map::Map<alloc::string::String, juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::package: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::plugins: core::option::Option<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::pose_listeners: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::processes: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::subsystems: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::topics: alloc::vec::Vec<juiz_sdk::value::value::Value>
+pub juiz_core::SystemConfig::transforms: alloc::vec::Vec<juiz_sdk::value::value::Value>
+impl juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::new(&str) -> Self
+pub fn juiz_core::SystemConfig::option(&self, &str) -> core::option::Option<&juiz_sdk::value::value::Value>
+pub fn juiz_core::SystemConfig::set(&mut self, &str, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::SystemConfig::set_option(&mut self, &str, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::SystemConfig::to_value(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+impl core::clone::Clone for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::clone(&self) -> Self
+impl core::cmp::PartialEq for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::eq(&self, &Self) -> bool
+impl core::convert::TryFrom<&juiz_core::SystemConfig> for juiz_sdk::value::value::Value
+pub type juiz_sdk::value::value::Value::Error = anyhow::Error
+pub fn juiz_sdk::value::value::Value::try_from(&juiz_core::SystemConfig) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<&serde_json::value::Value> for juiz_core::SystemConfig
+pub type juiz_core::SystemConfig::Error = anyhow::Error
+pub fn juiz_core::SystemConfig::try_from(&juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<serde_json::value::Value> for juiz_core::SystemConfig
+pub type juiz_core::SystemConfig::Error = anyhow::Error
+pub fn juiz_core::SystemConfig::try_from(juiz_sdk::value::value::Value) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::default() -> Self
+impl core::fmt::Debug for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::SystemConfig
+impl serde_core::ser::Serialize for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for juiz_core::SystemConfig
+pub fn juiz_core::SystemConfig::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct juiz_core::SystemStore
 pub juiz_core::SystemStore::broker_factories: std::collections::hash::map::HashMap<alloc::string::String, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<juiz_core::brokers::broker_factories::BrokerFactories>>>
 pub juiz_core::SystemStore::broker_proxies: std::collections::hash::map::HashMap<alloc::string::String, alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
