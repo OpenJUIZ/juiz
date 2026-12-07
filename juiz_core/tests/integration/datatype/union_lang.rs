@@ -10,7 +10,7 @@
 //! C++ の例は scripts/test.sh でビルドされている前提。Haskell・Zig は無ければ飛ばす (datatype/haskell.rs・zig.rs と同じ)。
 
 use juiz_core::prelude::*;
-use juiz_sdk::{connections::ConnectionManifest, process_identifier::ProcessIdentifier};
+use juiz_sdk::{connections::ConnectionManifest, identifier::ProcessIdentifier};
 
 struct Lang {
     component: &'static str,
@@ -106,7 +106,7 @@ fn register_recorder(system: &System, name: &str) -> JuizResult<ProcessPtr> {
             .register_factory(type_name, process_factory_create(manifest, echo)?)?;
     }
     cb.worker_mut()
-        .create_process_ref(&ProcessManifest::new(type_name).name(name))
+        .create_process(&ProcessManifest::new(type_name).name(name))
 }
 
 fn output(p: &ProcessPtr) -> JuizResult<Option<Value>> {

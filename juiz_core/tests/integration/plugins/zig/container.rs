@@ -2,7 +2,7 @@
 //! 読み込んで呼べることを確かめるテスト (issue #574)。Haskell の plugins::haskell::container にそろえている。
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use super::{plugin_file, skip_without_zig_examples};
 

@@ -117,7 +117,7 @@ pub(crate) fn create_composite_container_from_value(
         create_container_processes(worker, container.clone(), &process_manifests, values)
     {
         let id = container.identifier();
-        if let Err(e2) = worker.destroy_container_ref(&id) {
+        if let Err(e2) = worker.destroy_container(&id) {
             log::error!("destroying CompositeContainer({id}) after a failure failed: {e2}");
         }
         return Err(e);

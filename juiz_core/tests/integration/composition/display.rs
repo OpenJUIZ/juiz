@@ -9,7 +9,7 @@
 //! プラグイン (increment_process、example_container とその ContainerProcess) は ../target/debug から読む。
 use juiz_core::prelude::*;
 use juiz_core::testing::SystemTestExt;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::common;
 
@@ -221,7 +221,7 @@ fn check_container_proxy_profile(system: &mut System) -> JuizResult<()> {
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .container_from_identifier(&cc0)?;
+        .container(&cc0)?;
     assert_eq!(container.identifier(), cc0);
     let profile = container.lock()?.profile()?;
     assert_eq!(profile.instance_name(), "cc0");

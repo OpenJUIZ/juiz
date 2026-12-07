@@ -19,8 +19,8 @@
 | C ABI のブローカー | この文書の入口(`broker_factory_cabi`、§3)を持つプラグイン |
 | Rust ABI のブローカー | 今の `broker_factory` / `broker_proxy_factory`(`extern "Rust"`)だけを持つプラグイン |
 | ホスト | ブローカーを読み込む juiz(juiz_core) |
-| サーバー | 要求を受けて応答を返す側。今の `Broker`(`CRUDBrokerHolder`) |
-| クライアント | 要求を送って応答を受け取る側。今の `BrokerProxy`(`CRUDBrokerProxyHolder`) |
+| サーバー | 要求を受けて応答を返す側。今の `Broker`(`CRUDBrokerRunner`) |
+| クライアント | 要求を送って応答を受け取る側。今の `BrokerProxy`(`CRUDBrokerProxyAdapter`) |
 | フレーム | large-data.md §3.1 のバイト列そのもの(先頭の `"JZF1"`・長さ・ヘッダ・本体)。プラグインは中を読まない |
 | 読み口 | プラグインが用意し、ホストがフレームのバイト列を引き出す口(`juiz_frame_reader`、§4) |
 | 書き口 | プラグインが用意し、ホストがフレームのバイト列を書き込む口(`juiz_frame_writer`、§4) |
@@ -285,14 +285,14 @@ typedef struct juiz_broker_server_host {
 
 ### 6.1 サーバー
 
-juiz_core に、C ABI のブローカーのための `BrokerFactory` を 1 つ置く(`juiz_core::cabi::CabiBrokerFactory`)。種類ごとの違いは入口の表だけで、作るのは `CRUDBroker` を持つ `CabiBroker`(`CRUDBrokerHolder` と同じく `CRUDBroker` を持つが、tokio のタスクは使わない)。
+juiz_core に、C ABI のブローカーのための `BrokerFactory` を 1 つ置く(`juiz_core::cabi::CabiBrokerFactory`)。種類ごとの違いは入口の表だけで、作るのは `CRUDBroker` を持つ `CabiBroker`(`CRUDBrokerRunner` と同じく `CRUDBroker` を持つが、tokio のタスクは使わない)。
 
 - `start` は別のスレッドで `server_start` を呼び、戻ったら名前を直して(`0.0.0.0`・`::` はホストでも `127.0.0.1` に直す)起動済みにする。失敗したら `set_start_failed` に理由を入れ、`wait_until_started` が待たずにその理由を返す。`stop`(と `Drop`)は `server_stop` を呼ぶ。
 - `handle` の中身: 読み口からフレームを読む → `IncomingFrame::into_capsule_map` → `localize_request`(§6.3)→ `CRUDBroker::dispatcher()` の `on_capsule_map_request`(ロックは名前と dispatcher を取り出す間だけ、#356)→ `OutgoingFrame::response` か `OutgoingFrame::error` → `sender->send`。今の Zenoh の `respond` と同じ流れ。
 
 ### 6.2 クライアント
 
-juiz_core に、C ABI のブローカーのための `CRUDBrokerProxy` の実装を 1 つ置く(`CabiBrokerProxy`)。今の Zenoh の `ZenohBrokerProxy::crud_request` と同じく、`method_name`・`class_name`・`function_name`・`accessed_broker_name` を param に入れ、id を振って `OutgoingFrame::request` を作り、`client_request` で送り、応答を読んで `into_capsule_ptr` にする。`CRUDBrokerProxyHolder` で包むので、`BrokerProxy` の各メソッドは今の qmp・Zenoh と同じになる。
+juiz_core に、C ABI のブローカーのための `CRUDBrokerProxy` の実装を 1 つ置く(`CabiBrokerProxy`)。今の Zenoh の `ZenohBrokerProxy::crud_request` と同じく、`method_name`・`class_name`・`function_name`・`accessed_broker_name` を param に入れ、id を振って `OutgoingFrame::request` を作り、`client_request` で送り、応答を読んで `into_capsule_ptr` にする。`CRUDBrokerProxyAdapter` で包むので、`BrokerProxy` の各メソッドは今の qmp・Zenoh と同じになる。
 
 - `topic_push_shared`(IPC の共有メモリの Topic、large-data.md §6)は使えない(既定の実装のエラーのまま)。
 
@@ -626,7 +626,7 @@ Step 2(#637、Zenoh の載せ替え)で決めたこと:
 Step 1(#636)の実装で決めたこと:
 
 - **ホスト側の C の受け渡しも juiz_sdk に置いた。** §8 では `juiz_sdk::broker_cabi::host` を試験用の道具としていたが、juiz_core のホストもこれを使う。unsafe な受け渡しを 1 か所にまとめ、グルーと同じクレートで両側を試せるようにするため。juiz_core に残るのはフレームの処理・`localize_request`・`CRUDBroker` への振り分けだけ。
-- **サーバーは `CRUDBrokerHolder` でなく `CabiBroker`。** `CRUDBrokerHolder` は種類名が `&'static str`・起動の関数が `Copy` の関数で、読み込んだ表を持てないため(§6.1)。
+- **サーバーは `CRUDBrokerRunner` でなく `CabiBroker`。** `CRUDBrokerRunner` は種類名が `&'static str`・起動の関数が `Copy` の関数で、読み込んだ表を持てないため(§6.1)。
 - **id 0 のエラー応答はその文のエラーにする。** 上限を超えて読まなかった要求には id がわからないため(§5.3)。
 - 今の System は同じ種類のブローカーを 1 つしか持たない(conf の `brokers` に同じ種類を 2 つ書くと後のものだけが立つ)。§5.3 の「`server_start` を何度呼んでもよい」はプラグインの側の約束として残す。
 
@@ -966,8 +966,8 @@ typedef struct juiz_service_handler {
 
 出す:
 
-1. ホストは、Process の口のあるサーバーが起動した後、その System の Process(`processes`・`container_processes` にあるもの。Process のプロキシと、このブローカーが取り込んだ Process は除く)それぞれについて `service_export` を 1 回呼ぶ。後から作られた Process(`CoreWorker::create_process_ref`・`create_container_process_ref`)にも、その時に 1 回呼ぶ。返ったハンドルを覚える(null なら、その Process はもう渡さない)。
-2. Process が消されたら(`destroy_process_ref`・`destroy_container_process_ref`)、そのハンドルに `service_unexport` を呼ぶ。
+1. ホストは、Process の口のあるサーバーが起動した後、その System の Process(`processes`・`container_processes` にあるもの。Process のプロキシと、このブローカーが取り込んだ Process は除く)それぞれについて `service_export` を 1 回呼ぶ。後から作られた Process(`CoreWorker::create_process`・`create_container_process`)にも、その時に 1 回呼ぶ。返ったハンドルを覚える(null なら、その Process はもう渡さない)。
+2. Process が消されたら(`destroy_process`・`destroy_container_process`)、そのハンドルに `service_unexport` を呼ぶ。
 3. `call` が呼ばれたら、ホストは引数を読み、Process を呼び(引数を渡して実行する。`call` の HTTP API と同じ)、戻り値を MessagePack にして `out` に書く。
 
 止める:

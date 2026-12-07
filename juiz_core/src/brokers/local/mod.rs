@@ -1,11 +1,11 @@
 //! local ブローカー: 同じプロセスの中で、呼ぶ側のスレッドからブローカーのスレッドへ要求を渡すブローカー。
 //!
-//! 他の CRUD 系のブローカー (HTTP・IPC・C ABI) と同じく、クライアント側は [`CRUDBrokerProxyHolder`] に
+//! 他の CRUD 系のブローカー (HTTP・IPC・C ABI) と同じく、クライアント側は [`CRUDBrokerProxyAdapter`] に
 //! [`LocalBrokerProxy`] を載せ、サーバー側は [`CRUDBroker`] の振り分けを使う (issue #748)。
 //! 要求 ([`LocalRequest`]) は method_name・class_name・function_name を param に持つ CapsuleMap で、
 //! 応答は要求ごとのチャンネルで返す。
 //!
-//! [`CRUDBrokerProxyHolder`]: crate::brokers::CRUDBrokerProxyHolder
+//! [`CRUDBrokerProxyAdapter`]: crate::brokers::CRUDBrokerProxyAdapter
 //! [`CRUDBroker`]: crate::brokers::CRUDBroker
 
 mod local_broker;

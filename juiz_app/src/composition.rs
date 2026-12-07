@@ -9,7 +9,7 @@ use juiz_core::prelude::*;
 use juiz_sdk::manifests::{
     CompositeArgument, CompositeCase, CompositeMatch, CompositeNode, CompositeRoot, Composition,
 };
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// Composite の式の木を、1 行に 1 ノードの木の形にする。
 ///
@@ -189,7 +189,7 @@ pub(crate) fn process_details(system: &System, id: &ProcessIdentifier) -> Vec<St
     let profile = system
         .core_broker()
         .lock_mut()
-        .and_then(|mut b| b.worker_mut().any_process_from_identifier(id, true))
+        .and_then(|mut b| b.worker_mut().any_process(id, true))
         .and_then(|p| p.lock()?.profile());
     details_or_error(profile.map(|p| process_lines(&p)))
 }
@@ -199,7 +199,7 @@ pub(crate) fn container_details(system: &System, id: &ContainerIdentifier) -> Ve
     let profile = system
         .core_broker()
         .lock_mut()
-        .and_then(|mut b| b.worker_mut().container_from_identifier(id))
+        .and_then(|mut b| b.worker_mut().container(id))
         .and_then(|c| c.lock()?.profile());
     // Anchor は種類と rate を出す (issue #370)
     details_or_error(profile.map(|p| {

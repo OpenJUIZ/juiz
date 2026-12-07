@@ -10,7 +10,7 @@ use std::sync::{Arc, RwLock};
 
 use juiz_core::prelude::*;
 use juiz_core::testing::SystemTestExt;
-use juiz_sdk::{manifests::CompositeManifest, process_identifier::ProcessIdentifier};
+use juiz_sdk::{manifests::CompositeManifest, identifier::ProcessIdentifier};
 
 
 fn system_manifest() -> Value {

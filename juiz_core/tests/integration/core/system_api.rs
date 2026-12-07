@@ -1,9 +1,9 @@
 //! System の公開 API のテスト (issue #221)
 //!
 //! CLI (juiz_app) が使う System の API を、HTTP で繋いだ 2 つの System で確かめる。
-//! - add_subsystem_by_id / add_systemproxy_by_id でもう一方の System を登録する
+//! - with_subsystem / with_broker_proxy でもう一方の System を登録する
 //! - process_list などの recursive = true でサブシステムの中身も数える
-//! - start_http_broker、has_broker_factory、create_broker_proxy、profile_full (JuizObject)
+//! - with_http_broker、has_broker_factory、create_broker_proxy、profile_full (JuizObject)
 //! - run_and_do は SIGINT / SIGTERM(Windows では SIGBREAK も)を受けるまで spin し続け、受けたら止まる
 //!
 //! プラグイン (increment_process、example_container とその ContainerProcess、timer_ec) は ../target/debug から読む。
@@ -103,18 +103,18 @@ fn check_other_apis(master: &mut System, sub_port: u16) -> JuizResult<()> {
 fn system_api_with_subsystem() -> JuizResult<()> {
     crate::common::logger::init();
     System::new(sub_manifest())?
-        .start_http_broker(true)
+        .with_http_broker(true)
         .setup()?
         .run_and_do_once(|sub| {
             let sub_port = sub.http_port()?;
             System::new(master_manifest())?
-                .start_http_broker(true)
+                .with_http_broker(true)
                 .setup()?
-                .add_subsystem_by_id(Some(format!("http://localhost:{sub_port}")))?
-                .add_systemproxy_by_id(Some(format!("http://localhost:{sub_port}")))?
+                .with_subsystem(Some(format!("http://localhost:{sub_port}")))?
+                .with_broker_proxy(Some(format!("http://localhost:{sub_port}")))?
                 // 何も渡さなければ何もしない
-                .add_subsystem_by_id(None)?
-                .add_systemproxy_by_id(None)?
+                .with_subsystem(None)?
+                .with_broker_proxy(None)?
                 .run_and_do_once(|master| {
                     check_lists(master)?;
                     check_other_apis(master, sub_port)?;
@@ -132,7 +132,7 @@ fn system_manifest_subsystems_and_mastersystem() -> JuizResult<()> {
         m
     };
     System::new(with_name(sub_manifest(), "system_manifest_sub"))?
-        .start_http_broker(true)
+        .with_http_broker(true)
         .setup()?
         .run_and_do_once(|sub| {
             let port_a = sub.http_port()?;
@@ -141,7 +141,7 @@ fn system_manifest_subsystems_and_mastersystem() -> JuizResult<()> {
             m["subsystems"] =
                 jvalue!([{ "type_name": "http", "name": format!("localhost:{port_a}") }]);
             System::new(m)?
-                .start_http_broker(true)
+                .with_http_broker(true)
                 .setup()?
                 .run_and_do_once(|master| {
                     assert_eq!(names(&master.process_list(true)?), vec!["inc0", "minc0"]);
@@ -153,7 +153,7 @@ fn system_manifest_subsystems_and_mastersystem() -> JuizResult<()> {
             m["mastersystem"] =
                 jvalue!({ "broker_type": "http", "broker_name": format!("localhost:{port_a}") });
             System::new(m)?
-                .start_http_broker(true)
+                .with_http_broker(true)
                 .setup()?
                 .run_and_do_once(|child| {
                     let profile = child.core_broker().lock()?.system_profile()?;
@@ -171,14 +171,14 @@ fn system_api_errors() -> JuizResult<()> {
 
     // 解析できない識別子
     assert!(System::new(jvalue!({ "name": "system_api_errors" }))?
-        .add_subsystem_by_id(Some("invalid".to_owned()))
+        .with_subsystem(Some("invalid".to_owned()))
         .is_err());
     assert!(System::new(jvalue!({ "name": "system_api_errors" }))?
-        .add_systemproxy_by_id(Some("invalid".to_owned()))
+        .with_broker_proxy(Some("invalid".to_owned()))
         .is_err());
-    // http_broker の設定が無くても start_http_broker で足す
+    // http_broker の設定が無くても with_http_broker で足す
     System::new(jvalue!({ "name": "system_api_errors" }))?
-        .start_http_broker(false)
+        .with_http_broker(false)
         .setup()?
         .run_and_do_once(|_| Ok(()))
 }

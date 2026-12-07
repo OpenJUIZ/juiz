@@ -236,7 +236,7 @@ fn matches_origin(origin: &ContainerIdentifier, reference: &str, namespace: &str
         Some((p, t)) => (p, Some(t)),
         None => (reference, None),
     };
-    let Ok(full) = juiz_sdk::topic_identifier::resolve_topic_name(namespace, path) else {
+    let Ok(full) = juiz_sdk::identifier::resolve_topic_name(namespace, path) else {
         return false;
     };
     let (ns, name) = juiz_sdk::identifier::split_namespace(&full);

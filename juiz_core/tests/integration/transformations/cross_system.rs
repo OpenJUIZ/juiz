@@ -131,7 +131,7 @@ impl Sys {
 
     fn create(&mut self, type_name: &str, name: &str) -> JuizResult<ContainerPtr> {
         self.worker
-            .create_container_ref(type_name, name, Vec::<(&str, Value)>::new().into())
+            .create_container(type_name, name, Vec::<(&str, Value)>::new().into())
     }
 
     /// 相手から見たこの System の Container の ID (ブローカー付き)
@@ -217,7 +217,7 @@ fn example_a_source_is_anchor() -> JuizResult<()> {
     // P'・B' への set_pose はエラー、P' → C の Transform は書き換えられる (§19.3)
     let odom = s2
         .worker
-        .container_from_identifier(&ContainerIdentifier::try_from(
+        .container(&ContainerIdentifier::try_from(
             "core://core/container/odom::part".to_owned(),
         )?)?;
     let written = odom.set_pose("map", &pose(5.0, 0.0, 0.0, Quaternion::identity()))?;

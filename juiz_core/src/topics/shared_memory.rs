@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use juiz_sdk::anyhow::{anyhow, Context};
-use juiz_sdk::topic_identifier::resolve_topic_name;
+use juiz_sdk::identifier::resolve_topic_name;
 
 use crate::prelude::*;
 

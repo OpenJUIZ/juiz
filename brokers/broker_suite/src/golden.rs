@@ -6,7 +6,7 @@
 //! `brokers::wire_format`) と C ABI (`tcptest.json`、juiz_tcp_test_broker の `wire_format`)。
 //!
 //! - 記録するのは `{op, class, function, param, payload, response | error}`。
-//!   要求の形 (class・function・param・payload) は CRUDBrokerProxyHolder が作り、応答はサーバー側の
+//!   要求の形 (class・function・param・payload) は CRUDBrokerProxyAdapter が作り、応答はサーバー側の
 //!   crud_callback_container が返す。どちらもリファクタリングで動かすので、ここで固定する。
 //! - ブローカーをまたいだ一致は、このモジュールの単体テスト (`goldens_agree_across_brokers`) が
 //!   golden どうしを比べて確かめる。エラーの文面はブローカーごとに包み方が違う (HTTP は状態コードと本文) ので、
@@ -32,8 +32,8 @@ use std::time::Duration;
 
 use juiz_core::prelude::*;
 use juiz_core::transformations::api_types::PoseStateQuery;
-use juiz_core::{CRUDBrokerProxy, CRUDBrokerProxyHolder};
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_core::{CRUDBrokerProxy, CRUDBrokerProxyAdapter};
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::geometry::{Pose, Quaternion, Vector3};
 use juiz_sdk::manifests::{CompositeManifest, PoseListenerManifest, TransformManifest};
 use juiz_sdk::types::{DataType, RecordField, RecordType, TypeSchema};
@@ -480,13 +480,13 @@ fn prepare(system: &mut System) -> JuizResult<()> {
         .containers
         .register_factory("part", container_factory_create(m, constructor)?)?;
     for n in ["base0", "camera0"] {
-        w.create_container_ref("part", n, Vec::<(&str, Value)>::new().into())?;
+        w.create_container("part", n, Vec::<(&str, Value)>::new().into())?;
     }
     let pm = ProcessManifest::new("record").add_object_arg("pose", "", jvalue!({}));
     w.store_mut()
         .processes
         .register_factory("record", process_factory_create(pm, record_pose)?)?;
-    w.create_process_ref(&ProcessManifest::new("record").name("rec0"))?;
+    w.create_process(&ProcessManifest::new("record").name("rec0"))?;
     let pf = process_factory_create(
         ProcessManifest::new("make_twist").set_output_schema(Some(twist()))?,
         make_twist,
@@ -512,7 +512,7 @@ pub fn check_wire_format(
     System::new(manifest)?.setup()?.run_and_do_once(|system| {
         prepare(system)?;
         let log = Log::default();
-        let holder = CRUDBrokerProxyHolder::new(
+        let holder = CRUDBrokerProxyAdapter::new(
             "GoldenRecorder",
             broker_type_name,
             broker_name,

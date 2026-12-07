@@ -2,7 +2,7 @@
 //! ローカルブローカー経由の BrokerProxy でアクセスするテスト
 //!
 //! ローカルブローカーは他の CRUD 系のブローカーと同じ形で、
-//! CRUDBrokerProxyHolder → LocalBrokerProxy → チャンネル → LocalBroker → CRUDBroker → CoreBroker の経路を通す (issue #748)。
+//! CRUDBrokerProxyAdapter → LocalBrokerProxy → チャンネル → LocalBroker → CRUDBroker → CoreBroker の経路を通す (issue #748)。
 //!
 //! API の確認はブローカー共通のスイート (juiz_broker_suite::api、issue #522)。
 

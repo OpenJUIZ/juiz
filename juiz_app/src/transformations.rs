@@ -141,8 +141,8 @@ pub(crate) fn run_with_proxy(
     let server = args.server.clone();
     let mut f = Some(f);
     System::new(manifest)?
-        .set_working_dir(working_dir)
-        .start_http_broker(args.start_http_broker)
+        .with_working_dir(working_dir)
+        .with_http_broker(args.with_http_broker)
         .setup()?
         .run_and_do_once(|system| {
             let proxy = server_proxy(system, &server)?;

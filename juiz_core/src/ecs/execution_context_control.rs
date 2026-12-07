@@ -1,15 +1,15 @@
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::prelude::*;
 
 use super::execution_context_core::ExecutionContextState;
 
-pub trait ExecutionContextFunction: Send + Sync + JuizObject {
+pub trait ExecutionContextControl: Send + Sync + JuizObject {
     fn start(&mut self) -> JuizResult<Value>;
 
     fn stop(&mut self) -> JuizResult<Value>;
 
-    fn get_state(&self) -> JuizResult<ExecutionContextState>;
+    fn state(&self) -> JuizResult<ExecutionContextState>;
 
     fn bind(&mut self, target_process: ProcessPtr) -> JuizResult<()>;
 

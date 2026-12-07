@@ -12,7 +12,7 @@ pub mod installed;
 
 mod core_broker;
 
-pub mod broker_factories_wrapper;
+pub mod broker_factories;
 pub mod broker_proxy;
 pub mod broker_proxy_factory;
 

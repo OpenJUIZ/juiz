@@ -6,21 +6,22 @@ use juiz_sdk::manifests::ContainerProfile;
 use crate::plugin::{JuizObjectPlugin, Plugin};
 use crate::prelude::*;
 
-pub struct ContainerFactoryWrapper {
+pub struct PluginContainerFactory {
     core: ObjectCore,
     container_factory: ContainerFactoryPtr,
     containers: RefCell<Vec<ContainerPtr>>,
     plugin: JuizObjectPlugin,
 }
 
-impl ContainerFactoryWrapper {
+impl PluginContainerFactory {
     pub fn new(
         plugin: JuizObjectPlugin,
         container_factory: ContainerFactoryPtr,
     ) -> JuizResult<Self> {
         let type_name = container_factory.lock()?.type_name().to_owned();
-        Ok(ContainerFactoryWrapper {
+        Ok(PluginContainerFactory {
             core: ObjectCore::create_factory(
+                // profile の __class__ に出る名前。ワイヤ形式を変えないため 0.10 までの型名のまま (#751)
                 JuizObjectClass::ContainerFactory("ContainerFactoryWrapper"),
                 type_name,
             ),
@@ -31,13 +32,13 @@ impl ContainerFactoryWrapper {
     }
 }
 
-impl JuizObjectCoreHolder for ContainerFactoryWrapper {
+impl JuizObjectCoreHolder for PluginContainerFactory {
     fn core(&self) -> &ObjectCore {
         &self.core
     }
 }
 
-impl JuizObject for ContainerFactoryWrapper {
+impl JuizObject for PluginContainerFactory {
     fn profile_full(&self) -> JuizResult<Value> {
         let prof = match &self.plugin {
             JuizObjectPlugin::Rust(p) => p.profile_full().unwrap(),
@@ -61,7 +62,7 @@ impl JuizObject for ContainerFactoryWrapper {
     }
 }
 
-impl ContainerFactory for ContainerFactoryWrapper {
+impl ContainerFactory for PluginContainerFactory {
     fn create_container(
         &self,
         core_worker: &mut CoreWorker,
@@ -104,7 +105,7 @@ impl ContainerFactory for ContainerFactoryWrapper {
     }
 }
 
-impl Drop for ContainerFactoryWrapper {
+impl Drop for PluginContainerFactory {
     fn drop(&mut self) {
         log::trace!("ContainerFactoryWrapper()::drop() called");
     }

@@ -1,14 +1,14 @@
 use crate::prelude::*;
 use juiz_sdk::anyhow::{anyhow, Context};
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::connections::{ConnectionManifest, ConnectionProfile};
 use juiz_sdk::manifests::ContainerIdentifier;
 use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
 use juiz_sdk::manifests::{
     CompositeManifest, ContainerProfile, PoseListenerManifest, ProcessProfile, TransformManifest,
 };
-use juiz_sdk::process_identifier::ProcessIdentifier;
-use juiz_sdk::topic_identifier::TopicIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
+use juiz_sdk::identifier::TopicIdentifier;
 use juiz_sdk::utils::check_corebroker_manifest;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};

@@ -8,7 +8,7 @@
 //! Python のファイルは tests/python から読む。
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 fn system_manifest() -> Value {
     jvalue!({

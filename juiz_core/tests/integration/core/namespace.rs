@@ -1,6 +1,6 @@
 //! conf の namespace と同じ ID の二重登録 (issue #148)
 use juiz_core::prelude::*;
-use juiz_sdk::{manifests::ContainerProfile, process_identifier::ProcessIdentifier};
+use juiz_sdk::{manifests::ContainerProfile, identifier::ProcessIdentifier};
 
 fn int_of(c: JuizResult<CapsulePtr>) -> i64 {
     c.expect("execute failed")

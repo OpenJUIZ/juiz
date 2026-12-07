@@ -42,8 +42,8 @@ fn setup(system: &System) -> JuizResult<ProcessPtr> {
         .add_int_arg("gain", "gain", 1);
     let pf = process_factory_create(manifest, image_sum)?;
     worker.store_mut().processes.register_factory("http_image_sum", pf)?;
-    let sum = worker.create_process_ref(&ProcessManifest::new("http_image_sum").name("sum0"))?;
-    let sink = worker.create_process_ref(&ProcessManifest::new("http_image_sum").name("sink0"))?;
+    let sum = worker.create_process(&ProcessManifest::new("http_image_sum").name("sum0"))?;
+    let sink = worker.create_process(&ProcessManifest::new("http_image_sum").name("sink0"))?;
     worker.process_subscribe_topic(sink.clone(), &"img".to_owned(), TopicManifest::new("http_image_topic"))?;
     drop(sum);
     Ok(sink)

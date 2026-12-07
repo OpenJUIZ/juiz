@@ -88,7 +88,7 @@ impl ContainerBrokerProxy for CoreBroker {
             args.insert("rate".to_owned(), jvalue!(rate).into());
         }
         self.worker_mut()
-            .create_container_ref(type_name.as_str(), name.as_str(), args)
+            .create_container(type_name.as_str(), name.as_str(), args)
             .and_then(|v| {
                 log::trace!("【完了】container_create({})", manifest);
                 Ok(v)
@@ -107,7 +107,7 @@ impl ContainerBrokerProxy for CoreBroker {
     ) -> JuizResult<ContainerProfile> {
         log::trace!("【呼出】container_destroy({})", identifier);
         self.worker_mut()
-            .destroy_container_ref(identifier)
+            .destroy_container(identifier)
             .and_then(|v| {
                 log::trace!("【完了】container_destroy({})", identifier);
                 Ok(v)

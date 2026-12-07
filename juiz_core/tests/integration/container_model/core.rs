@@ -409,7 +409,7 @@ fn container_model_api() -> JuizResult<()> {
     let dir = TempDir::new("container_model_api");
     model_files(&dir);
     Ok(System::new(manifest())?
-        .set_working_dir(&dir.0)
+        .with_working_dir(&dir.0)
         .setup()?
         .run_and_do_once(|system| {
             let port = system.http_port()? as i64;
@@ -437,7 +437,7 @@ fn setup_error(dir: &Path, containers: Value, option: Value) -> String {
         "option": option,
         "containers": containers,
     }))
-    .and_then(|s| s.set_working_dir(dir).setup());
+    .and_then(|s| s.with_working_dir(dir).setup());
     match r {
         Ok(_) => panic!("setup must fail"),
         Err(e) => juiz_error_kind(&e),
@@ -502,7 +502,7 @@ fn container_model_of_subsystem() -> JuizResult<()> {
         let master_port = master.http_port()?;
         sub["mastersystem"] = master.mastersystem_conf()?;
         System::new(sub.clone())?
-            .set_working_dir(&dir.0)
+            .with_working_dir(&dir.0)
             .setup()?
             .run_and_do_once(|_sub| {
                 let ids = master.core_broker().lock()?.container_list(true, None)?;

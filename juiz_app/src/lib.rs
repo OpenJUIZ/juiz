@@ -86,7 +86,7 @@ struct Args {
     stop_http_broker: bool,
 
     #[arg(long = "http", help = "Start HTTP Broker. Default(false)")]
-    start_http_broker: bool,
+    with_http_broker: bool,
 
     #[arg(
         long = "no-port-fallback",
@@ -379,7 +379,7 @@ enum SubCommands {
         entry: Option<String>,
 
         #[arg(long = "http", help = "Start HTTP Broker even if option.http_broker.start is false in the conf.")]
-        start_http_broker: bool,
+        with_http_broker: bool,
 
         #[arg(
             long = "no-http",
@@ -643,7 +643,7 @@ fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
                     .core_broker()
                     .lock()?
                     .worker()
-                    .process_from_identifier(&identifier, true)?;
+                    .process(&identifier, true)?;
                 if let Some(ratio_hz) = ratio {
                     let duration = Duration::from_secs_f64(1.0 / ratio_hz);
                     loop {
@@ -705,7 +705,7 @@ fn do_task(system: &mut System, args: Args) -> JuizResult<()> {
                         .core_broker()
                         .lock()?
                         .worker()
-                        .any_process_from_identifier(&identifier, true)?;
+                        .any_process(&identifier, true)?;
                     if let Some(ratio_hz) = ratio {
                         let duration = Duration::from_secs_f64(1.0 / ratio_hz);
                         loop {
@@ -776,7 +776,7 @@ fn create_process_by_pm(system: &mut System, pm: &ProcessManifest) -> JuizResult
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .process_from_identifier(&pid.unwrap(), true)
+        .process(&pid.unwrap(), true)
 }
 
 fn create_container_by_cm(system: &mut System, cm: &ContainerManifest) -> JuizResult<ContainerPtr> {
@@ -793,7 +793,7 @@ fn create_container_by_cm(system: &mut System, cm: &ContainerManifest) -> JuizRe
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .container_from_identifier(&container_id.unwrap())
+        .container(&container_id.unwrap())
 }
 
 fn create_container_process_by_cid_and_pm(
@@ -811,7 +811,7 @@ fn create_container_process_by_cid_and_pm(
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .any_process_from_identifier(&pid, true)
+        .any_process(&pid, true)
 }
 
 /// コマンドライン引数(先頭はプログラム名)を受け取って juiz を実行し、終了コードを返す。
@@ -961,7 +961,7 @@ fn package_command(args: &Args) -> Option<JuizResult<()>> {
         SubCommands::Run {
             package,
             entry,
-            start_http_broker,
+            with_http_broker,
             stop_http_broker,
             no_port_fallback,
             no_adopt_master,
@@ -982,7 +982,7 @@ fn package_command(args: &Args) -> Option<JuizResult<()>> {
         } => Some(package::run::run_package(&package::run::RunOptions {
             package: package.clone(),
             entry: entry.clone(),
-            start_http_broker: *start_http_broker || args.start_http_broker,
+            with_http_broker: *with_http_broker || args.with_http_broker,
             stop_http_broker: *stop_http_broker || args.stop_http_broker,
             no_port_fallback: *no_port_fallback || args.no_port_fallback,
             no_adopt_master: *no_adopt_master || args.no_adopt_master,
@@ -1126,7 +1126,7 @@ fn run(mut args: Args) -> JuizResult<()> {
         args.no_adopt_master,
     );
     // -d は HTTP ブローカーを立てる。--no-http で立てない。--http はどちらでも立てる (issue #306)
-    let flag_start = args.start_http_broker || (args.daemonize && !args.stop_http_broker);
+    let flag_start = args.with_http_broker || (args.daemonize && !args.stop_http_broker);
     let manifest_filepath = PathBuf::from(args.filepath.as_str().to_string());
     let working_dir = manifest_filepath.parent().unwrap();
     let ratio = args.ratio;
@@ -1134,15 +1134,15 @@ fn run(mut args: Args) -> JuizResult<()> {
     if args.subcommand.is_none() {
         if args.daemonize || ratio.is_some() {
             return System::new(manifest)?
-                .set_working_dir(working_dir)
-                .set_naming_probe(Box::new(name::AppProbe), name::app_kinds())
-                .start_http_broker(flag_start)
+                .with_working_dir(working_dir)
+                .with_naming_probe(Box::new(name::AppProbe), name::app_kinds())
+                .with_http_broker(flag_start)
                 .setup()?
                 .run_and_do(|system| do_task(system, args));
         } else {
             return System::new(manifest)?
-                .set_working_dir(working_dir)
-                .start_http_broker(flag_start)
+                .with_working_dir(working_dir)
+                .with_http_broker(flag_start)
                 .setup()?
                 .run_and_do_once(|system| do_task_once(system, args));
         }

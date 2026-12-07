@@ -13,12 +13,10 @@ mod argument_profile;
 mod argument_type;
 
 mod manifest_description;
-mod broker_identifier;
 mod broker_manifest;
 mod broker_profile;
 mod component_manifest;
 mod composite_manifest;
-mod container_identifier;
 mod output_manifest;
 mod topic_manifest;
 mod topic_profile;
@@ -27,7 +25,7 @@ mod transformations_manifest;
 pub use argument_manifest::ArgumentManifest;
 pub use argument_profile::ArgumentProfile;
 pub use argument_type::ArgumentType;
-pub use broker_identifier::{parse_broker_identifier, BrokerIdentifier};
+pub use crate::identifier::{parse_broker_identifier, BrokerIdentifier};
 pub use broker_manifest::BrokerManifest;
 pub use broker_profile::BrokerProfile;
 pub use component_manifest::ComponentManifest;
@@ -38,7 +36,7 @@ pub use composite_manifest::{
     COMPOSITE_CONTAINER_PROCESS_FACTORY_NAME, COMPOSITE_CONTAINER_TYPE_NAME,
     COMPOSITE_PROCESS_FACTORY_NAME, COMPOSITE_ROOT_PATH, MIXED_LANGUAGE,
 };
-pub use container_identifier::ContainerIdentifier;
+pub use crate::identifier::ContainerIdentifier;
 pub use container_manifest::ContainerManifest;
 pub use container_profile::ContainerProfile;
 pub use manifest_description::Description;

@@ -21,7 +21,7 @@ use juiz_core::telemetry::opentelemetry_sdk::error::OTelSdkResult;
 use juiz_core::telemetry::opentelemetry_sdk::trace::{
     Sampler, SdkTracerProvider, SpanData, SpanExporter,
 };
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::brokers::broker_api::find_process;
 
@@ -66,7 +66,7 @@ pub(crate) fn register(
         .store_mut()
         .processes
         .register_factory(type_name, pf)?;
-    worker.create_process_ref(&ProcessManifest::new(type_name).name(name).use_memo(false))
+    worker.create_process(&ProcessManifest::new(type_name).name(name).use_memo(false))
 }
 
 fn manifest(name: &str, port: i64) -> Value {

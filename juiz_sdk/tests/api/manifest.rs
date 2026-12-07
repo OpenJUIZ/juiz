@@ -1,10 +1,10 @@
 //! マニフェスト / プロファイル / 接続定義のテスト
 
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::connections::ConnectionProfile;
 use juiz_sdk::manifests::{ArgumentProfile, OutputManifest, PrimitiveManifest, StructManifest};
 use juiz_sdk::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use std::collections::HashMap;
 
 #[test]

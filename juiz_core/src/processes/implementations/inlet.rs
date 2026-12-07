@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::prelude::*;
-use juiz_sdk::{connection_identifier::ConnectionIdentifier, connections::ConnectionProfile};
+use juiz_sdk::{identifier::ConnectionIdentifier, connections::ConnectionProfile};
 /// inlet.rs
 ///
 ///

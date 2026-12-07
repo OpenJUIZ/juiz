@@ -1,13 +1,13 @@
 use juiz_sdk::anyhow;
 use juiz_sdk::object::JuizObject;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::brokers::BrokerProxy;
 use crate::brokers::unsupported_by_proxy;
 use crate::prelude::*;
 
-use super::execution_context_function::ExecutionContextFunction;
+use super::execution_context_control::ExecutionContextControl;
 
 pub struct ExecutionContextProxy {
     core: ObjectCore,
@@ -19,7 +19,7 @@ impl ExecutionContextProxy {
         class_name: JuizObjectClass,
         identifier: &Identifier,
         broker_proxy: Arc<RwLock<dyn BrokerProxy>>,
-    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
+    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
         log::trace!("ECProxy::new({class_name:?}, {identifier}, broker_proxy) called");
         let id_struct = IdentifierStruct::try_from(identifier.clone())?;
         if !matches!(class_name, JuizObjectClass::ExecutionContext(_)) {
@@ -58,7 +58,7 @@ impl JuizObject for ExecutionContextProxy {
     }
 }
 
-impl ExecutionContextFunction for ExecutionContextProxy {
+impl ExecutionContextControl for ExecutionContextProxy {
     fn start(&mut self) -> JuizResult<Value> {
         let id = self.identifier();
         log::trace!("ExecutionContextProxy({id})::start() called");
@@ -71,7 +71,7 @@ impl ExecutionContextFunction for ExecutionContextProxy {
         juiz_write(&self.broker_proxy)?.ec_stop(&self.identifier())
     }
 
-    fn get_state(&self) -> JuizResult<super::execution_context_core::ExecutionContextState> {
+    fn state(&self) -> JuizResult<super::execution_context_core::ExecutionContextState> {
         Err(unsupported_by_proxy("ExecutionContextProxy::get_state"))
     }
 

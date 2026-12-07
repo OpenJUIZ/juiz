@@ -1,7 +1,7 @@
 use juiz_sdk::anyhow;
 use std::sync::{atomic::AtomicBool, Arc, Mutex, RwLock};
 
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use tokio::runtime;
 
 use crate::ecs::execution_context_core::ExecutionContextState;
@@ -9,10 +9,10 @@ use crate::prelude::*;
 
 use super::{
     execution_context::ExecutionContext, execution_context_core::ExecutionContextCore,
-    execution_context_function::ExecutionContextFunction,
+    execution_context_control::ExecutionContextControl,
 };
 
-pub struct ExecutionContextHolder {
+pub struct ExecutionContextRunner {
     object_core: ObjectCore,
     core: Arc<Mutex<ExecutionContextCore>>,
     execution_context: Arc<RwLock<dyn ExecutionContext>>,
@@ -24,13 +24,13 @@ pub struct ExecutionContextHolder {
     namespace: String,
 }
 
-impl ExecutionContextHolder {
+impl ExecutionContextRunner {
     pub fn new(
         type_name: &str,
         ec: Arc<RwLock<dyn ExecutionContext>>,
         auto_start: bool,
         namespace: &str,
-    ) -> JuizResult<Arc<Mutex<ExecutionContextHolder>>> {
+    ) -> JuizResult<Arc<Mutex<ExecutionContextRunner>>> {
         let name = juiz_borrow(&ec)?.name().to_owned();
         let class_name = JuizObjectClass::ExecutionContext("ExecutionContext");
         let mut object_core = ObjectCore::create(class_name.clone(), type_name, name.as_str());
@@ -50,7 +50,7 @@ impl ExecutionContextHolder {
             type_name,
             name.as_str(),
         ));
-        Ok(Arc::new(Mutex::new(ExecutionContextHolder {
+        Ok(Arc::new(Mutex::new(ExecutionContextRunner {
             object_core,
             core,
             execution_context: ec.clone(),
@@ -196,13 +196,13 @@ impl ExecutionContextHolder {
     }
 }
 
-impl JuizObjectCoreHolder for ExecutionContextHolder {
+impl JuizObjectCoreHolder for ExecutionContextRunner {
     fn core(&self) -> &ObjectCore {
         &self.object_core
     }
 }
 
-impl JuizObject for ExecutionContextHolder {
+impl JuizObject for ExecutionContextRunner {
     fn profile_full(&self) -> JuizResult<Value> {
         log::trace!("ExecutionContextHolder()::profile_full() called");
         let mut v = self.object_core.profile_full()?;
@@ -222,7 +222,7 @@ impl JuizObject for ExecutionContextHolder {
     }
 }
 
-impl ExecutionContextFunction for ExecutionContextHolder {
+impl ExecutionContextControl for ExecutionContextRunner {
     fn start(&mut self) -> JuizResult<Value> {
         if self.is_periodic()? {
             return self.start_periodic();
@@ -239,7 +239,7 @@ impl ExecutionContextFunction for ExecutionContextHolder {
         }
     }
 
-    fn get_state(&self) -> JuizResult<ExecutionContextState> {
+    fn state(&self) -> JuizResult<ExecutionContextState> {
         let s = juiz_lock(&self.core)?
             .state
             .load(std::sync::atomic::Ordering::SeqCst);

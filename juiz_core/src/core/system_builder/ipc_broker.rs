@@ -1,6 +1,6 @@
 use crate::{
     brokers::{
-        broker_factories_wrapper::BrokerFactoriesWrapper,
+        broker_factories::BrokerFactories,
         ipc::{ipc_broker_factory, ipc_broker_proxy_factory},
     },
     prelude::*,
@@ -16,6 +16,6 @@ pub(super) fn setup_ipc_broker_factory(system: &mut System) -> JuizResult<()> {
     }
     let bf = ipc_broker_factory(system.core_broker().clone())?;
     let bpf = ipc_broker_proxy_factory()?;
-    system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, bf, bpf)?)?;
+    system.register_broker_factories(BrokerFactories::new(None, bf, bpf)?)?;
     Ok(())
 }

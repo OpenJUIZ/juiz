@@ -91,10 +91,10 @@ pub(crate) fn on_ec_inner(
             let server = args.server;
             let recursive = args.recursive;
             System::new(manifest2)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| on_ec_list(system, recursive, namespace, long))
         }
 
@@ -106,10 +106,10 @@ pub(crate) fn on_ec_inner(
             let manifest2 = yaml_conf_load(filepath.clone())?;
             let server = args.server;
             System::new(manifest2)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| on_ec_start(system, server, identifier))
         }
 
@@ -121,10 +121,10 @@ pub(crate) fn on_ec_inner(
             let manifest2 = yaml_conf_load(filepath.clone())?;
             let server = args.server;
             System::new(manifest2)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| on_ec_stop(system, server, identifier))
         }
     }
@@ -177,10 +177,10 @@ fn ec_start_or_stop(system: &mut System, server: &str, id: &str, start: bool) ->
     let ec = {
         let mut core_broker = system.core_broker().lock_mut()?;
         let worker = core_broker.worker_mut();
-        match worker.ec_proxy_from_identifier(&id.to_owned()) {
+        match worker.ec_proxy(&id.to_owned()) {
             Ok(ec) => ec,
             Err(e) => match server_identifier(server, id) {
-                Some(remote_id) => worker.ec_proxy_from_identifier(&remote_id)?,
+                Some(remote_id) => worker.ec_proxy(&remote_id)?,
                 None => return Err(e),
             },
         }

@@ -50,7 +50,7 @@ impl ExecutionContext for MainLoopEC {
             log::trace!("MainLoopEC().execute_func() called");
             match juiz_lock(&c) {
                 Err(e) => return Err(e),
-                Ok(cc) => match cc.get_state() {
+                Ok(cc) => match cc.state() {
                     ExecutionContextState::STARTED => cc.svc().and(Ok(())),
                     _ => Ok(()),
                 },
@@ -120,7 +120,7 @@ mod tests {
         core
     }
 
-    /// ExecutionContextHolder の start / stop と同じく core の状態を切り替える
+    /// ExecutionContextRunner の start / stop と同じく core の状態を切り替える
     fn set_state(core: &Arc<Mutex<ExecutionContextCore>>, state: ExecutionContextState) {
         core.lock()
             .unwrap()

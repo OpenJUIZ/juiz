@@ -5,12 +5,12 @@ use std::{
 };
 
 use juiz_sdk::anyhow;
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 
 use crate::brokers::{create_broker_proxy_factory_impl, BrokerProxy, BrokerProxyFactory};
 use crate::{core::CoreWorker, prelude::*};
 
-use crate::brokers::{CRUDBrokerProxy, CRUDBrokerProxyHolder};
+use crate::brokers::{CRUDBrokerProxy, CRUDBrokerProxyAdapter};
 use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSpan};
 use reqwest::blocking::{RequestBuilder, Response};
 use thiserror::Error;
@@ -479,7 +479,7 @@ fn create_broker_proxy_function(
     manifest: Value,
 ) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
     let name = obj_get_str(&manifest, "name")?;
-    Ok(CRUDBrokerProxyHolder::new(
+    Ok(CRUDBrokerProxyAdapter::new(
         "HTTPBrokerProxy",
         "http",
         name,

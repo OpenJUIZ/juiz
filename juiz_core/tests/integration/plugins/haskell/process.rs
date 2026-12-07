@@ -5,7 +5,7 @@
 //! CI では JUIZ_REQUIRE_HASKELL=1 にして、飛ばさずに失敗させる。
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 fn plugin_file(name: &str) -> std::path::PathBuf {
     #[cfg(target_os = "macos")]

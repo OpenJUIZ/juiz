@@ -59,7 +59,7 @@ fn register_factories(worker: &mut CoreWorker) -> JuizResult<()> {
         .store_mut()
         .processes
         .register_factory("pose_recorder", process_factory_create(m, recorder)?)?;
-    worker.create_process_ref(&ProcessManifest::new("pose_recorder").name("recorder"))?;
+    worker.create_process(&ProcessManifest::new("pose_recorder").name("recorder"))?;
     Ok(())
 }
 
@@ -85,7 +85,7 @@ fn build_tree(system: &System, bp: &mut dyn BrokerProxy, k: &str) -> JuizResult<
     {
         let mut cb = system.core_broker().lock_mut()?;
         for n in ["base", "camera"] {
-            cb.worker_mut().create_container_ref(
+            cb.worker_mut().create_container(
                 "part",
                 &format!("{n}_{k}"),
                 Vec::<(&str, Value)>::new().into(),
@@ -276,12 +276,12 @@ fn check_http_json(system: &System) -> JuizResult<()> {
     {
         let mut cb = system.core_broker().lock_mut()?;
         let w = cb.worker_mut();
-        w.create_container_ref(
+        w.create_container(
             "static_anchor",
             "map_json",
             Vec::<(&str, Value)>::new().into(),
         )?;
-        w.create_container_ref("part", "base_json", Vec::<(&str, Value)>::new().into())?;
+        w.create_container("part", "base_json", Vec::<(&str, Value)>::new().into())?;
     }
     let port = system.http_port()?;
     let base_url = format!("http://localhost:{port}/api");

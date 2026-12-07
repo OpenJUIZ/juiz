@@ -660,7 +660,7 @@ fn null_result_is_none_for_outer_connection() -> JuizResult<()> {
                 .core_broker()
                 .lock_mut()?
                 .worker_mut()
-                .create_process_ref(&ProcessManifest::new(type_name).name(name))
+                .create_process(&ProcessManifest::new(type_name).name(name))
         };
         let pr = create("patrol_relocalize", "pr0")?;
         let rp = create("read_pose", "rp0")?;

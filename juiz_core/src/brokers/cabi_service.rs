@@ -121,7 +121,7 @@ impl CabiServicePort {
         };
         let client = Arc::new(client);
         let body = service_body(self.key.clone(), decl, client.clone());
-        let p = ProcessPtr::new(ProcessImpl::new_from_clousure_ref(manifest, body, Box::new(ConnectionFactoryImpl::new()))?);
+        let p = ProcessPtr::new(ProcessImpl::new_from_closure_ref(manifest, body, Box::new(ConnectionFactoryImpl::new()))?);
         let id = p.identifier().to_string();
         worker.store_mut().processes.register(&id, p)?;
         log::info!("{}: service '{}' is imported as process {id}", self.key, decl.name);

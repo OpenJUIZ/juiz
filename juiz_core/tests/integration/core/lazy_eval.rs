@@ -12,7 +12,7 @@ use std::path::Path;
 
 use juiz_core::prelude::*;
 use juiz_sdk::manifests::{CompositeArgument, CompositeNode};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const PY_PROCESSES: [&str; 5] = [
     "py_lazy_numpy",
@@ -108,7 +108,7 @@ fn rust_sum(args: CapsuleMap) -> JuizResult<Capsule> {
 fn with_system(f: impl FnOnce(&mut System) -> JuizResult<()>) -> JuizResult<()> {
     crate::common::logger::init();
     System::new(conf())?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup()?
         .run_and_do_once(f)
 }
@@ -216,7 +216,7 @@ fn python_to_rust_composite_encodes() -> JuizResult<()> {
             ))?;
         let p = worker
             .worker_mut()
-            .create_process_ref(&ProcessManifest::new("numpy_sum").name("ns0"))?;
+            .create_process(&ProcessManifest::new("numpy_sum").name("ns0"))?;
         drop(worker);
         let sum = p
             .lock()?

@@ -2,7 +2,7 @@
 
 use juiz_sdk::anyhow::{anyhow, Context};
 use juiz_sdk::manifests::PoseListenerManifest;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use super::CoreWorker;
 use crate::prelude::*;
@@ -74,16 +74,16 @@ impl CoreWorker {
         if reference.contains("://") {
             let id = ProcessIdentifier::try_from(reference)?;
             return if id.broker_type_name == "core" {
-                self.any_process_from_identifier(&id, false)
+                self.any_process(&id, false)
             } else {
-                self.any_process_proxy_from_identifier(&id, true)
+                self.any_process_proxy(&id, true)
             };
         }
         let (path, type_name) = match reference.split_once("::") {
             Some((p, t)) => (p, Some(t)),
             None => (reference, None),
         };
-        let full = juiz_sdk::topic_identifier::resolve_topic_name(namespace, path)?;
+        let full = juiz_sdk::identifier::resolve_topic_name(namespace, path)?;
         let (ns, name) = juiz_sdk::identifier::split_namespace(&full);
         let store = self.store();
         let found = store

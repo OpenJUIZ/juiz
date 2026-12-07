@@ -1,17 +1,17 @@
 mod composite_container;
 mod container_factory_impl;
-mod container_factory_wrapper;
+mod plugin_container_factory;
 mod container_process_factory_impl;
-mod container_process_factory_wrapper;
+mod plugin_container_process_factory;
 mod container_process_ptr;
 mod container_proxy;
 
 use std::sync::Arc;
 
 use container_factory_impl::{ContainerConstructor, ContainerFactoryImpl};
-pub use container_factory_wrapper::ContainerFactoryWrapper;
+pub use plugin_container_factory::PluginContainerFactory;
 pub use container_process_factory_impl::ContainerProcessFactoryImpl;
-pub use container_process_factory_wrapper::ContainerProcessFactoryWrapper;
+pub use plugin_container_process_factory::PluginContainerProcessFactory;
 pub use container_proxy::ContainerProxy;
 pub use juiz_sdk::containers::ContainerImpl;
 

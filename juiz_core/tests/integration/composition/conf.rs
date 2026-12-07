@@ -3,7 +3,7 @@
 //! 仕様は docs/spec/composition.md の §3.1・§3.3・§7.1。
 //! プラグイン (increment_process、example_container とその ContainerProcess) は ../target/debug から読む。
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 fn int_of(c: JuizResult<CapsulePtr>) -> i64 {
     c.expect("execute failed")

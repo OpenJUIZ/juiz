@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::connections::ConnectionProfile;
 
 use crate::prelude::*;

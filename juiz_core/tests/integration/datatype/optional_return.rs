@@ -11,7 +11,7 @@
 
 use juiz_core::prelude::*;
 use juiz_sdk::{
-    connections::ConnectionManifest, process_identifier::ProcessIdentifier, types::TypeSchema,
+    connections::ConnectionManifest, identifier::ProcessIdentifier, types::TypeSchema,
 };
 
 struct Lang {
@@ -91,7 +91,7 @@ fn register_recorder(system: &System, name: &str) -> JuizResult<ProcessPtr> {
             .register_factory(type_name, process_factory_create(manifest, echo)?)?;
     }
     cb.worker_mut()
-        .create_process_ref(&ProcessManifest::new(type_name).name(name))
+        .create_process(&ProcessManifest::new(type_name).name(name))
 }
 
 fn x_of(v: &Value) -> f64 {

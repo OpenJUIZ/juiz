@@ -6,16 +6,16 @@ use crate::containers::BindedContainerFunctionType;
 use crate::plugin::{JuizObjectPlugin, Plugin};
 use crate::prelude::*;
 
-pub struct ContainerProcessFactoryWrapper {
+pub struct PluginContainerProcessFactory {
     core: ObjectCore,
     container_process_factory: ContainerProcessFactoryPtr,
     container_processes: RefCell<Vec<ProcessPtr>>,
     plugin: JuizObjectPlugin,
 }
 
-impl std::fmt::Debug for ContainerProcessFactoryWrapper {
+impl std::fmt::Debug for PluginContainerProcessFactory {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ContainerProcessFactoryWrapper")
+        f.debug_struct("PluginContainerProcessFactory")
             .field("core", &self.core)
             .field("container_process_factory", &self.container_process_factory)
             .field("container_processes", &self.container_processes)
@@ -24,13 +24,14 @@ impl std::fmt::Debug for ContainerProcessFactoryWrapper {
     }
 }
 
-impl ContainerProcessFactoryWrapper {
+impl PluginContainerProcessFactory {
     pub fn new(
         plugin: JuizObjectPlugin,
         container_process_factory: ContainerProcessFactoryPtr,
     ) -> JuizResult<Self> {
         Ok(Self {
             core: ObjectCore::create_factory(
+                // profile の __class__ に出る名前。ワイヤ形式を変えないため 0.10 までの型名のまま (#751)
                 JuizObjectClass::ContainerProcessFactory("ContainerProcessFactoryWrapper"),
                 container_process_factory.type_name(),
             ),
@@ -41,13 +42,13 @@ impl ContainerProcessFactoryWrapper {
     }
 }
 
-impl JuizObjectCoreHolder for ContainerProcessFactoryWrapper {
+impl JuizObjectCoreHolder for PluginContainerProcessFactory {
     fn core(&self) -> &ObjectCore {
         &self.core
     }
 }
 
-impl JuizObject for ContainerProcessFactoryWrapper {
+impl JuizObject for PluginContainerProcessFactory {
     fn profile_full(&self) -> JuizResult<Value> {
         let prof = match &self.plugin {
             JuizObjectPlugin::Rust(p) => p.profile_full().unwrap(),
@@ -68,7 +69,7 @@ impl JuizObject for ContainerProcessFactoryWrapper {
     }
 }
 
-impl ContainerProcessFactory for ContainerProcessFactoryWrapper {
+impl ContainerProcessFactory for PluginContainerProcessFactory {
     fn create_container_process(
         &self,
         container: ContainerPtr,
@@ -122,7 +123,7 @@ impl ContainerProcessFactory for ContainerProcessFactoryWrapper {
     }
 }
 
-impl Drop for ContainerProcessFactoryWrapper {
+impl Drop for PluginContainerProcessFactory {
     fn drop(&mut self) {
         log::trace!("ContainerProcessFactoryWrapper()::drop() called");
     }

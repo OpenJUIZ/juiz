@@ -28,7 +28,7 @@ fn manifest(plugin_dir: &str) -> Value {
 fn python_process_loads_with_relative_working_dir() -> JuizResult<()> {
     crate::common::logger::init();
     System::new(manifest("python"))?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup()?
         .run_and_do_once(|system| {
             let proxy = system
@@ -52,7 +52,7 @@ fn python_process_loads_with_relative_working_dir() -> JuizResult<()> {
 fn python_process_missing_file_returns_error() -> JuizResult<()> {
     crate::common::logger::init();
     let result = System::new(manifest("no_such_dir"))?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup();
     let err = result.err().expect("存在しないファイルでエラーにならない");
     let message = format!("{err:?}");

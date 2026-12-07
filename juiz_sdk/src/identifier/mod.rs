@@ -1,5 +1,20 @@
 //! juizにおけるオブジェクトのユニークな識別子に関する定義
 //!
+//! Process・Container・Topic・接続・ブローカーの識別子の型はこの下にまとめている
+//! (リファクタリング Step 8、issue #751)。0.10 までの置き場所
+//! (`juiz_sdk::process_identifier` など) は 0.11 の間だけ deprecated で残す。
+
+mod broker;
+mod connection;
+mod container;
+mod process;
+mod topic;
+
+pub use broker::{parse_broker_identifier, BrokerIdentifier};
+pub use connection::ConnectionIdentifier;
+pub use container::ContainerIdentifier;
+pub use process::ProcessIdentifier;
+pub use topic::{resolve_topic_name, TopicIdentifier};
 
 use crate::prelude::*;
 use anyhow::anyhow;
@@ -403,29 +418,27 @@ impl IdentifierStruct {
     pub fn from_broker_identifier(identifier: &Identifier) -> JuizResult<Self> {
         log::trace!("IdentifierStruct::from_broker_identifier({identifier}) called");
         match OBJECT_IDENTIFIER_REGEX.as_ref() {
-            Ok(re) => {
-                match re.captures(identifier) {
-                    Some(caps) => {
-                        let broker_type_name = caps[5].to_owned();
-                        let broker_name = caps[4].to_owned();
-                        Ok(IdentifierStruct {
-                            identifier: identifier.clone(),
-                            class_name: "broker".to_owned(),
-                            type_name: broker_type_name.clone(),
-                            namespace: String::new(),
-                            object_name: broker_name.clone(),
-                            broker_name,
-                            broker_type_name,
-                        })
-                    }
-                    None => {
-                        log::error!("IdentifierStruct::from_broker_identifier({identifier}) failed. digest_identifier error. Invalid Identifier ({identifier}).");
-                        return Err(anyhow!(JuizError::InvalidIdentifierError {
-                            message: identifier.to_owned()
-                        }));
-                    }
+            Ok(re) => match re.captures(identifier) {
+                Some(caps) => {
+                    let broker_type_name = caps[5].to_owned();
+                    let broker_name = caps[4].to_owned();
+                    Ok(IdentifierStruct {
+                        identifier: identifier.clone(),
+                        class_name: "broker".to_owned(),
+                        type_name: broker_type_name.clone(),
+                        namespace: String::new(),
+                        object_name: broker_name.clone(),
+                        broker_name,
+                        broker_type_name,
+                    })
                 }
-            }
+                None => {
+                    log::error!("IdentifierStruct::from_broker_identifier({identifier}) failed. digest_identifier error. Invalid Identifier ({identifier}).");
+                    return Err(anyhow!(JuizError::InvalidIdentifierError {
+                        message: identifier.to_owned()
+                    }));
+                }
+            },
             Err(e) => Err(anyhow!(e.clone())),
         }
     }

@@ -9,8 +9,8 @@ use crate::prelude::*;
 
 use juiz_sdk::anyhow::{self};
 use juiz_sdk::manifests::{ContainerIdentifier, ContainerProfile};
-use juiz_sdk::process_identifier::ProcessIdentifier;
-use juiz_sdk::topic_identifier::TopicIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
+use juiz_sdk::identifier::TopicIdentifier;
 use uuid::Uuid;
 
 /// System の中身。機能ごとの登録所 (issue #749) と、ブローカー・Transformations・3D モデルを持つ
@@ -77,7 +77,7 @@ impl CoreStore {
         &mut self.manifest
     }
 
-    pub fn get_opt_mut(&mut self) -> &mut Value {
+    pub fn option_mut(&mut self) -> &mut Value {
         let manif_obj = self.manifest.as_object_mut().unwrap();
         if manif_obj.contains_key("option") {
             manif_obj.get_mut("option").unwrap()

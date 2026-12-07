@@ -27,7 +27,7 @@ impl CoreBroker {
             Ok((self.local_process(kind, id)?, true))
         } else {
             Ok((
-                self.worker().process_proxy_from_identifier(id, true)?,
+                self.worker().process_proxy(id, true)?,
                 false,
             ))
         }
@@ -169,10 +169,10 @@ impl ProcessBrokerProxy for CoreBroker {
         connection_manifest.source_process_id.broker_name = "core".to_owned();
         let destination_process = self
             .worker_mut()
-            .any_process_proxy_from_identifier(&connection_manifest.destination_process_id, true)?;
+            .any_process_proxy(&connection_manifest.destination_process_id, true)?;
         Ok(self
             .worker_mut()
-            .any_process_proxy_from_identifier(&connection_manifest.source_process_id, true)?
+            .any_process_proxy(&connection_manifest.source_process_id, true)?
             .lock_mut()?
             .try_connect_to(destination_process, &connection_manifest)
             .and_then(|v| {
@@ -203,12 +203,12 @@ impl ProcessBrokerProxy for CoreBroker {
         let mut connection_manifest = connection_manifest_ref.clone();
         connection_manifest.destination_process_id.broker_type_name = "core".to_owned();
         connection_manifest.destination_process_id.broker_name = "core".to_owned();
-        let source_process = self.worker_mut().any_process_proxy_from_identifier(&connection_manifest.source_process_id, true).or_else(|e|{
-            log::error!("【process_notify_connected_from】any_process_proxy_from_identifier(source={:})が失敗しました。エラー({e})", connection_manifest.source_process_id);
+        let source_process = self.worker_mut().any_process_proxy(&connection_manifest.source_process_id, true).or_else(|e|{
+            log::error!("【process_notify_connected_from】any_process_proxy(source={:})が失敗しました。エラー({e})", connection_manifest.source_process_id);
             Err(e)
         })?; //self.store().processes.get(source_process_id)?;
-        Ok(self.worker_mut().any_process_proxy_from_identifier(&connection_manifest.destination_process_id, true).or_else(|e|{
-            log::error!("【process_notify_connected_from】any_process_proxy_from_identifier(destination={:})が失敗しました。エラー({e})", connection_manifest.destination_process_id);
+        Ok(self.worker_mut().any_process_proxy(&connection_manifest.destination_process_id, true).or_else(|e|{
+            log::error!("【process_notify_connected_from】any_process_proxy(destination={:})が失敗しました。エラー({e})", connection_manifest.destination_process_id);
             Err(e)
         })?
             .lock_mut()?.notify_connected_from(source_process, &connection_manifest).and_then(|v| {
@@ -234,7 +234,7 @@ impl ProcessBrokerProxy for CoreBroker {
         let p = logged(
             "process_create",
             manifest,
-            self.worker_mut().create_process_ref(manifest),
+            self.worker_mut().create_process(manifest),
         )?;
         let profile = p.lock()?.profile();
         profile
@@ -242,7 +242,7 @@ impl ProcessBrokerProxy for CoreBroker {
 
     fn process_destroy(&mut self, identifier: &ProcessIdentifier) -> JuizResult<ProcessProfile> {
         log::trace!("【呼出】process_destroy({})", identifier);
-        let p = self.worker_mut().destroy_process_ref(identifier)?;
+        let p = self.worker_mut().destroy_process(identifier)?;
         let mut p = p.lock_mut()?;
         let prof = p.profile()?;
         p.purge()?;
@@ -335,10 +335,10 @@ impl ContainerProcessBrokerProxy for CoreBroker {
             container_id,
             manifest
         );
-        let container = self.worker_mut().container_from_identifier(container_id)?;
+        let container = self.worker_mut().container(container_id)?;
         let p = self
             .worker_mut()
-            .create_container_process_ref(container, manifest)?;
+            .create_container_process(container, manifest)?;
         let profile = p.lock()?.profile();
         profile
     }
@@ -348,7 +348,7 @@ impl ContainerProcessBrokerProxy for CoreBroker {
         identifier: &ProcessIdentifier,
     ) -> JuizResult<ProcessProfile> {
         log::trace!("【呼出】container_process_destroy({})", identifier);
-        let result = self.worker_mut().destroy_container_process_ref(identifier);
+        let result = self.worker_mut().destroy_container_process(identifier);
         logged("container_process_destroy", identifier, result)
     }
 

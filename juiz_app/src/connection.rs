@@ -6,7 +6,7 @@ use std::path::Path;
 
 use juiz_core::log;
 use juiz_core::prelude::*;
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 
 use crate::Args;
 
@@ -90,10 +90,10 @@ pub(crate) fn on_connection_inner(
         } => {
             log::trace!("connection connect command is selected. args={args:?}");
             System::new(manifest)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| {
                     on_connection_create(
                         system,
@@ -109,16 +109,16 @@ pub(crate) fn on_connection_inner(
             log::trace!("connection delete command is selected. args={args:?}");
             let id = connection_identifier_from_args(connection)?;
             System::new(manifest)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
                 .run_and_do_once(|system| on_connection_delete(system, server, id))
         }
         ConnectionSubCommands::List { long } => {
             log::trace!("connection list command is selected. args={args:?}");
             System::new(manifest)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
                 .run_and_do_once(|system| on_connection_list(system, server, recursive, long))
         }

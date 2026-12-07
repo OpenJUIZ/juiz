@@ -1,6 +1,6 @@
 //! conf の ecs の bind で ContainerProcess を名前で指定する (issue #184)
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 fn manifest(bind: Value) -> Value {
     jvalue!({

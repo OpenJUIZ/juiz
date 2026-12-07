@@ -142,19 +142,19 @@ pub(crate) fn on_container_inner(
             let manifest2 = yaml_conf_load(filepath.clone())?;
             let server = args.server;
             System::new(manifest2)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| on_container_list(system, recursive, namespace, long))
         }
         ContSubCommands::Info { identifier } => {
             let server = args.server;
             System::new(manifest)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| on_container_info(system, identifier))
         }
         ContSubCommands::Pose {
@@ -202,10 +202,10 @@ pub(crate) fn on_container_inner(
         ContSubCommands::Destroy { identifier } => {
             let server = args.server;
             System::new(manifest)?
-                .set_working_dir(working_dir)
-                .start_http_broker(args.start_http_broker)
+                .with_working_dir(working_dir)
+                .with_http_broker(args.with_http_broker)
                 .setup()?
-                .add_systemproxy_by_id(Some(server.clone()))?
+                .with_broker_proxy(Some(server.clone()))?
                 .run_and_do_once(|system| on_container_destroy(system, identifier))
         }
     }
@@ -238,7 +238,7 @@ fn on_container_info(system: &mut System, id: String) -> JuizResult<()> {
         .core_broker()
         .lock_mut()?
         .worker_mut()
-        .container_from_identifier(&id.try_into()?);
+        .container(&id.try_into()?);
     match p {
         Ok(ps) => {
             let profile = ps.lock()?.profile()?;

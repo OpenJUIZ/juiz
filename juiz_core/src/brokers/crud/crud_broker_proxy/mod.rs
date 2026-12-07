@@ -10,12 +10,12 @@ use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
 use juiz_sdk::manifests::{PoseListenerManifest, TransformManifest};
 use juiz_sdk::{
     anyhow::anyhow,
-    connection_identifier::ConnectionIdentifier,
+    identifier::ConnectionIdentifier,
     connections::{ConnectionManifest, ConnectionProfile},
     manifests::ContainerIdentifier,
     manifests::{CompositeManifest, ContainerProfile, ProcessProfile},
-    process_identifier::ProcessIdentifier,
-    topic_identifier::TopicIdentifier,
+    identifier::ProcessIdentifier,
+    identifier::TopicIdentifier,
 };
 use uuid::Uuid;
 
@@ -78,7 +78,7 @@ pub trait CRUDBrokerProxy: Send + Sync {
     }
 }
 
-pub struct CRUDBrokerProxyHolder {
+pub struct CRUDBrokerProxyAdapter {
     core: ObjectCore,
     broker: Box<dyn CRUDBrokerProxy>,
     /// 相手が `*/profile` を持たない古い juiz と分かったら true。以後は `*/profile_full` を呼ぶ
@@ -127,7 +127,7 @@ fn param(param_map: &[(&str, &str)]) -> HashMap<String, String> {
     map
 }
 
-impl CRUDBrokerProxyHolder {
+impl CRUDBrokerProxyAdapter {
     /// 表の行 `api` の `profile` を読む。相手が古い juiz で `profile` が無ければ `profile_full` を呼び直す
     /// (docs/spec/manifest-profile.md §7 の 4)。古いと分かった相手には、以後はじめから `profile_full` を呼ぶ
     fn read_profile(
@@ -206,8 +206,8 @@ impl CRUDBrokerProxyHolder {
         type_name: &str,
         name: &str,
         broker_proxy: Box<dyn CRUDBrokerProxy>,
-    ) -> JuizResult<Arc<RwLock<CRUDBrokerProxyHolder>>> {
-        Ok(Arc::new(RwLock::new(CRUDBrokerProxyHolder {
+    ) -> JuizResult<Arc<RwLock<CRUDBrokerProxyAdapter>>> {
+        Ok(Arc::new(RwLock::new(CRUDBrokerProxyAdapter {
             core: ObjectCore::create(
                 JuizObjectClass::BrokerProxy(impl_class_name),
                 type_name,
@@ -294,15 +294,15 @@ impl CRUDBrokerProxyHolder {
     }
 }
 
-impl JuizObjectCoreHolder for CRUDBrokerProxyHolder {
+impl JuizObjectCoreHolder for CRUDBrokerProxyAdapter {
     fn core(&self) -> &ObjectCore {
         &self.core
     }
 }
 
-impl JuizObject for CRUDBrokerProxyHolder {}
+impl JuizObject for CRUDBrokerProxyAdapter {}
 
-impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
+impl ContainerProcessBrokerProxy for CRUDBrokerProxyAdapter {
     fn container_process_profile(&self, id: &ProcessIdentifier) -> JuizResult<ProcessProfile> {
         log::trace!("【呼出】container_process_profile({id})");
         let result = capsule_value(self.modify_profile(self.read_profile(
@@ -441,7 +441,7 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
+impl ContainerBrokerProxy for CRUDBrokerProxyAdapter {
     fn container_model_info(&self, identifier: &str) -> JuizResult<Value> {
         capsule_value(self.send_read(
             &api::CONTAINER_MODEL_INFO,
@@ -526,7 +526,7 @@ impl ContainerBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
+impl ProcessBrokerProxy for CRUDBrokerProxyAdapter {
     fn process_profile(&self, id: &ProcessIdentifier) -> JuizResult<ProcessProfile> {
         log::info!("CRUDBrokerProxy.process_profile({id}) called");
         let id_str: String = id.clone().into();
@@ -698,7 +698,7 @@ impl ProcessBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl SystemBrokerProxy for CRUDBrokerProxyHolder {
+impl SystemBrokerProxy for CRUDBrokerProxyAdapter {
     fn system_profile(&self) -> JuizResult<Value> {
         capsule_value(
             self.modify_profile(self.read_profile(&api::SYSTEM_PROFILE, HashMap::new())?)?,
@@ -819,7 +819,7 @@ impl SystemBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl BrokerBrokerProxy for CRUDBrokerProxyHolder {
+impl BrokerBrokerProxy for CRUDBrokerProxyAdapter {
     fn broker_list(
         &self,
         recursive: bool,
@@ -841,7 +841,7 @@ impl BrokerBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl ExecutionContextBrokerProxy for CRUDBrokerProxyHolder {
+impl ExecutionContextBrokerProxy for CRUDBrokerProxyAdapter {
     fn ec_list(&self, recursive: bool) -> JuizResult<Value> {
         log::trace!("CRUDBrokerProxyHolder::container_list() called");
         // 通ってきた System も送る (issue #559)
@@ -899,7 +899,7 @@ impl ExecutionContextBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl TopicBrokerProxy for CRUDBrokerProxyHolder {
+impl TopicBrokerProxy for CRUDBrokerProxyAdapter {
     fn topic_list(&self) -> Result<Vec<TopicIdentifier>, juiz_sdk::anyhow::Error> {
         let mut param: HashMap<String, String> = HashMap::new();
         param.insert("recursive".to_owned(), true.to_string());
@@ -1004,7 +1004,7 @@ impl TopicBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
+impl ConnectionBrokerProxy for CRUDBrokerProxyAdapter {
     fn connection_list(&self, recursive: bool) -> JuizResult<Vec<ConnectionIdentifier>> {
         log::trace!("connection_list(recursive={recursive}) called");
         // 通ってきた System も送る (issue #559)
@@ -1018,7 +1018,7 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
             .as_array()
             .ok_or(JuizError::InvalidArgumentError {
                 message: format!(
-                    "Invalid argument for CRUDBrokerHolder::connnection_list(). not array"
+                    "Invalid argument for CRUDBrokerRunner::connnection_list(). not array"
                 ),
             })?
             .into_iter()
@@ -1063,7 +1063,7 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl CompositeBrokerProxy for CRUDBrokerProxyHolder {
+impl CompositeBrokerProxy for CRUDBrokerProxyAdapter {
     fn composite_create(&mut self, manifest: &CompositeManifest) -> JuizResult<ProcessManifest> {
         let v = capsule_value(self.send_create(
             &api::COMPOSITE_CREATE,
@@ -1102,7 +1102,7 @@ impl CompositeBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl TypeBrokerProxy for CRUDBrokerProxyHolder {
+impl TypeBrokerProxy for CRUDBrokerProxyAdapter {
     fn type_list(&self) -> JuizResult<Vec<crate::types::TypeEntry>> {
         let v = capsule_value(self.send_read(&api::TYPE_LIST, HashMap::new())?)?;
         Ok(serde_json::from_value(v)?)
@@ -1130,7 +1130,7 @@ fn system_pairs<'a>(
 }
 
 /// Transformations の API (issue #370)
-impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
+impl TransformationsBrokerProxy for CRUDBrokerProxyAdapter {
     fn container_pose_from_system(
         &self,
         identifier: &str,
@@ -1276,7 +1276,7 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyHolder {
     }
 }
 
-impl BrokerProxy for CRUDBrokerProxyHolder {
+impl BrokerProxy for CRUDBrokerProxyAdapter {
     fn is_in_charge_for_process(&self, id: &Identifier) -> JuizResult<bool> {
         // メッセンジャー系の BrokerProxy が持っていたものを、表の行で送る (issue #748)
         let v = capsule_value(self.send_read(

@@ -8,7 +8,7 @@
 
 use juiz_core::prelude::*;
 use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const EPS: f64 = 1e-9;
 const H: f64 = std::f64::consts::FRAC_1_SQRT_2;

@@ -293,7 +293,7 @@ macOS・Windows(`test-macos.yml`・`test-windows.yml`)は 1 版で、それぞ�
   - `SystemTestExt`(System に生える): `http_port()`・`http_address()`・`http_proxy()` で実際のポートと自分への BrokerProxy、`mastersystem_conf()` で「この System を親にする」conf の値を取る。
   - 待ち: `thread::sleep` で待たずに、`wait_until(what, timeout, 条件)`・`wait_for`(値を返す)・`wait_ok`(最後のエラーを添える)・`try_wait_until`(panic しない)を使います。「しばらく何も起きない」ことは `assert_stays(what, 時間, 条件)` で確かめます。上限の目安は `TIMEOUT`(30 秒)。
 - **ポート**: HTTP ブローカーはポート 0(`TestSystem::http()` か conf の `"port": 0`)で立て、実際のポートは `system.http_port()` で取ります。サブシステムにするときは、同じポートを指定して使用中の相手を親にする(adopt_master)のではなく、子の conf の `mastersystem` に `master.mastersystem_conf()` を入れます。HTTP ブローカーを使わない System は `"option": { "http_broker": { "start": false } }` にします(書かないと既定の 8000 番で立ち、ほかのテストの System を親にすることがあります)。使用中のポートの扱いそのものを確かめるときだけ固定のポートを使い、ほかのテストが使っていない番号を選びます(`grep -rn "80[0-9][0-9]" */tests brokers/*/tests` などで確かめる)。
-- **組み込みのブローカー**: テストで組み込みにするときは、プロセス全体の `register_builtin_cabi_broker` ではなく、その System だけの `System::add_builtin_cabi_broker`(`TestSystem::builtin_cabi_broker`)を使います。ほかのテストの System に漏れません。
+- **組み込みのブローカー**: テストで組み込みにするときは、プロセス全体の `register_builtin_cabi_broker` ではなく、その System だけの `System::with_builtin_cabi_broker`(`TestSystem::builtin_cabi_broker`)を使います。ほかのテストの System に漏れません。
 - **前提が無いとき**: 任意の道具(GHC・cabal・patchelf など)が無いときは、テストの中で理由を表示して早めに戻ります(`scripts/test.sh` が CI で必須にしているものは除く)。黙って通さず、何を飛ばしたかを出力に残してください。
 - **既定でスキップしない**: 失敗するからといって `#[ignore]` を付けたりテストを消したりしません。`#[ignore]` は bench と、手で条件を用意するテスト(理由を `#[ignore = "..."]` に書く)だけに使います。
 - **何を確かめるか**: 1 つのテスト関数では 1 つの振る舞いを確かめます。同じ準備で複数の振る舞いを確かめたいときは、準備を補助関数にして関数を分けます。
@@ -445,7 +445,7 @@ juiz_app(juiz コマンド) ─▶ juiz_core
    │ ブローカー(外とのやり取り)                                         │
    │   CRUDBroker ─ crud_callback_container(文字列の要求 → CoreBroker) │
    │   HTTP・IPC・local・C ABI(cabi)のサーバーとクライアント            │
-   │   CRUDBrokerProxyHolder(型付きの呼び出し → 文字列の要求)            │
+   │   CRUDBrokerProxyAdapter(型付きの呼び出し → 文字列の要求)            │
    │ プラグインの読み込み(plugin: Rust の C ABI・C++・Python・Haskell・Zig)│
    └───────────────────────────────────────────────────────────────┘
 ```
@@ -454,18 +454,19 @@ juiz_app(juiz コマンド) ─▶ juiz_core
 - CoreBroker(`juiz_core/src/brokers/core_broker/`)は API の種類ごとにファイルを分け、トレイトの実装は CoreWorker と登録所へ渡すだけにします。サブシステム・マスターシステムの追加と取り外しは `subsystems.rs`、再帰の一覧でつながった System をたどる計画は `walk.rs` にあります。
 - CoreWorker はまだブローカーの名前解決(`core_worker/proxies.rs`)とプラグインの読み込み(`core_worker/plugins.rs`)を持っています。Container の Factory がプラグインの Container を作るときに CoreWorker を受け取るためです。
 - 外とのやり取りの形(ワイヤ形式)は CRUD の層(`CRUDBrokerProxy` の create・read・update・delete と、その応答)で決まります。この形はゴールデンテストで固定しています(下の「テスト」の「安全網」)。
-- CRUD の API の対応表(クラス名・関数名・create/read/update/delete の種類・パラメータ・引数・戻り値の型)は `juiz_core/src/brokers/crud/api.rs` の 1 か所に書きます。クライアント(`CRUDBrokerProxyHolder`)は表の定数で要求を送り、サーバー(`crud_callback_container`)は表の定数に受け口を登録します。API を足すときは、表に 1 行足してから両側で使い、`golden::scenario` にも呼び出しを足します。表とサーバーの受け口が 1 対 1 であることは単体テストが、クライアントが表にないパラメータを付けていないことはデバッグビルドの検査が確かめます。
+- CRUD の API の対応表(クラス名・関数名・create/read/update/delete の種類・パラメータ・引数・戻り値の型)は `juiz_core/src/brokers/crud/api.rs` の 1 か所に書きます。クライアント(`CRUDBrokerProxyAdapter`)は表の定数で要求を送り、サーバー(`crud_callback_container`)は表の定数に受け口を登録します。API を足すときは、表に 1 行足してから両側で使い、`golden::scenario` にも呼び出しを足します。表とサーバーの受け口が 1 対 1 であることは単体テストが、クライアントが表にないパラメータを付けていないことはデバッグビルドの検査が確かめます。
 - HTTP の OpenAPI 定義(`/api-docs/openapi.json`)のパス・パラメータ・説明も同じ表から作ります(`juiz_core/src/brokers/http/http_router/openapi.rs`、[#747](https://github.com/OpenJUIZ/juiz/issues/747))。行の `///` が操作の説明、`returns` が 200 の説明、`body` が本体の説明、`"名前" = "説明"` がパラメータの説明になります。実装のための覚え書きは `//` で書きます。HTTP にしか無いもの(`container/model` の生のバイト列・304 など)だけ utoipa の `#[utoipa::path]` で書き、表から作ったものを置き換えます。API を変えたら `npm run gen:api -- http://localhost:8000` で `webui/src/api/openapi.json` と `openapi.gen.ts` を作り直します。
 - juiz_sdk にはプラグインの作者が使うものだけを置くのが目標です。いまはホストの実行時の部品(`Process` トレイト、接続、`broker_cabi::host`)も入っていて、リファクタリング Step 10(#753)で juiz_core に移します。
 
 ### 名前の規則
 
-Rust の API の名前は次に合わせます(既存の名前は、リファクタリング Step 8(#751)で旧名を `#[deprecated]` で 1 minor 残して改名します)。
+Rust の API の名前は次に合わせます。既存の名前はリファクタリング Step 8(#751)で改名し、旧名は `#[deprecated]` で 1 minor(0.11 の間)残しています。改名の一覧は [docs/refactoring/rust-api-renames-0.11.md](docs/refactoring/rust-api-renames-0.11.md) です。
 
 - **取得**は `<もの>(&self, id)`(例: `process(&id)`)。見つからないことがふつうにあるなら `Option` を返します。`from_id`・`from_identifier`・`_ref` は付けません。
 - **作る・消す**は `create_<もの>` / `destroy_<もの>`。できあがったものを登録所に入れる・出すだけなら `register_<もの>` / `deregister_<もの>`。
 - **共有のための包み**: `Arc<RwLock<…>>`・`Arc<Mutex<…>>` を包む型の名前は `…Ptr` にそろえます。`Holder`・`Wrapper` は使わず、何を足す包みなのか(役割)で名付けます。`Core` は「トレイトの共通部分を持つ構造体」(`ObjectCore` など)の意味にだけ使います。
 - **builder** の形は `with_<もの>(self, …) -> Self`、状態を変えるものは `set_<もの>(&mut self, …)`。値を返すだけのものに `get_` は付けません。
+- **改名するとき**は、新しい名前に本体を移し、古い名前は `#[deprecated(since = "<次の minor>", note = "use <新しい名前>")]` を付けて新しい名前を呼ぶだけにします。`#[deprecated]` は `pub use` には効かないので、型は `pub type` の別名、関数は包みで残します。トレイトは別名を置けないので、外で実装されているものは改名しません。
 - 同じ意味には同じ語を使います(`identifier` と `id`、`execution_context` と `ec` を 1 つの API の中で混ぜない)。綴りの誤り(`calbacks`・`singal` など)は見つけたら直します。
 - 外から見える名前(conf のキー、CLI のサブコマンド、HTTP のパス、pyjuiz の関数名)は、conf・pyjuiz・webui・サイト・サンプルに響くので、今回のリファクタリングでは変えません。候補は [docs/refactoring/external-names.md](docs/refactoring/external-names.md) に集めています。
 

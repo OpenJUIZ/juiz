@@ -52,10 +52,10 @@ fn transformations_bench_1000_nodes() -> JuizResult<()> {
             .store_mut()
             .containers
             .register_factory("part", container_factory_create(manifest, constructor)?)?;
-        worker.create_container_ref("static_anchor", "map", Vec::<(&str, Value)>::new().into())?;
+        worker.create_container("static_anchor", "map", Vec::<(&str, Value)>::new().into())?;
         let mut transforms = Vec::new();
         for i in 0..NODES {
-            worker.create_container_ref(
+            worker.create_container(
                 "part",
                 &format!("n{i}"),
                 Vec::<(&str, Value)>::new().into(),
@@ -80,7 +80,7 @@ fn transformations_bench_1000_nodes() -> JuizResult<()> {
             start.elapsed()
         );
         let map_id = reg.anchor_list()?[0].clone();
-        let n0 = worker.container_from_typename_and_name("part", "n0")?;
+        let n0 = worker.container_by_type_and_name("part", "n0")?;
         let tid = juiz_sdk::manifests::transform_identifier(&map_id, &n0.identifier().to_string());
         let changed = best_of(|i| {
             reg.update_transform(&tid, Some(Vector3::new(i as f64, 0.0, 0.0)), None)

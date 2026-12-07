@@ -762,7 +762,7 @@ impl ProcessFactory for CompositeProcessFactory {
         instance_manifest.factory = self.manifest.factory.clone();
         // memo は Composite のインスタンス単位 (仕様 §5.3)。Factory の値ではなくインスタンスの指定を使う
         instance_manifest.use_memo = manifest.use_memo;
-        Ok(ProcessPtr::new(ProcessImpl::new_from_clousure_ref(
+        Ok(ProcessPtr::new(ProcessImpl::new_from_closure_ref(
             instance_manifest,
             self.function(trace),
             Box::new(ConnectionFactoryImpl::new()),

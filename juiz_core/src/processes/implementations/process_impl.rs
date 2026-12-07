@@ -1,7 +1,7 @@
 use juiz_sdk::anyhow;
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
 use juiz_sdk::manifests::ProcessProfile;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -48,13 +48,13 @@ impl std::fmt::Debug for ProcessImpl {
     }
 }
 
-fn _process_from_clousure_new_with_class_name(
+fn _process_from_closure_new_with_class_name(
     class_name: JuizObjectClass,
     manif: ProcessManifest,
     func: impl Fn(CapsuleMap) -> JuizResult<Capsule> + 'static,
     connection_factory: Box<impl ConnectionFactory + 'static>,
 ) -> JuizResult<impl Process> {
-    ProcessImpl::new_from_clousure_and_class_name(class_name, manif, func, connection_factory)
+    ProcessImpl::new_from_closure_and_class_name(class_name, manif, func, connection_factory)
 }
 
 fn process_new_with_connection_factory(
@@ -73,13 +73,13 @@ pub fn process_new(
 }
 
 impl ProcessImpl {
-    pub(crate) fn new_from_clousure_and_class_name(
+    pub(crate) fn new_from_closure_and_class_name(
         class_name: JuizObjectClass,
         manif: ProcessManifest,
         func: impl Fn(CapsuleMap) -> JuizResult<Capsule> + 'static,
         connection_factory: Box<impl ConnectionFactory + 'static>,
     ) -> JuizResult<Self> {
-        ProcessImpl::new_from_clousure_ref_and_class_name(
+        ProcessImpl::new_from_closure_ref_and_class_name(
             class_name,
             manif,
             Arc::new(func),
@@ -87,13 +87,13 @@ impl ProcessImpl {
         )
     }
 
-    pub(crate) fn new_from_clousure_ref_and_class_name(
+    pub(crate) fn new_from_closure_ref_and_class_name(
         _class_name: JuizObjectClass,
         manifest: ProcessManifest,
         func: Arc<dyn Fn(CapsuleMap) -> JuizResult<Capsule> + 'static>,
         connection_factory: Box<impl ConnectionFactory + 'static>,
     ) -> JuizResult<Self> {
-        log::trace!("【呼出】ProcessImpl::new_from_clousure_ref_and_class_name(manifest={manifest:})が呼ばれました");
+        log::trace!("【呼出】ProcessImpl::new_from_closure_ref_and_class_name(manifest={manifest:})が呼ばれました");
         // 名前の無い manifest (インスタンスの manifest でないもの) はここでエラーにする
         let process_profile: ProcessProfile = manifest.clone().try_into()?;
         log::debug!("ProcessImplオブジェクト (prof={process_profile:}) を作成します。");
@@ -120,7 +120,7 @@ impl ProcessImpl {
         func: impl Fn(CapsuleMap) -> JuizResult<CapsulePtr> + 'static,
         connection_factory: Box<impl ConnectionFactory + 'static>,
     ) -> JuizResult<Self> {
-        let mut p = ProcessImpl::new_from_clousure_and_class_name(
+        let mut p = ProcessImpl::new_from_closure_and_class_name(
             class_name,
             manifest,
             |_| Ok(Capsule::empty()),
@@ -142,7 +142,7 @@ impl ProcessImpl {
         func: ProcessBodyFunctionType,
         connection_factory: Box<impl ConnectionFactory + 'static>,
     ) -> JuizResult<Self> {
-        ProcessImpl::new_from_clousure_and_class_name(class_name, manif, func, connection_factory)
+        ProcessImpl::new_from_closure_and_class_name(class_name, manif, func, connection_factory)
     }
 
     pub fn new_from_fn(
@@ -158,12 +158,12 @@ impl ProcessImpl {
         )
     }
 
-    pub fn new_from_clousure_ref(
+    pub fn new_from_closure_ref(
         manif: ProcessManifest,
         func: Arc<dyn Fn(CapsuleMap) -> JuizResult<Capsule> + 'static>,
         connection_factory: Box<impl ConnectionFactory + 'static>,
     ) -> JuizResult<Self> {
-        ProcessImpl::new_from_clousure_ref_and_class_name(
+        ProcessImpl::new_from_closure_ref_and_class_name(
             JuizObjectClass::Process("ProcessImpl"),
             manif,
             func,

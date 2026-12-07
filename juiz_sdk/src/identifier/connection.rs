@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::{process_identifier::ProcessIdentifier, result::JuizError};
+use crate::{identifier::ProcessIdentifier, result::JuizError};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

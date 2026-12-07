@@ -107,7 +107,7 @@ mod tests {
     fn bound_process_is_executed_only_once() {
         let ec = OneShotEC::new("ec0");
         let core = bound_core("once0", count_once);
-        // ExecutionContextHolder の周期ループと同じく、execute が true の間だけ呼び続ける
+        // ExecutionContextRunner の周期ループと同じく、execute が true の間だけ呼び続ける
         let mut calls = 0;
         loop {
             calls += 1;

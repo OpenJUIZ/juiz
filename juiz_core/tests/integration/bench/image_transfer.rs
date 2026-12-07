@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 
 use juiz_core::prelude::*;
 use juiz_sdk::image::{DynamicImage, ImageFormat, Rgb, RgbImage};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// 別プロセスの juiz が待ち受けるポート
 const SERVER_PORT: i64 = 8050;
@@ -203,10 +203,10 @@ fn setup_server_topic_processes(system: &System) -> JuizResult<()> {
         ("bench_topic_sink_a", "topic_sink_a", TOPIC_A),
         ("bench_topic_sink_b", "topic_sink_b", TOPIC_B),
     ] {
-        let p = worker.create_process_ref(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
+        let p = worker.create_process(&ProcessManifest::new(type_name).name(name).use_memo(false))?;
         worker.process_subscribe_topic(p, &"img".to_owned(), TopicManifest::new(topic))?;
     }
-    worker.create_process_ref(
+    worker.create_process(
         &ProcessManifest::new("bench_topic_count")
             .name("topic_count")
             .use_memo(false),
@@ -245,12 +245,12 @@ fn setup_bench_processes(system: &System) -> JuizResult<(ProcessPtr, ProcessPtr)
             .processes
             .register_factory(&type_name, pf)?;
     }
-    let source = worker.create_process_ref(
+    let source = worker.create_process(
         &ProcessManifest::new("bench_source")
             .name("source0")
             .use_memo(false),
     )?;
-    let sink = worker.create_process_ref(
+    let sink = worker.create_process(
         &ProcessManifest::new("bench_sink")
             .name("sink0")
             .use_memo(true),
@@ -401,7 +401,7 @@ fn setup_topic_sources(system: &System) -> JuizResult<[ProcessPtr; 2]> {
     let mut sources = Vec::new();
     for (name, topic) in [("topic_source_a", TOPIC_A), ("topic_source_b", TOPIC_B)] {
         let worker = cb.worker_mut();
-        let p = worker.create_process_ref(&ProcessManifest::new("bench_source").name(name).use_memo(false))?;
+        let p = worker.create_process(&ProcessManifest::new("bench_source").name(name).use_memo(false))?;
         worker.process_publish_topic(p.clone(), TopicManifest::new(topic))?;
         sources.push(p);
     }

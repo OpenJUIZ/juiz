@@ -1,10 +1,10 @@
 use juiz_sdk::{
-    connection_identifier::ConnectionIdentifier,
+    identifier::ConnectionIdentifier,
     connections::ConnectionProfile,
     manifests::ContainerIdentifier,
     manifests::{CompositeManifest, ContainerProfile, ProcessProfile},
-    process_identifier::ProcessIdentifier,
-    topic_identifier::TopicIdentifier,
+    identifier::ProcessIdentifier,
+    identifier::TopicIdentifier,
 };
 use uuid::Uuid;
 

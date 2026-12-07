@@ -2,7 +2,7 @@
 //! Zig の例は zigjuiz (bindings/zigjuiz) で書いてあり、zigjuiz の値の読み書き・エラーのコード化も確かめる (issue #573)。
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use super::skip_without_zig_examples as skip_without;
 

@@ -15,7 +15,7 @@
 
 use juiz_core::prelude::*;
 use juiz_sdk::{
-    process_identifier::ProcessIdentifier,
+    identifier::ProcessIdentifier,
     types::{DataType, RecordField, RecordType, TypeSchema},
 };
 

@@ -2,7 +2,7 @@ use juiz_sdk::anyhow::Context;
 
 use crate::{
     brokers::{
-        broker_factories_wrapper::BrokerFactoriesWrapper,
+        broker_factories::BrokerFactories,
         cabi::{cabi_broker_factories, load_builtin_entry},
     },
     prelude::*,
@@ -23,7 +23,7 @@ pub(super) fn setup_builtin_broker_factories(system: &mut System) -> JuizResult<
             continue;
         }
         let bpf = broker_proxy_factory().context("creating builtin broker proxy factory failed")?;
-        system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, bf, bpf)?)?;
+        system.register_broker_factories(BrokerFactories::new(None, bf, bpf)?)?;
         log::info!("BrokerFactory(type_name={type_name:}) (builtin) Loaded");
     }
     // C ABI のブローカー (docs/spec/broker-plugin-abi.md §6.4 の 2)
@@ -35,7 +35,7 @@ pub(super) fn setup_builtin_broker_factories(system: &mut System) -> JuizResult<
             continue;
         }
         let (bf, bpf) = cabi_broker_factories(entry, system.core_broker().clone())?;
-        system.register_broker_factories_wrapper(BrokerFactoriesWrapper::new(None, bf, bpf)?)?;
+        system.register_broker_factories(BrokerFactories::new(None, bf, bpf)?)?;
         log::info!("BrokerFactory(type_name={type_name:}) (builtin, C ABI) Loaded");
     }
     Ok(())

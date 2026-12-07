@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::common;
 

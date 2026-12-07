@@ -96,7 +96,7 @@ fn probe_ipc(url: &str) -> Probe {
         &jvalue!({ "name": name, "timeout_ms": PROBE_TIMEOUT.as_millis() as u64 }),
     )
     .and_then(|p| {
-        crate::brokers::CRUDBrokerProxyHolder::new("IpcBrokerProxy", "ipc", name, Box::new(p))
+        crate::brokers::CRUDBrokerProxyAdapter::new("IpcBrokerProxy", "ipc", name, Box::new(p))
     })
     .and_then(|h| {
         h.read()

@@ -11,7 +11,7 @@ use juiz_sdk::anyhow::anyhow;
 use super::{LocalRequest, LOCAL_TYPE_NAME};
 use crate::brokers::{
     crud::crud_broker_proxy::payload_to_map, BrokerProxy, BrokerProxyFactory, CRUDBrokerProxy,
-    CRUDBrokerProxyHolder,
+    CRUDBrokerProxyAdapter,
 };
 use crate::core::CoreWorker;
 use crate::prelude::*;
@@ -142,7 +142,7 @@ impl BrokerProxyFactory for LocalBrokerProxyFactory {
         log::trace!("LocalBrokerProxyFactory::create_broker_proxy(manifest={manifest}) called");
         let name = obj_get_str(&manifest, "name")?;
         let sender = self.sender.clone();
-        Ok(CRUDBrokerProxyHolder::new(
+        Ok(CRUDBrokerProxyAdapter::new(
             "LocalBrokerProxy",
             LOCAL_TYPE_NAME,
             name,

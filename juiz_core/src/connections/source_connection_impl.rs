@@ -5,7 +5,7 @@ use core::fmt::Debug;
 use std::clone::Clone;
 
 use juiz_sdk::{
-    connection_identifier::ConnectionIdentifier,
+    identifier::ConnectionIdentifier,
     connections::{Connection, ConnectionManifest, ConnectionProfile},
 };
 

@@ -34,11 +34,11 @@ fn setup_component(system: &System, name: &String, v: &Value, option: &Value) ->
         language,
         name,
         v,
-        system.get_working_dir(),
+        system.working_dir(),
         manifest_entry_point,
         option,
     )?;
-    let working_dir = system.get_working_dir();
+    let working_dir = system.working_dir();
     register_component(
         system.core_broker().lock_mut()?.worker_mut(),
         working_dir,

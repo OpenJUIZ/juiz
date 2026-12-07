@@ -1,4 +1,4 @@
-use super::broker_identifier::parse_broker_identifier;
+use crate::identifier::parse_broker_identifier;
 use crate::prelude::*;
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};

@@ -23,7 +23,7 @@ use juiz_sdk::connections::ConnectionManifest;
 use juiz_sdk::connections::ConnectionType;
 use juiz_sdk::image::{DynamicImage, Rgb, RgbImage};
 use juiz_sdk::manifests::CompositeManifest;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 480;
@@ -176,14 +176,14 @@ fn bench_rust_image_pipeline() -> JuizResult<()> {
                 "make_image",
                 &["flip", "invert", "mean"],
             )?)?;
-            let comp = worker.create_process_ref(
+            let comp = worker.create_process(
                 &ProcessManifest::new("rust_pipeline")
                     .name("comp0")
                     .use_memo(false),
             )?;
             let mut chain = Vec::new();
             for type_name in ["make_image", "flip", "invert", "mean"] {
-                chain.push(worker.create_process_ref(
+                chain.push(worker.create_process(
                     &ProcessManifest::new(type_name).name(&format!("{type_name}0")),
                 )?);
             }
@@ -342,7 +342,7 @@ fn bench_python_image_pipeline() -> JuizResult<()> {
     let n = 50;
     let direct = python_direct(n);
     System::new(py_bench_conf()?)?
-        .set_working_dir(Path::new("tests"))
+        .with_working_dir(Path::new("tests"))
         .setup()?
         .run_and_do_once(|system| {
             let process = |t: &str| -> JuizResult<ProcessPtr> {

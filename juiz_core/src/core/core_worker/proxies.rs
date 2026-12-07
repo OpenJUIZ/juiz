@@ -4,12 +4,12 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use juiz_sdk::anyhow::anyhow;
 use juiz_sdk::manifests::ContainerIdentifier;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use super::CoreWorker;
 use crate::containers::ContainerProxy;
 use crate::ecs::{
-    execution_context_function::ExecutionContextFunction,
+    execution_context_control::ExecutionContextControl,
     execution_context_proxy::ExecutionContextProxy,
 };
 use crate::prelude::*;
@@ -74,14 +74,14 @@ impl CoreWorker {
             .map(Some)
     }
 
-    pub fn process_proxy_from_identifier(
+    pub fn process_proxy(
         &self,
         identifier: &ProcessIdentifier,
         create_when_not_found: bool,
     ) -> JuizResult<ProcessPtr> {
-        log::trace!("process_proxy_from_identifier({identifier}) called");
+        log::trace!("process_proxy({identifier}) called");
         if identifier.broker_name == "core" && identifier.broker_type_name == "core" {
-            return self.process_from_identifier(identifier, create_when_not_found);
+            return self.process(identifier, create_when_not_found);
         }
         if let Some((t, n)) =
             self.resolve_id_broker(&identifier.broker_type_name, &identifier.broker_name)?
@@ -89,7 +89,7 @@ impl CoreWorker {
             let mut id = identifier.clone();
             id.broker_type_name = t;
             id.broker_name = n;
-            return self.process_proxy_from_identifier(&id, create_when_not_found);
+            return self.process_proxy(&id, create_when_not_found);
         }
         let broker_proxy = self.broker_proxy(
             &identifier.broker_type_name,
@@ -216,13 +216,13 @@ impl CoreWorker {
         self.broker_proxy(type_name, name.as_str(), create_when_not_found)
     }
 
-    pub fn container_proxy_from_identifier(
+    pub fn container_proxy(
         &mut self,
         identifier: &ContainerIdentifier,
     ) -> JuizResult<ContainerPtr> {
-        log::info!("CoreBroker::container_proxy_from_identifier({identifier}) called");
+        log::info!("CoreBroker::container_proxy({identifier}) called");
         if identifier.broker_name == "core" && identifier.broker_type_name == "core" {
-            return self.container_from_identifier(identifier);
+            return self.container(identifier);
         }
         if let Some((t, n)) =
             self.resolve_id_broker(&identifier.broker_type_name, &identifier.broker_name)?
@@ -230,7 +230,7 @@ impl CoreWorker {
             let mut id = identifier.clone();
             id.broker_type_name = t;
             id.broker_name = n;
-            return self.container_proxy_from_identifier(&id);
+            return self.container_proxy(&id);
         }
         let broker_proxy =
             self.broker_proxy(&identifier.broker_type_name, &identifier.broker_name, false)?;
@@ -241,12 +241,12 @@ impl CoreWorker {
         )?))
     }
 
-    pub fn container_process_proxy_from_identifier(
+    pub fn container_process_proxy(
         &mut self,
         identifier: &ProcessIdentifier,
     ) -> JuizResult<ProcessPtr> {
         if identifier.broker_name == "core" && identifier.broker_type_name == "core" {
-            return self.container_process_from_id(identifier);
+            return self.container_process(identifier);
         }
         if let Some((t, n)) =
             self.resolve_id_broker(&identifier.broker_type_name, &identifier.broker_name)?
@@ -254,7 +254,7 @@ impl CoreWorker {
             let mut id = identifier.clone();
             id.broker_type_name = t;
             id.broker_name = n;
-            return self.container_process_proxy_from_identifier(&id);
+            return self.container_process_proxy(&id);
         }
         let broker_proxy =
             self.broker_proxy(&identifier.broker_type_name, &identifier.broker_name, false)?;
@@ -265,30 +265,30 @@ impl CoreWorker {
         )?)
     }
 
-    pub fn any_process_proxy_from_identifier(
+    pub fn any_process_proxy(
         &mut self,
         identifier_ref: &ProcessIdentifier,
         create_when_not_found: bool,
     ) -> JuizResult<ProcessPtr> {
-        log::trace!("CoreBroker::any_process_proxy_from_identifier({identifier_ref}) called");
+        log::trace!("CoreBroker::any_process_proxy({identifier_ref}) called");
         let mut identifier = identifier_ref.clone();
         identifier.class_name = "process".to_owned();
-        let p = self.process_proxy_from_identifier(&identifier, create_when_not_found);
+        let p = self.process_proxy(&identifier, create_when_not_found);
         if p.is_ok() {
             return p;
         }
         identifier.class_name = "container_process".to_owned();
-        self.container_process_proxy_from_identifier(&identifier)
+        self.container_process_proxy(&identifier)
     }
 
-    pub fn ec_proxy_from_identifier(
+    pub fn ec_proxy(
         &mut self,
         identifier: &Identifier,
-    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextFunction>>> {
-        log::info!("CoreBroker::ec_proxy_from_identifier({identifier}) called");
+    ) -> JuizResult<Arc<Mutex<dyn ExecutionContextControl>>> {
+        log::info!("CoreBroker::ec_proxy({identifier}) called");
         let id_struct = IdentifierStruct::try_from(identifier.clone())?;
         if id_struct.broker_name == "core" && id_struct.broker_type_name == "core" {
-            return self.ec_from_id(identifier);
+            return self.ec(identifier);
         }
         if let Some((t, n)) =
             self.resolve_id_broker(&id_struct.broker_type_name, &id_struct.broker_name)?
@@ -298,7 +298,7 @@ impl CoreWorker {
                 Some(rest) => format!("{t}://{n}{rest}"),
                 None => identifier.clone(),
             };
-            return self.ec_proxy_from_identifier(&id);
+            return self.ec_proxy(&id);
         }
         let broker_proxy =
             self.broker_proxy(&id_struct.broker_type_name, &id_struct.broker_name, false)?;

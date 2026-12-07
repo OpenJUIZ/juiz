@@ -6,7 +6,7 @@
 use juiz_core::anyhow::{self, anyhow};
 use juiz_core::prelude::*;
 use juiz_sdk::identifier::{is_in_namespace, validate_namespace};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 /// 先頭の `/` を外して検査したネームスペース。
 fn checked_namespace(namespace: &str) -> JuizResult<String> {

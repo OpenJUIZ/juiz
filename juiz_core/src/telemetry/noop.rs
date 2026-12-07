@@ -7,7 +7,7 @@ use super::{
 use std::sync::Arc;
 use crate::prelude::*;
 use juiz_sdk::connections::ConnectionProfile;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 pub(super) fn start(_s: &TelemetrySettings, _info: &ResourceInfo) {
     use std::sync::atomic::{AtomicBool, Ordering};

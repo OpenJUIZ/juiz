@@ -6,7 +6,7 @@
 //!
 //! - サーバー: [`CabiBroker`]。`server_start` を別のスレッドで呼び、返った住所に名前を直して起動済みにする。
 //!   要求はプラグインのスレッドから [`CabiServerHandler::handle`] に来る (§6.1)
-//! - クライアント: [`CabiBrokerProxy`]。`CRUDBrokerProxyHolder` で包むので、`BrokerProxy` の各メソッドは
+//! - クライアント: [`CabiBrokerProxy`]。`CRUDBrokerProxyAdapter` で包むので、`BrokerProxy` の各メソッドは
 //!   qmp・Zenoh と同じになる (§6.2)
 
 use std::collections::HashMap;
@@ -27,7 +27,7 @@ use crate::brokers::frame::{
 use crate::brokers::port_policy::{bind_with_policy, juiz_profile, probe_host, Occupant, PortPolicy, PROBE_TIMEOUT};
 use crate::brokers::{
     localize_request, Broker, BrokerFactory, BrokerProxy, BrokerProxyFactory, BrokerPtr, CRUDBroker,
-    CRUDBrokerProxy, CRUDBrokerProxyHolder, CoreBrokerPtr,
+    CRUDBrokerProxy, CRUDBrokerProxyAdapter, CoreBrokerPtr,
 };
 use crate::brokers::cabi_service::CabiServicePort;
 use crate::brokers::cabi_topic::{CabiTopicPort, ImportsWatch};
@@ -134,7 +134,7 @@ impl BrokerFactory for CabiBrokerFactory {
     }
 }
 
-/// C ABI のブローカーのサーバー。`CRUDBrokerHolder` と同じく `CRUDBroker` を持ち、
+/// C ABI のブローカーのサーバー。`CRUDBrokerRunner` と同じく `CRUDBroker` を持ち、
 /// 受け取りはプラグインのスレッドがする
 pub struct CabiBroker {
     entry: Arc<BrokerEntry>,
@@ -394,7 +394,7 @@ pub fn fetch_profile_blocking(entry: &Arc<BrokerEntry>, host: &str, port: i64) -
         let result = (|| -> JuizResult<Value> {
             let manifest = jvalue!({ "name": name });
             let proxy = CabiBrokerProxy::new(&entry, &manifest)?;
-            let holder = CRUDBrokerProxyHolder::new("CabiBrokerProxy", entry.type_name(), &name, Box::new(proxy))?;
+            let holder = CRUDBrokerProxyAdapter::new("CabiBrokerProxy", entry.type_name(), &name, Box::new(proxy))?;
             let profile = juiz_borrow(&holder)?.system_profile();
             profile
         })();
@@ -581,7 +581,7 @@ impl BrokerProxyFactory for CabiBrokerProxyFactory {
         log::trace!("CabiBrokerProxyFactory::create_broker_proxy({manifest}) called");
         let name = obj_get_str(&manifest, "name")?.to_owned();
         let proxy = CabiBrokerProxy::new(&self.entry, &manifest)?;
-        Ok(CRUDBrokerProxyHolder::new("CabiBrokerProxy", self.entry.type_name(), &name, Box::new(proxy))?)
+        Ok(CRUDBrokerProxyAdapter::new("CabiBrokerProxy", self.entry.type_name(), &name, Box::new(proxy))?)
     }
 
     fn profile_full(&self) -> JuizResult<Value> {

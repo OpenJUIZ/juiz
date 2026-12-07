@@ -111,7 +111,7 @@ fn container_model_default_of_factory() -> JuizResult<()> {
         { "type_name": "model_container", "name": "c3", "namespace": "robot1", "initial_value": 1 },
     ]);
     Ok(System::new(manifest(containers, no_http()))?
-        .set_working_dir(&dir.0)
+        .with_working_dir(&dir.0)
         .setup()?
         .run_and_do_once(|system| {
             // 型の既定 (プラグインのファイルからの相対、manifest の scale・color・origin)
@@ -175,7 +175,7 @@ fn container_model_default_errors() -> JuizResult<()> {
         jvalue!([{ "type_name": "model_container", "name": "c0", "initial_value": 1 }]);
     let setup = |dir: &TempDir, option: Value| -> String {
         match System::new(manifest(containers.clone(), option))
-            .and_then(|s| s.set_working_dir(&dir.0).setup())
+            .and_then(|s| s.with_working_dir(&dir.0).setup())
         {
             Ok(_) => panic!("setup must fail"),
             Err(e) => juiz_error_kind(&e),
@@ -230,7 +230,7 @@ def py_model_container(initial_value: int = 0):
         ],
     });
     Ok(System::new(conf)?
-        .set_working_dir(&dir.0)
+        .with_working_dir(&dir.0)
         .setup()?
         .run_and_do_once(|system| {
             let i0 = info(system, "p0")?;
@@ -294,7 +294,7 @@ fn check_example_plugin_default_model(name: &str, language: &str) -> JuizResult<
         ],
     });
     Ok(System::new(conf)?
-        .set_working_dir(&dir.0)
+        .with_working_dir(&dir.0)
         .setup()?
         .run_and_do_once(|system| {
             let i0 = info(system, "c0")?;

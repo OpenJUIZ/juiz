@@ -104,7 +104,7 @@ juiz_core に 2 つの feature を足す。どちらも既定はオフ。
 
   | 口 | 中身 |
   | --- | --- |
-  | `ec_cycle_observer(ec_id, type_name, name)` / `EcCycleObserver` / `EcSchedule` | EC の 1 周期を囲む口(§6.5)。`ExecutionContextHolder` が作って `ExecutionContextCore::set_cycle_observer` で置き、`svc` が周期ごとに `cycle` を呼ぶ。feature が無ければ None で、周期に何も足さない |
+  | `ec_cycle_observer(ec_id, type_name, name)` / `EcCycleObserver` / `EcSchedule` | EC の 1 周期を囲む口(§6.5)。`ExecutionContextRunner` が作って `ExecutionContextCore::set_cycle_observer` で置き、`svc` が周期ごとに `cycle` を呼ぶ。feature が無ければ None で、周期に何も足さない |
   | `ExecutionContextCore::svc_scheduled(予定の時刻, 周期)` | 周期を持つ EC(timer_ec)が `svc` の代わりに呼ぶ。遅れと超過を測るため。`svc` は予定を持たない EC(main_loop_ec・one_shot_ec)用 |
   | `frame_size(broker_type, BrokerSide, FrameDirection, bytes)` / `brokers::frame::{read_frame_measured, write_frame_measured}` | JZF1 フレームの大きさ(§8.2)。IPC・C ABI の読み書きの口はこれを使う |
   | `shm_bytes(broker_type, bytes)` | 共有メモリで渡した本体のバイト数(§8.2)。IPC の BrokerProxy が送るときに数える |

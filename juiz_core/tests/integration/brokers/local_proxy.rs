@@ -1,4 +1,4 @@
-//! ローカルブローカーの BrokerProxy (CRUDBrokerProxyHolder + LocalBrokerProxy) と ProcessProxy のテスト (issue #221、#748)
+//! ローカルブローカーの BrokerProxy (CRUDBrokerProxyAdapter + LocalBrokerProxy) と ProcessProxy のテスト (issue #221、#748)
 //!
 //! brokers::local_api が通していない API (call / execute、コンテナプロセス、Topic、Composite、型、
 //! プラグインの読み込みなど) をローカルブローカー越しに呼ぶ。
@@ -12,7 +12,7 @@ use crate::brokers::broker_api;
 use broker_api::*;
 use juiz_core::prelude::*;
 use juiz_core::testing::{wait_until, SystemTestExt, TIMEOUT};
-use juiz_sdk::{manifests::CompositeManifest, process_identifier::ProcessIdentifier};
+use juiz_sdk::{manifests::CompositeManifest, identifier::ProcessIdentifier};
 
 fn args(name: &str, v: i64) -> CapsuleMap {
     vec![(name, jvalue!(v))].into()

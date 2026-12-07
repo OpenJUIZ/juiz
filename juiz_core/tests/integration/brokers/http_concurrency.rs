@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use juiz_core::prelude::*;
 use juiz_core::testing::{SystemTestExt, TestSystem};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::brokers::broker_api::find_process;
 

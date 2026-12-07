@@ -8,7 +8,7 @@ use crate::prelude::*;
 
 use juiz_sdk::anyhow::anyhow;
 use tokio::runtime;
-pub struct CRUDBrokerHolder<F, Fut>
+pub struct CRUDBrokerRunner<F, Fut>
 where
     F: Fn(Value, Arc<Mutex<CRUDBroker>>) -> Fut + Send + Sync + Copy + 'static,
     Fut: Future<Output = ()> + Send + 'static,
@@ -23,13 +23,13 @@ where
     identifier: String,
 }
 
-impl<F, Fut> std::fmt::Debug for CRUDBrokerHolder<F, Fut>
+impl<F, Fut> std::fmt::Debug for CRUDBrokerRunner<F, Fut>
 where
     F: Fn(Value, Arc<Mutex<CRUDBroker>>) -> Fut + Send + Sync + Copy + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CRUDBrokerHolder")
+        f.debug_struct("CRUDBrokerRunner")
             .field("impl_class_name", &self.impl_class_name)
             .field("type_name", &self.type_name)
             .field("manifest", &self.manifest)
@@ -41,7 +41,7 @@ where
     }
 }
 
-impl<F, Fut> CRUDBrokerHolder<F, Fut>
+impl<F, Fut> CRUDBrokerRunner<F, Fut>
 where
     F: Fn(Value, Arc<Mutex<CRUDBroker>>) -> Fut + Send + Sync + Copy + 'static,
     Fut: Future<Output = ()> + Send + 'static,
@@ -53,7 +53,7 @@ where
         on_start_function: F,
         manifest: Value,
     ) -> JuizResult<Self> {
-        Ok(CRUDBrokerHolder {
+        Ok(CRUDBrokerRunner {
             impl_class_name: impl_class_name.to_owned(),
             type_name: type_name.to_owned(),
             identifier: "".to_owned(),
@@ -69,7 +69,7 @@ where
     }
 }
 
-impl<F, Fut> Broker for CRUDBrokerHolder<F, Fut>
+impl<F, Fut> Broker for CRUDBrokerRunner<F, Fut>
 where
     F: Fn(Value, Arc<Mutex<CRUDBroker>>) -> Fut + Send + Sync + Copy + 'static,
     Fut: Future<Output = ()> + Send + 'static,

@@ -9,7 +9,7 @@
 use crate::common::*;
 use juiz_core::env_logger;
 use juiz_core::prelude::*;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 use juiz_sdk::types::{DataType, TypeSchema};
 
 const SERVICE_PORT: i64 = 5451;
@@ -99,7 +99,7 @@ fn import_export_and_call() -> JuizResult<()> {
             let pf = process_factory_create(manifest, add)?;
             cb.worker_mut().store_mut().processes.register_factory("ts_add", pf)?;
             cb.worker_mut()
-                .create_process_ref(&ProcessManifest::new("ts_add").name("add0").namespace("math").use_memo(false))?;
+                .create_process(&ProcessManifest::new("ts_add").name("add0").namespace("math").use_memo(false))?;
         }
         assert!(tcp_test_broker::exported_processes().contains(&"math/add0".to_owned()));
         // 取り込んだ Process は同じブローカーに出さない
@@ -116,7 +116,7 @@ fn import_export_and_call() -> JuizResult<()> {
 
         // 消すと出すのをやめる
         let add0 = find(system, "add0")?;
-        system.core_broker().lock_mut()?.worker_mut().destroy_process_ref(&add0)?;
+        system.core_broker().lock_mut()?.worker_mut().destroy_process(&add0)?;
         assert!(!tcp_test_broker::exported_processes().contains(&"math/add0".to_owned()));
         let e = call(system, &remote, jvalue!({ "a": 1, "b": 2 })).expect_err("add0 is gone");
         assert!(format!("{e:#}").contains("is not exported"), "{e:#}");

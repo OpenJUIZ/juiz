@@ -507,9 +507,9 @@ Composition が向くもの:
 
 - 変えないもの: `Process` トレイト、`ProcessImpl`、接続の仕組み、通信形式、ID の形式、既存の C ABI 関数、既存の conf のキー。
 - 足すもの: conf の `composites:` / `composite_containers:`、`ProcessManifest` / `ProcessProfile` の任意の項目 `composition`、`ProcessManifest` の任意の項目 `trace`、`ContainerProfile` の `slots`、`ProcessFactory::body()`(子の本体関数を取り出す)と `ProcessFactory::manifest()`(子の型の情報を取り出す)、`ContainerProcessFactory` の同名のメソッド、エラーの種類 `CompositeManifestInvalidError` / `CompositeNodeError` / `ContainerInUseError` / `CompositeInUseError` / `NotCompositeError`、ブローカー API の `composite` / `composite_container` クラス(C7)。
-- `ProcessFactory` トレイトに必須のメソッドが 2 つ増えるので、juiz_core の外で `ProcessFactory` を実装しているコードは対応が要る(juiz の中の実装 `ProcessFactoryImpl` / `ProcessFactoryWrapper` は対応済み。Python / C++ / Haskell のプラグインの Factory はすべて `ProcessFactoryImpl` で作るので、そのまま子に使える)。
+- `ProcessFactory` トレイトに必須のメソッドが 2 つ増えるので、juiz_core の外で `ProcessFactory` を実装しているコードは対応が要る(juiz の中の実装 `ProcessFactoryImpl` / `PluginProcessFactory` は対応済み。Python / C++ / Haskell のプラグインの Factory はすべて `ProcessFactoryImpl` で作るので、そのまま子に使える)。
 - `BrokerProxy` トレイトの親に `CompositeBrokerProxy` が増える(C7)。juiz_core の外で `BrokerProxy` を実装しているコードは対応が要る(juiz の中の BrokerProxy は対応済み)。
-- 同じく `ContainerProcessFactory` トレイトにも必須の `manifest()` と `body()`(Container を受け取る本体関数 `Fn(ContainerPtr, CapsuleMap)`)が増える(C3)。juiz の中の実装 `ContainerProcessFactoryImpl` / `ContainerProcessFactoryWrapper` は対応済みで、各言語のプラグインの ContainerProcess はそのまま子に使える。
+- 同じく `ContainerProcessFactory` トレイトにも必須の `manifest()` と `body()`(Container を受け取る本体関数 `Fn(ContainerPtr, CapsuleMap)`)が増える(C3)。juiz の中の実装 `ContainerProcessFactoryImpl` / `PluginContainerProcessFactory` は対応済みで、各言語のプラグインの ContainerProcess はそのまま子に使える。
 
 - **match(§3.5、Step 6)で変わるもの**:
   - conf の `composites:` と API の `composite/create` の定義の形は足すだけ(`match`・`ref`)。match を含まない Composite の定義・manifest・profile は今のまま。

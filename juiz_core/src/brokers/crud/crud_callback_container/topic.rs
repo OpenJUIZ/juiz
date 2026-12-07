@@ -3,7 +3,7 @@ use juiz_sdk::{
     log,
     prelude::*,
     serde_json,
-    topic_identifier::TopicIdentifier,
+    identifier::TopicIdentifier,
     value::{CapsulePtr, Value},
 };
 use uuid::Uuid;

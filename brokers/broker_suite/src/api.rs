@@ -7,8 +7,8 @@
 use std::time::{Duration, Instant};
 
 use juiz_core::prelude::*;
-use juiz_sdk::connection_identifier::ConnectionIdentifier;
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ConnectionIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use crate::fixture::{Fixture, TIMER_EC};
 use crate::support::*;

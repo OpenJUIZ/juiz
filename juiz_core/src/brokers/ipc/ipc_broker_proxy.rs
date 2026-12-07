@@ -18,7 +18,7 @@ use crate::brokers::frame::{
 };
 use crate::brokers::{
     create_broker_proxy_factory_impl, BrokerProxy, BrokerProxyFactory, CRUDBrokerProxy,
-    CRUDBrokerProxyHolder,
+    CRUDBrokerProxyAdapter,
 };
 use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSide, BrokerSpan};
 use crate::{core::CoreWorker, prelude::*};
@@ -369,7 +369,7 @@ fn create_broker_proxy_function(
 ) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
     let proxy = IpcBrokerProxy::new(&manifest)?;
     let name = proxy.name.clone();
-    Ok(CRUDBrokerProxyHolder::new(
+    Ok(CRUDBrokerProxyAdapter::new(
         "IpcBrokerProxy",
         IPC_TYPE_NAME,
         name.as_str(),

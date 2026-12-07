@@ -1,5 +1,5 @@
 use super::connection_type::ConnectionType;
-use crate::connection_identifier::ConnectionIdentifier;
+use crate::identifier::ConnectionIdentifier;
 use super::ConnectionProfile;
 
 pub trait Connection {

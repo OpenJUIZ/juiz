@@ -568,7 +568,7 @@ fn probe(conf: &Value) -> Probe {
             let result =
                 juiz_core::ipc::IpcBrokerProxy::new(&json!({ "name": n, "timeout_ms": 1000 }))
                     .and_then(|p| {
-                        juiz_core::CRUDBrokerProxyHolder::new(
+                        juiz_core::CRUDBrokerProxyAdapter::new(
                             "IpcBrokerProxy",
                             "ipc",
                             n,

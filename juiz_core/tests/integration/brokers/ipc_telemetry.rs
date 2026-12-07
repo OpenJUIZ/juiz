@@ -25,7 +25,7 @@ use juiz_core::telemetry::opentelemetry::trace::{
 };
 use juiz_core::telemetry::opentelemetry::Context;
 use juiz_core::telemetry::opentelemetry_sdk::trace::{Sampler, SdkTracerProvider, SpanData};
-use juiz_sdk::process_identifier::ProcessIdentifier;
+use juiz_sdk::identifier::ProcessIdentifier;
 
 use super::http_telemetry::{attr, is_child, kind_of, register, Collector, OTEL_SERIAL};
 use crate::brokers::broker_api::find_process;

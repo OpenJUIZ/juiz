@@ -1,6 +1,6 @@
 use crate::{
-    connection_identifier::ConnectionIdentifier,
-    process_identifier::ProcessIdentifier,
+    identifier::ConnectionIdentifier,
+    identifier::ProcessIdentifier,
     result::{JuizError, JuizResult},
     value::{CapsuleMap, Value},
 };
