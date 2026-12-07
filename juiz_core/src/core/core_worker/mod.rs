@@ -375,7 +375,6 @@ impl CoreWorker {
             }));
         }
         let ids = cont
-            .lock_mut()?
             .processes()
             .iter()
             .map(|cp| cp.identifier())

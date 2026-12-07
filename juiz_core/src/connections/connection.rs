@@ -1,6 +1,5 @@
-use super::connection_type::ConnectionType;
-use crate::identifier::ConnectionIdentifier;
-use super::ConnectionProfile;
+use juiz_sdk::connections::{ConnectionProfile, ConnectionType};
+use juiz_sdk::identifier::ConnectionIdentifier;
 
 pub trait Connection {
     fn identifier(&self) -> ConnectionIdentifier;

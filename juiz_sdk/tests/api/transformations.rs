@@ -8,6 +8,7 @@ use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Time, Transform, Transfo
 use juiz_sdk::manifests::{
     pose_listener_identifier, transform_identifier, AnchorKind, DEFAULT_ANCHOR_RATE,
 };
+use juiz_sdk::containers::{share_container, SharedContainer};
 use juiz_sdk::prelude::*;
 use juiz_sdk::transformations::{ContainerPoseHandle, PoseState, TransformationsRegistry};
 
@@ -15,7 +16,7 @@ const ANCHOR: &str = "core://core/container/map::periodic_anchor";
 
 /// 登録所の代わり。基準 "map" だけを扱い、書かれた値をそのまま PoseState に書く。
 /// 本物 (core、Step 2) と同じく Container の利用者の状態のロックは取らない。
-/// ContainerPtr は Send でないので、別スレッド (Periodic Anchor) から使う登録所は ContainerPoseHandle を持つ
+/// Container の参照は Send でないので、別スレッド (Periodic Anchor) から使う登録所は ContainerPoseHandle を持つ
 struct FakeRegistry {
     containers: Mutex<HashMap<String, ContainerPoseHandle>>,
     calls: Mutex<Vec<String>>,
@@ -117,6 +118,47 @@ impl TransformationsRegistry for FakeRegistry {
 
 struct MobileBase {
     odom_count: i64,
+}
+
+/// ホストの ContainerPtr (juiz_core) の代わり。中身と ContainerPose の口を持ち、Pose の読み書きは口へ渡す
+struct ContainerPtr {
+    shared: SharedContainer,
+    pose: ContainerPoseHandle,
+}
+
+impl std::ops::Deref for ContainerPtr {
+    type Target = ContainerPoseHandle;
+    fn deref(&self) -> &ContainerPoseHandle {
+        &self.pose
+    }
+}
+
+impl ContainerPtr {
+    fn new(c: impl Container) -> Self {
+        let pose = c.pose_handle();
+        ContainerPtr { shared: share_container(c), pose }
+    }
+    fn identifier(&self) -> ContainerIdentifier {
+        self.lock().unwrap().identifier()
+    }
+    fn pose_handle(&self) -> ContainerPoseHandle {
+        self.pose.clone()
+    }
+    fn pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr {
+        self.pose.state()
+    }
+    fn attach_transformations(&self, registry: Weak<dyn TransformationsRegistry>) -> JuizResult<()> {
+        self.pose.attach(registry)
+    }
+    fn detach_transformations(&self) -> JuizResult<()> {
+        self.pose.detach()
+    }
+    fn lock(&self) -> JuizResult<std::sync::RwLockReadGuard<'_, dyn Container>> {
+        Ok(self.shared.read().unwrap())
+    }
+    fn lock_mut(&self) -> JuizResult<std::sync::RwLockWriteGuard<'_, dyn Container>> {
+        Ok(self.shared.write().unwrap())
+    }
 }
 
 fn base0() -> ContainerPtr {

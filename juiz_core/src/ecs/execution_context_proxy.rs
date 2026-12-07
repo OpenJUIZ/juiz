@@ -1,5 +1,5 @@
 use juiz_sdk::anyhow;
-use juiz_sdk::object::JuizObject;
+use crate::object::JuizObject;
 use juiz_sdk::identifier::ProcessIdentifier;
 use std::sync::{Arc, Mutex, RwLock};
 

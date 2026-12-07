@@ -6,8 +6,8 @@ use std::io::{Cursor, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use super::host::{BrokerEntry, EchoHandler, PluginReader, PluginSender, ServerHandler};
-use super::*;
+use super::{BrokerEntry, EchoHandler, PluginReader, PluginSender, ServerHandler};
+use juiz_sdk::broker_cabi::*;
 use crate::prelude::*;
 
 /// 待ち受け中の mem サーバー (名前 → ホストの表)
@@ -78,14 +78,14 @@ impl ClientHandle for MemClient {
     }
 }
 
-crate::export_broker_plugin!(MemBroker);
+juiz_sdk::export_broker_plugin!(MemBroker);
 
 fn entry() -> Arc<BrokerEntry> {
     unsafe { BrokerEntry::load(broker_factory_cabi, "mem (test)", None) }.unwrap()
 }
 
 /// 要求を送り、応答のバイト列を返す
-fn request(client: &host::Client, bytes: &[u8]) -> Result<Vec<u8>, host::CallFailure> {
+fn request(client: &super::Client, bytes: &[u8]) -> Result<Vec<u8>, super::CallFailure> {
     let mut out = Vec::new();
     client.request(
         bytes.len() as u64,
@@ -104,7 +104,7 @@ fn entry_table_and_info() {
     let info = e.info();
     assert_eq!(info.type_name, "mem");
     assert_eq!(info.abi_version, BROKER_ABI_VERSION);
-    assert_eq!(info.plugin_name, "juiz_sdk");
+    assert_eq!(info.plugin_name, "juiz_core"); // 入口を作ったクレートの名前 (テストは juiz_core の中にある)
     assert_eq!(info.default_port, Some(7999));
     assert!(info.build_info.as_deref().unwrap().contains("juiz_sdk="));
     // 表の印 (§9.3)

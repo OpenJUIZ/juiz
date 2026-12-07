@@ -9,7 +9,7 @@ use core::fmt::Debug;
 use std::clone::Clone;
 use std::sync::OnceLock;
 
-use juiz_sdk::connections::{Connection, DestinationConnection};
+use crate::connections::{Connection, DestinationConnection};
 
 #[derive(Clone, Debug)]
 pub struct DestinationConnectionImpl {

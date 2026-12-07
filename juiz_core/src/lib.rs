@@ -2,6 +2,8 @@
 //!
 
 mod core;
+// JuizObject・ObjectCore (0.11 までは juiz_sdk::object、issue #753)
+mod object;
 mod plugin;
 
 mod brokers;
@@ -49,6 +51,9 @@ pub use brokers::http::http_broker_proxy::HTTPBrokerProxy;
 pub use brokers::frame;
 /// C ABI のブローカーのホスト側 (docs/spec/broker-plugin-abi.md §6)
 pub use brokers::cabi;
+/// ブローカーの C ABI のホスト側の道具 (表の読み込み・Read/Write への変換・試験用のループバック)。
+/// 0.11 までは juiz_sdk::broker_cabi::host (issue #753)
+pub use brokers::cabi_host;
 /// 置き場所に入れた C ABI のブローカー (docs/spec/broker-plugin-abi.md §10、`juiz broker`)
 pub use brokers::installed;
 /// ブローカーの待ち受けポートが使用中のときの扱い (docs/spec/app-package.md §16)。qmp ブローカーも使う

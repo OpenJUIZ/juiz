@@ -7,13 +7,16 @@ pub use crate::{
         ContainerProcessBrokerProxy, CoreBroker, CoreBrokerPtr, ExecutionContextBrokerProxy,
         ProcessBrokerProxy, SystemBrokerProxy, TransformationsBrokerProxy, TypeBrokerProxy,
     },
-    connections::connect,
+    connections::{connect, Connection, DestinationConnection, SourceConnection},
     containers::{
         composite_container_process_factory_create, container_factory_create,
-        container_process_factory_create, ContainerFactory, ContainerFactoryPtr, ContainerImpl,
+        container_process_factory_create, ContainerFactory, ContainerFactoryPtr, ContainerImpl, ContainerPtr,
+        container_stack_factory, ContainerStackFactoryStruct, container_factory_from_struct,
+        container_process_factory_from_struct,
         ContainerProcessFactory, ContainerProcessFactoryPtr,
     },
     core::{CoreWorker, System},
+    object::{JuizObject, JuizObjectClass, JuizObjectCoreHolder, ObjectCore},
     processes::{
         composite_process_factory_create,
         process_factory_create,
@@ -25,5 +28,7 @@ pub use crate::{
         ProcessFactoryPtr,
         ProcessProxy,
         ProcessPtr,
+        ProcessBodyFunctionTrait,
+        ProcessBodyFunctionType,
     },
 };

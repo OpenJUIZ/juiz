@@ -13,7 +13,7 @@ use juiz_sdk::manifests::{
     CompositeArgument, CompositeManifest, CompositeNode, ExposeSpec,
     COMPOSITE_PROCESS_FACTORY_NAME, MIXED_LANGUAGE,
 };
-use juiz_sdk::processes::ProcessBodyFunctionType;
+use juiz_core::prelude::ProcessBodyFunctionType;
 
 fn int_arg(args: &CapsuleMap, name: &str) -> JuizResult<i64> {
     args.get(name)?.lock_as_value(|v| v.as_i64().unwrap())

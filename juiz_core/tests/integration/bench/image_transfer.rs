@@ -179,7 +179,7 @@ fn bench_topic_count(_args: CapsuleMap) -> JuizResult<Capsule> {
 fn setup_server_topic_processes(system: &System) -> JuizResult<()> {
     let mut cb = system.core_broker().lock_mut()?;
     let worker = cb.worker_mut();
-    let factories: Vec<(ProcessManifest, juiz_sdk::processes::ProcessBodyFunctionType)> = vec![
+    let factories: Vec<(ProcessManifest, juiz_core::prelude::ProcessBodyFunctionType)> = vec![
         (
             ProcessManifest::new("bench_topic_sink_a")
                 .use_memo(false)
@@ -219,7 +219,7 @@ fn setup_bench_processes(system: &System) -> JuizResult<(ProcessPtr, ProcessPtr)
     let worker = cb.worker_mut();
     let factories: Vec<(
         ProcessManifest,
-        juiz_sdk::processes::ProcessBodyFunctionType,
+        juiz_core::prelude::ProcessBodyFunctionType,
     )> = vec![
         (
             ProcessManifest::new("bench_source")

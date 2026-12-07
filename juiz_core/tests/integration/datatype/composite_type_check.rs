@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use juiz_core::prelude::*;
 use juiz_sdk::manifests::{CompositeManifest, CompositeNode, ExposeSpec};
-use juiz_sdk::processes::ProcessBodyFunctionType;
+use juiz_core::prelude::ProcessBodyFunctionType;
 use juiz_sdk::types::{DataType, RecordField, RecordType, TypeSchema};
 
 fn point2d() -> DataType {

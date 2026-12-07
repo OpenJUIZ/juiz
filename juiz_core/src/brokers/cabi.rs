@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{self, Duration};
 
 use juiz_sdk::anyhow::{self, anyhow};
-use juiz_sdk::broker_cabi::host::{Client, PluginReader, PluginSender, RunningServer, ServerHandler};
+use crate::brokers::cabi_host::{Client, PluginReader, PluginSender, RunningServer, ServerHandler};
 use juiz_sdk::broker_cabi::{JuizBrokerEntryFn, JUIZ_BROKER_FRAME_ERROR, JUIZ_BROKER_SEND_FAILED, JUIZ_OK};
 use crate::brokers::frame::{
     read_frame_measured, remote_trace_context, set_frame_trace, FrameLimits, FrameReadError, IncomingFrame,
@@ -35,7 +35,7 @@ use crate::core::CoreWorker;
 use crate::prelude::*;
 use crate::telemetry::{self, BrokerMethod, BrokerRequest, BrokerSide, FrameDirection, TraceContext};
 
-pub use juiz_sdk::broker_cabi::host::{BrokerEntry, BrokerInfo, SUPPORTED_BROKER_ABI_VERSIONS};
+pub use crate::brokers::cabi_host::{BrokerEntry, BrokerInfo, SUPPORTED_BROKER_ABI_VERSIONS};
 
 /// manifest の max_frame_bytes から、フレームの上限を求める (§5.5、large-data.md §3.5)
 fn frame_limits(manifest: &Value) -> FrameLimits {

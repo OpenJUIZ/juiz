@@ -402,7 +402,7 @@ juiz_sdk::export_broker_plugin!(MyBroker);  // broker_factory_cabi と表・info
 - `BrokerError` は §7.1 のコード(`Error`・`Timeout`・`Unavailable`・`Frame`)と文を持つ。
 - グルーは juiz_core に依存しない。フレームを組み立ても読みもしないので、`juiz_sdk::frame` にも依存しない。
 - `info` の `build_info` は `juiz_sdk::build_info`、`plugin_name`・`plugin_version` はマクロが `env!("CARGO_PKG_NAME")`・`env!("CARGO_PKG_VERSION")` から入れる。
-- ホスト側の C の受け渡し(表を読んで確かめる `BrokerEntry::load`、読み口・書き口を `Read` / `Write` にした `PluginReader` / `PluginWriter`、サーバーの `RunningServer`、クライアントの `Client`、ログの口)も `juiz_sdk::broker_cabi::host` に置き、juiz_core はその上でフレームの処理だけを書く。同じモジュールに、受け取った要求をそのまま返す `EchoHandler` を置き、juiz_core なしでプラグインのサーバーとクライアントをつないで確かめられるようにする(ループバック)。juiz_core の broker_suite(brokers/broker_suite、#522)は C ABI のブローカーにもそのまま使う(ホストの共通の処理を通るので)。
+- ホスト側の C の受け渡し(表を読んで確かめる `BrokerEntry::load`、読み口・書き口を `Read` / `Write` にした `PluginReader` / `PluginWriter`、サーバーの `RunningServer`、クライアントの `Client`、ログの口)は `juiz_core::cabi_host` に置き(0.11 までは `juiz_sdk::broker_cabi::host`、#753 で移した)、juiz_core はその上でフレームの処理だけを書く。同じモジュールに、受け取った要求をそのまま返す `EchoHandler` を置き、System を立てずにプラグインのサーバーとクライアントをつないで確かめられるようにする(ループバック)。juiz_core の broker_suite(brokers/broker_suite、#522)は C ABI のブローカーにもそのまま使う(ホストの共通の処理を通るので)。
 - 試験用のブローカーは `brokers/tcp_test_broker`(クレート `juiz_tcp_test_broker`、種類名 `tcptest`、公開しない)。グルーだけで作り、長さ(u64 LE)を前に付けたフレームを TCP で送る。これで broker_suite と C ABI だけの確認(待ち受けの失敗、待ち時間切れ、上限、panic、HTTP の処理の中からの呼び出し、`abi: rust`)を走らせる。
 
 C 以外の言語(C++ など)でブローカーを書くことも、この表の形なら原理上はできる。ヘッダ(`juiz_broker.h`)を配るのは今回はしない(§13)。
@@ -625,7 +625,7 @@ Step 2(#637、Zenoh の載せ替え)で決めたこと:
 
 Step 1(#636)の実装で決めたこと:
 
-- **ホスト側の C の受け渡しも juiz_sdk に置いた。** §8 では `juiz_sdk::broker_cabi::host` を試験用の道具としていたが、juiz_core のホストもこれを使う。unsafe な受け渡しを 1 か所にまとめ、グルーと同じクレートで両側を試せるようにするため。juiz_core に残るのはフレームの処理・`localize_request`・`CRUDBroker` への振り分けだけ。
+- **ホスト側の C の受け渡しも juiz_sdk に置いた。** §8 では `juiz_sdk::broker_cabi::host` を試験用の道具としていたが、juiz_core のホストもこれを使う。unsafe な受け渡しを 1 か所にまとめ、グルーと同じクレートで両側を試せるようにするため。juiz_core に残るのはフレームの処理・`localize_request`・`CRUDBroker` への振り分けだけ。(0.12.0 で `juiz_core::cabi_host` に移した。juiz_sdk にはプラグインの作者が使うものだけを置くため、#753。グルーの試験もそちらにある)
 - **サーバーは `CRUDBrokerRunner` でなく `CabiBroker`。** `CRUDBrokerRunner` は種類名が `&'static str`・起動の関数が `Copy` の関数で、読み込んだ表を持てないため(§6.1)。
 - **id 0 のエラー応答はその文のエラーにする。** 上限を超えて読まなかった要求には id がわからないため(§5.3)。
 - 今の System は同じ種類のブローカーを 1 つしか持たない(conf の `brokers` に同じ種類を 2 つ書くと後のものだけが立つ)。§5.3 の「`server_start` を何度呼んでもよい」はプラグインの側の約束として残す。
@@ -764,7 +764,7 @@ typedef struct juiz_topic_sink {
 ### 16.7 試験
 
 - `brokers/tcp_test_broker` に Topic の口を足す(Step 2)。conf の `topic_loopback: { from: <名前>, to: <名前>, schema: … }` で、`from` の Topic に書かれた値を `to` の Topic の取り込みとして返す(同じ System の中で、出す・取り込むの両方と、§16.4 の書き戻しの止め方を試せる)。
-- グルーの単体テストは juiz_sdk の `broker_cabi::host` の上で、juiz_core なしで(§8 のループバックと同じ考え)。
+- グルーの単体テストは `juiz_core::cabi_host` の上で、System を立てずに(§8 のループバックと同じ考え。0.11 までは juiz_sdk の `broker_cabi::host`、#753)。
 
 ### 16.8 グルー
 
@@ -808,7 +808,7 @@ pub trait TopicSubscriber: Send {}                                              
 ### 16.9 実装で決めたこと(Step 2、#667)
 
 - **古い表も読む。** ホストは表の大きさを Topic の口の前(`client_close` まで、`juiz_sdk::broker_cabi::BROKER_ENTRY_BASE_SIZE`)と比べ、それより小さいときだけエラーにする。項目は 1 つずつ読み、Topic の口の項目は `struct_size` が足りるときだけ読む。Topic の口を足す前の juiz_sdk で作ったプラグイン(置き場所の Zenoh など)は今までどおり読める。
-- **ホスト側の受け渡し**は `juiz_sdk::broker_cabi::host` の `RunningServer::topic_imports`・`topic_publish`・`topic_subscribe` と、ハンドル `TopicPublisherHandle`(`write`・`close`)・`TopicSubscriberHandle`(`close`)。落とすと unpublish・unsubscribe する。`RunningServer` は作ったハンドルを覚えていて、落とされたとき(`server_stop` の前)に閉じていないものを閉じる。閉じた後の `write` は何もせずにエラーを返す。
+- **ホスト側の受け渡し**は `juiz_core::cabi_host`(0.11 までは `juiz_sdk::broker_cabi::host`、#753) の `RunningServer::topic_imports`・`topic_publish`・`topic_subscribe` と、ハンドル `TopicPublisherHandle`(`write`・`close`)・`TopicSubscriberHandle`(`close`)。落とすと unpublish・unsubscribe する。`RunningServer` は作ったハンドルを覚えていて、落とされたとき(`server_stop` の前)に閉じていないものを閉じる。閉じた後の `write` は何もせずにエラーを返す。
 - **juiz_core** は、Topic の口のあるサーバーが起動したら `CabiTopicPort` を作り、`topic_imports` からの取り込みと、起動より前からある Topic への `topic_publish` を済ませてから System(`CoreStore::topic_ports`)に登録し、その後で起動済みにする。後から publish を始めた Process は `CoreWorker::process_publish_topic` が口に知らせる。起動より前からある Topic に出すときの型は、その Topic の型付きの publish 側のうち Process の ID の順で最初のもの。
 - **書き戻しの止め方**: 口の鍵はブローカーの ID(`<type_name>://<name>`)。`deliver` から来た値は、Topic の関数のスレッドに鍵を置いて(`TopicPtr::push_from_external`)push し、Topic の関数は同じ鍵の口へは書かない。`PUSHED_FROM` がある値はどの口へも書かない。
 - **取り込んだ Topic の型は、subscribe 側の型検査でも publish 側として比べる**(後から subscribe を始めた Process が互換でなければつながらない)。取り込むときに、すでにつながっている subscribe 側と互換でなければ、その Topic は取り込まない(`topic_subscribe` を呼ばない)。
@@ -826,7 +826,7 @@ ros2-broker.md §7.7 の型記述サービスのように、起動の後で取�
 - ホストは知らせを受けたら、別のスレッドで `topic_imports` を読み直し、それまでの一覧で見ていない名前の Topic だけを §16.4 の取り込むの 2・3 と同じに取り込む(Topic を作り、型の登録所に載せ、`topic_subscribe`)。前に見た名前は、型が変わっていても取り込み直さない(取り込めなかった名前も試し直さない)。一覧から消えた名前の取り込みはやめない。
 - 起動の取り込み(§16.4 の取り込むの 1)より前に来た知らせは覚えておき、起動の取り込みの後に読み直す(取りこぼさないため)。`stop` の後の知らせは何もしない。
 - 古いホストとの組み合わせ: ホストの表の `struct_size` が `topic_imports_changed` を含まない(§16.10 より前の juiz)ときは、プラグインは呼ばない。プラグインは表の大きさを `handle` まで(`juiz_sdk::broker_cabi::BROKER_SERVER_HOST_BASE_SIZE`)と比べ、それより小さいときだけエラーにする(§16.9 の「古い表も読む」と同じ)。
-- グルー: プラグインは `ServerHost::topic_imports_changed()` を呼ぶ(ホストが口を持たなければ何もせずに false)。ホストの道具(`juiz_sdk::broker_cabi::host`)は `ServerHandler::topic_imports_changed` で知らせを受ける(既定は何もしない)。juiz_core は `ImportsWatch` で知らせを受け、`CabiTopicPort::reimport` で読み直す。
+- グルー: プラグインは `ServerHost::topic_imports_changed()` を呼ぶ(ホストが口を持たなければ何もせずに false)。ホストの道具(`juiz_core::cabi_host`(0.11 までは `juiz_sdk::broker_cabi::host`、#753))は `ServerHandler::topic_imports_changed` で知らせを受ける(既定は何もしない)。juiz_core は `ImportsWatch` で知らせを受け、`CabiTopicPort::reimport` で読み直す。
 - 試験: `tcptest` の `topic_loopback` に `delay_ms` を足した。起動の時点では `to` を一覧に入れず、その時間の後に足して知らせる(`brokers/tcp_test_broker/tests/broker/topic.rs` の `topics_added_later_are_imported`)。グルーの単体テストは `broker_cabi::topic_tests` の `imports_changed_reaches_the_host`・`old_host_table_has_no_imports_changed`。
 
 ### 16.11 画像を本体で渡す(ROS 2 ブローカー Step 7、#672)
@@ -1004,7 +1004,7 @@ pub trait ServiceExport: Send {}                                                
 ```
 
 - `export_broker_plugin!`・`define_broker_entry!` は、6 つの関数を常に表に入れる(`JuizBrokerEntry::with_service_port`)。`SERVICES` が false なら info に `"service"` を書かず、関数はエラーを返す。
-- ホスト側の道具は `juiz_sdk::broker_cabi::host` の `RunningServer::has_service_port`・`service_imports`・`service_open`・`service_export` と、ハンドル `ServiceClientHandle`(`call`・`close`)・`ServiceExportHandle`(`close`)。落とすと閉じる。`RunningServer` は作ったハンドルを覚えていて、落とされたとき(`server_stop` の前)に閉じていないものを閉じる。
+- ホスト側の道具は `juiz_core::cabi_host`(0.11 までは `juiz_sdk::broker_cabi::host`、#753) の `RunningServer::has_service_port`・`service_imports`・`service_open`・`service_export` と、ハンドル `ServiceClientHandle`(`call`・`close`)・`ServiceExportHandle`(`close`)。落とすと閉じる。`RunningServer` は作ったハンドルを覚えていて、落とされたとき(`server_stop` の前)に閉じていないものを閉じる。
 
 ### 17.7 決めたこと(Step 8、#673)
 

@@ -7,7 +7,7 @@ use crate::brokers::builtin_broker_factories::{
 };
 use crate::prelude::*;
 use juiz_sdk::anyhow::anyhow;
-use juiz_sdk::processes::ProcessBodyFunctionType;
+use crate::processes::ProcessBodyFunctionType;
 
 /// テスト用の System の組み立て。
 ///

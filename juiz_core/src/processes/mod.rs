@@ -5,8 +5,11 @@ pub(crate) use implementations::{
     ProcessFactoryImpl,
     PluginProcessFactory,
 };
-pub use juiz_sdk::processes::ProcessPtr;
-pub use juiz_sdk::processes::{Process, ProcessBodyFunctionTrait, ProcessBodyFunctionType};
+// Process のトレイトと ProcessPtr は 0.11 まで juiz_sdk::processes にあった (ホストだけが使うので移した、issue #753)
+mod process;
+mod process_ptr;
+pub use process::{Process, ProcessBodyFunctionTrait, ProcessBodyFunctionType};
+pub use process_ptr::ProcessPtr;
 pub use process_factory::{ProcessFactory, ProcessFactoryPtr};
 
 pub(crate) use implementations::{composite_invalid, CompositeBody, CompositeSlotMap};

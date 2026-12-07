@@ -2,8 +2,13 @@
 //!
 //!
 
+//! Rust ABI のプラグイン (`abi: rust`) と、ホストに直接リンクする定義が使う。C ABI の入口は [`crate::cabi`]。
+//!
+//! 0.12.0 から、Container の Factory は [`SharedContainer`] を返し、ContainerProcess の関数は
+//! [`SharedContainer`] を受け取る (ホストの `ContainerPtr` は juiz_core に移した、issue #753)。
+
 use crate::{
-    containers::{ContainerImpl, ContainerTypeInfo},
+    containers::{share_container, ContainerImpl, ContainerTypeInfo, SharedContainer},
     prelude::*,
 };
 use anyhow::anyhow;
@@ -23,7 +28,7 @@ pub fn process_factory(
 
 pub struct ContainerFactoryStruct(
     pub ContainerManifest,
-    pub Arc<dyn Fn(ContainerManifest, CapsuleMap) -> JuizResult<ContainerPtr> + 'static>,
+    pub Arc<dyn Fn(ContainerManifest, CapsuleMap) -> JuizResult<SharedContainer> + 'static>,
 );
 
 pub fn container_factory<T: 'static>(
@@ -35,18 +40,15 @@ pub fn container_factory<T: 'static>(
 
 pub fn bind_container_constructor<T: 'static>(
     function: impl Fn(CapsuleMap) -> JuizResult<Box<T>>,
-) -> impl Fn(ContainerManifest, CapsuleMap) -> JuizResult<ContainerPtr> {
-    move |cn: ContainerManifest, v: CapsuleMap| -> JuizResult<ContainerPtr> {
-        Ok(ContainerPtr::new(ContainerImpl::new(
-            cn.clone(),
-            function(v)?,
-        )?))
+) -> impl Fn(ContainerManifest, CapsuleMap) -> JuizResult<SharedContainer> {
+    move |cn: ContainerManifest, v: CapsuleMap| -> JuizResult<SharedContainer> {
+        Ok(share_container(ContainerImpl::new(cn.clone(), function(v)?)?))
     }
 }
 
 pub struct ContainerProcessFactoryStruct(
     pub ProcessManifest,
-    pub Arc<dyn Fn(ContainerPtr, CapsuleMap) -> JuizResult<Capsule> + 'static>,
+    pub Arc<dyn Fn(&SharedContainer, CapsuleMap) -> JuizResult<Capsule> + 'static>,
 );
 
 pub fn container_process_factory<T: 'static>(
@@ -76,9 +78,9 @@ pub fn container_process_factory_readonly<T: Sync + 'static>(
 
 fn bind_container_process_function_readonly<T: Sync + 'static>(
     function: impl Fn(&ContainerImpl<T>, CapsuleMap) -> JuizResult<Capsule>,
-) -> impl Fn(ContainerPtr, CapsuleMap) -> JuizResult<Capsule> {
-    move |container_ptr: ContainerPtr, capmap: CapsuleMap| -> JuizResult<Capsule> {
-        let container = container_ptr.lock()?;
+) -> impl Fn(&SharedContainer, CapsuleMap) -> JuizResult<Capsule> {
+    move |shared: &SharedContainer, capmap: CapsuleMap| -> JuizResult<Capsule> {
+        let container = shared.read().map_err(|_| lock_error())?;
         let cn = downcast_container_ref::<T>(&*container)?;
         let _readonly = crate::transformations::ReadonlyScope::enter(&cn.pose_handle());
         (function)(cn, capmap)
@@ -87,12 +89,18 @@ fn bind_container_process_function_readonly<T: Sync + 'static>(
 
 fn bind_container_process_function<T: 'static>(
     function: impl Fn(&mut ContainerImpl<T>, CapsuleMap) -> JuizResult<Capsule>,
-) -> impl Fn(ContainerPtr, CapsuleMap) -> JuizResult<Capsule> {
-    move |container_ptr: ContainerPtr, capmap: CapsuleMap| -> JuizResult<Capsule> {
-        let mut container = container_ptr.lock_mut()?;
+) -> impl Fn(&SharedContainer, CapsuleMap) -> JuizResult<Capsule> {
+    move |shared: &SharedContainer, capmap: CapsuleMap| -> JuizResult<Capsule> {
+        let mut container = shared.write().map_err(|_| lock_error())?;
         let cn = downcast_container_mut::<T>(&mut *container)?;
         (function)(cn, capmap)
     }
+}
+
+fn lock_error() -> anyhow::Error {
+    anyhow!(JuizError::ObjectLockError {
+        target: "SharedContainer".to_owned()
+    })
 }
 
 /// コンテナを ContainerImpl<T> にダウンキャストする。
@@ -148,36 +156,9 @@ fn downcast_container_ref<T: 'static>(container: &dyn Container) -> JuizResult<&
     Ok(unsafe { container.downcast_ref_unchecked::<ContainerImpl<T>>() })
 }
 
-pub struct ContainerStackFactoryStruct(
-    pub ContainerManifest,
-    pub Arc<dyn Fn(ContainerManifest, ContainerPtr) -> JuizResult<ContainerPtr> + 'static>,
-);
-
-pub fn container_stack_factory<T: 'static>(
-    manifest: ContainerManifest,
-    function: impl Fn(ContainerManifest, ContainerPtr) -> JuizResult<Box<T>> + 'static,
-) -> ContainerStackFactoryStruct {
-    ContainerStackFactoryStruct(
-        manifest,
-        Arc::new(bind_container_stack_constructor(function)),
-    )
-}
-
-pub fn bind_container_stack_constructor<T: 'static>(
-    function: impl Fn(ContainerManifest, ContainerPtr) -> JuizResult<Box<T>>,
-) -> impl Fn(ContainerManifest, ContainerPtr) -> JuizResult<ContainerPtr> {
-    move |cn: ContainerManifest, cp: ContainerPtr| -> JuizResult<ContainerPtr> {
-        Ok(ContainerPtr::new(ContainerImpl::new(
-            cn.clone(),
-            function(cn, cp)?,
-        )?))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processes::ProcessPtr;
     use std::fmt::{Debug, Display};
 
     /// 別のプラグインでビルドされたコンテナの代わり。中身は ContainerImpl<i64> で、
@@ -207,21 +188,6 @@ mod tests {
         }
         fn profile(&self) -> JuizResult<crate::manifests::ContainerProfile> {
             self.0.profile()
-        }
-        fn process(&self, name_or_id: &String) -> Option<ProcessPtr> {
-            self.0.process(name_or_id)
-        }
-        fn processes(&self) -> Vec<ProcessPtr> {
-            self.0.processes()
-        }
-        fn register_process(&mut self, p: ProcessPtr) -> JuizResult<ProcessPtr> {
-            self.0.register_process(p)
-        }
-        fn purge_process(&mut self, name_or_id: &String) -> JuizResult<()> {
-            self.0.purge_process(name_or_id)
-        }
-        fn clear(&mut self) -> JuizResult<()> {
-            self.0.clear()
         }
         fn pose_handle(&self) -> crate::transformations::ContainerPoseHandle {
             self.0.pose_handle()
@@ -292,21 +258,6 @@ mod tests {
         fn profile(&self) -> JuizResult<crate::manifests::ContainerProfile> {
             self.0.profile()
         }
-        fn process(&self, name_or_id: &String) -> Option<ProcessPtr> {
-            self.0.process(name_or_id)
-        }
-        fn processes(&self) -> Vec<ProcessPtr> {
-            self.0.processes()
-        }
-        fn register_process(&mut self, p: ProcessPtr) -> JuizResult<ProcessPtr> {
-            self.0.register_process(p)
-        }
-        fn purge_process(&mut self, name_or_id: &String) -> JuizResult<()> {
-            self.0.purge_process(name_or_id)
-        }
-        fn clear(&mut self) -> JuizResult<()> {
-            self.0.clear()
-        }
         fn pose_handle(&self) -> crate::transformations::ContainerPoseHandle {
             self.0.pose_handle()
         }
@@ -332,9 +283,9 @@ mod tests {
         let factory = container_process_factory::<i64>(ProcessManifest::new("p"), |_, _| {
             panic!("must not be called")
         });
-        let ptr = ContainerPtr::new(OwnContainer(
+        let shared = share_container(OwnContainer(
             ContainerImpl::new(ContainerManifest::new("i64").name("c1"), Box::new(1)).unwrap(),
         ));
-        assert!((factory.1)(ptr, CapsuleMap::new()).is_err());
+        assert!((factory.1)(&shared, CapsuleMap::new()).is_err());
     }
 }

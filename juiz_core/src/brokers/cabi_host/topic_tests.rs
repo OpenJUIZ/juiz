@@ -6,8 +6,8 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::host::{BrokerEntry, EchoHandler};
-use super::*;
+use super::{BrokerEntry, EchoHandler};
+use juiz_sdk::broker_cabi::*;
 use crate::prelude::*;
 
 struct MemTopicBroker;
@@ -139,7 +139,7 @@ impl ServerHandle for MemTopicServer {
     }
 }
 
-crate::define_broker_entry!(MemTopicBroker, fn memtopic_entry);
+juiz_sdk::define_broker_entry!(MemTopicBroker, fn memtopic_entry);
 
 fn entry() -> Arc<BrokerEntry> {
     unsafe { BrokerEntry::load(memtopic_entry, "memtopic (test)", None) }.unwrap()
@@ -333,8 +333,8 @@ struct CountingHandler {
     changed: std::sync::atomic::AtomicUsize,
 }
 
-impl super::host::ServerHandler for CountingHandler {
-    fn handle(&self, peer_addr: &str, request: &mut super::host::PluginReader<'_>, reply: super::host::PluginSender<'_>) -> i64 {
+impl super::ServerHandler for CountingHandler {
+    fn handle(&self, peer_addr: &str, request: &mut super::PluginReader<'_>, reply: super::PluginSender<'_>) -> i64 {
         self.echo.handle(peer_addr, request, reply)
     }
 

@@ -107,7 +107,7 @@ fn register_rust_factories(worker: &mut CoreWorker) -> JuizResult<()> {
     };
     let factories: Vec<(
         ProcessManifest,
-        juiz_sdk::processes::ProcessBodyFunctionType,
+        juiz_core::prelude::ProcessBodyFunctionType,
     )> = vec![
         (
             ProcessManifest::new("make_image")

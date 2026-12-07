@@ -69,7 +69,7 @@ fn register_factories(worker: &mut CoreWorker) -> JuizResult<()> {
         );
     store
         .containers
-        .register_factory("part", container_factory_create(manifest, constructor)?)?;
+        .register_factory("part", container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
     Ok(())
 }
 

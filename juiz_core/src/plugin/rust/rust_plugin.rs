@@ -15,7 +15,7 @@ use super::cabi_host::{self, CabiEntry};
 use crate::plugin::{open_library, Plugin};
 use juiz_sdk::cabi::{KIND_COMPONENT, KIND_CONTAINER, KIND_CONTAINER_PROCESS, KIND_PROCESS};
 use crate::{
-    containers::{container_factory_create, container_process_factory_create},
+    containers::{container_factory_from_struct, container_process_factory_from_struct},
     prelude::*,
 };
 
@@ -236,8 +236,7 @@ impl RustPlugin {
         self.check_build_info(symbol_name)?;
         unsafe {
             let symbol = self.load_symbol::<SymbolType>(symbol_name.as_bytes())?;
-            let ContainerFactoryStruct(manifest, factory_function) = (symbol)()?;
-            container_factory_create(manifest, factory_function)
+            container_factory_from_struct((symbol)()?)
         }
     }
 
@@ -257,8 +256,7 @@ impl RustPlugin {
         self.check_build_info(symbol_name)?;
         unsafe {
             let symbol = self.load_symbol::<SymbolType>(symbol_name.as_bytes())?;
-            let ContainerProcessFactoryStruct(manifest, factory_function) = (symbol)()?;
-            container_process_factory_create(manifest, factory_function)
+            container_process_factory_from_struct((symbol)()?)
         }
     }
 

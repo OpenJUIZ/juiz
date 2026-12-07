@@ -229,7 +229,7 @@ impl ContainerProcessRegistry {
         let p = pf
             .lock()?
             .create_container_process(container.clone(), manifest)?;
-        container.lock_mut()?.register_process(p.clone())?;
+        container.register_process(p.clone())?;
         let id = p.identifier().to_string();
         Ok(self.inner.register(&id, p)?.clone())
     }
@@ -245,7 +245,7 @@ impl ContainerProcessRegistry {
         // ContainerProcess は ProcessImpl として作られるので、所属する Container は
         // そのプロセスを登録している Container を登録所から探して求める (issue #17)
         if let Some(c) = containers.owner_of_process(&id_str) {
-            c.lock_mut()?.purge_process(&id_str)?;
+            c.purge_process(&id_str)?;
         }
         // 識別子の type_name は "<type_name>:<container_name>" の形なので、
         // ファクトリの検索にはプロファイルの type_name を使う

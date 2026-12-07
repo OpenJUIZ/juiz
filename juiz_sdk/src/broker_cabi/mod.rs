@@ -10,8 +10,7 @@
 //! - 境界の構造体 ([`JuizBrokerEntry`]・[`JuizFrameReader`]・[`JuizFrameWriter`] など、§3・§4) とエラーコード (§7.1)
 //! - プラグイン側のグルー ([`BrokerPlugin`]・[`ServerHandle`]・[`ClientHandle`] と [`export_broker_plugin!`]、§8)。
 //!   プラグインを書く人は trait を実装し、マクロ 1 つで入口 `broker_factory_cabi` を作る
-//! - ホスト側の道具 ([`host`])。表を読み、C の構造体を Rust の `Read` / `Write` にする。juiz_core はこれを使い、
-//!   フレームの処理だけを自分でする。試験用のループバックもここにある
+//! - ホスト側の道具は 0.12.0 から juiz_core (`juiz_core::cabi_host`) にある (issue #753)
 //!
 //! ```ignore
 //! use juiz_sdk::broker_cabi::{BrokerPlugin, ServerHandle, ClientHandle, ServerHost,
@@ -37,18 +36,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub use crate::cabi::{JuizBytes, JuizBytesSink};
 
-pub mod host;
 mod topic;
 pub use topic::{TopicDecl, TopicInfo, TopicPublisher, TopicSink, TopicSubscriber};
 mod service;
 pub use service::{ProcessInfo, ServiceArgument, ServiceClient, ServiceDecl, ServiceExport, ServiceHandler};
 
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod topic_tests;
-#[cfg(test)]
-mod service_tests;
 
 /// この juiz_sdk が作る入口の表の、ブローカーの ABI の版 (§9)。Rust プラグインの ABI の版とは別に数える
 pub const BROKER_ABI_VERSION: u32 = 1;

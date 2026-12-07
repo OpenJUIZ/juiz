@@ -8,6 +8,8 @@ mod container_proxy;
 
 use std::sync::Arc;
 
+use crate::containers::ContainerPtr;
+
 use container_factory_impl::{ContainerConstructor, ContainerFactoryImpl};
 pub use plugin_container_factory::PluginContainerFactory;
 pub use container_process_factory_impl::ContainerProcessFactoryImpl;
@@ -33,6 +35,32 @@ pub fn container_factory_create(
         manifest,
         constructor,
     )?))
+}
+
+/// Rust ABI のファクトリ ([`juiz_sdk::factory::container_factory`] が作るもの) から Factory を作る。
+/// 中身 ([`juiz_sdk::containers::SharedContainer`]) を [`ContainerPtr`] に包む (issue #753)
+pub fn container_factory_from_struct(
+    factory: juiz_sdk::factory::ContainerFactoryStruct,
+) -> JuizResult<ContainerFactoryPtr> {
+    let juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor) = factory;
+    container_factory_create(
+        manifest,
+        Arc::new(move |m: ContainerManifest, args: CapsuleMap| {
+            ContainerPtr::from_shared(constructor(m, args)?)
+        }),
+    )
+}
+
+/// Rust ABI のファクトリ ([`juiz_sdk::factory::container_process_factory`] が作るもの) から Factory を作る。
+/// 関数には [`ContainerPtr`] の中身を渡す (issue #753)
+pub fn container_process_factory_from_struct(
+    factory: juiz_sdk::factory::ContainerProcessFactoryStruct,
+) -> JuizResult<ContainerProcessFactoryPtr> {
+    let juiz_sdk::factory::ContainerProcessFactoryStruct(manifest, function) = factory;
+    container_process_factory_create(
+        manifest,
+        Arc::new(move |c: ContainerPtr, args: CapsuleMap| function(c.shared(), args)),
+    )
 }
 
 pub fn container_process_factory_create(

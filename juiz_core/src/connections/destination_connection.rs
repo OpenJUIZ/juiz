@@ -1,4 +1,4 @@
-use super::connection::Connection;
+use super::Connection;
 use crate::prelude::*;
 
 pub trait DestinationConnection: Connection {
