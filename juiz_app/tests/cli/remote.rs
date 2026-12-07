@@ -9,7 +9,6 @@
 use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::time::{Duration, Instant};
 
 const PORT: u16 = 8070;
 
@@ -89,13 +88,7 @@ impl Client {
 }
 
 fn wait_for(client: &Client, robot: &Daemon, id: &str) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !client.list("process", &[]).contains(id) {
-        if Instant::now() > deadline {
-            panic!("{id} did not appear. log:\n{}", robot.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    robot.wait_until(id, || client.list("process", &[]).contains(id));
 }
 
 #[test]

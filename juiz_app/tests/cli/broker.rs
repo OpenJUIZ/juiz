@@ -11,7 +11,6 @@
 use crate::common::{juiz, path_str, plugin_dir_str, plugin_file, temp_dir, Daemon};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 const PORT: u16 = 5447;
 
@@ -145,21 +144,10 @@ processes:
     // クライアントも conf なしで、-s tcptest://… の頭だけで置き場所から読む
     let host = format!("tcptest://127.0.0.1:{PORT}");
     let inc0 = format!("{host}/process/inc0::increment_process");
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let out = loop {
+    server.wait_until("process call over tcptest", || {
         let out = run(&["-s", &host, "process", "call", &inc0, r#"{"arg1": 2}"#, "-p"]);
-        if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("Value(3)") {
-            break out;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "process call did not succeed: {}\nserver log:\n{}",
-            text(&out),
-            server.log_text()
-        );
-        std::thread::sleep(Duration::from_millis(500));
-    };
-    let _ = out;
+        out.status.success() && String::from_utf8_lossy(&out.stdout).contains("Value(3)")
+    });
     let log = server.log_text();
     assert!(
         log.contains("BrokerFactory(type_name=tcptest) (installed juiz_tcp_test_broker 0.1.0, C ABI) Loaded"),

@@ -12,7 +12,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::common::{juiz, path_str, temp_dir, Daemon};
 use juiz_core::prelude::*;
@@ -41,14 +41,8 @@ fn spawn(dir: &Path, ipc_dir: &Path, conf: &Path, log: &str) -> Daemon {
     Daemon::spawn_command(cmd, dir.join(log))
 }
 
-fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !f() {
-        if Instant::now() > deadline {
-            panic!("timed out waiting for {what}");
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
+fn wait_until(what: &str, f: impl FnMut() -> bool) {
+    super::common::wait_until(what, Duration::from_secs(30), f)
 }
 
 /// HTTP/1.0 の GET で JSON を取る

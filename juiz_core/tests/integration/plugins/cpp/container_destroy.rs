@@ -19,6 +19,7 @@ fn plugin_file() -> std::path::PathBuf {
 fn system_manifest() -> Value {
     jvalue!({
         "name": "cpp_container_destroy_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "container_factories": {
                 "destroy_check_container_cpp": { "language": "c++", "path": "../target" }

@@ -5,26 +5,33 @@
 //! 送り元が IPv6 のときのブローカー名の書き換えは、単体テスト (brokers::crud::master_broker_name) で確かめる。
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use reqwest::blocking::Client;
 
-const PORT: i64 = 8106;
+/// HTTP のクライアントと、つなぐ先のポート
+struct Http {
+    client: Client,
+    port: u16,
+}
+
+impl Http {
+    fn url(&self, path: &str) -> String {
+        format!("http://localhost:{}{path}", self.port)
+    }
+}
 
 fn system_manifest() -> Value {
     jvalue!({
         "name": "http_bad_input_test",
         "option": {
-            "http_broker": { "start": true, "port": PORT },
+            "http_broker": { "start": true, "port": 0 },
         },
     })
 }
 
-fn url(path: &str) -> String {
-    format!("http://localhost:{PORT}{path}")
-}
-
 /// エラーの応答 (500) で、本体の message に `expected` が含まれる
-fn patch_expect_error(c: &Client, path: &str, body: Value, expected: &str) -> JuizResult<()> {
-    let res = c.patch(url(path)).json(&body).send()?;
+fn patch_expect_error(c: &Http, path: &str, body: Value, expected: &str) -> JuizResult<()> {
+    let res = c.client.patch(c.url(path)).json(&body).send()?;
     assert_eq!(res.status(), reqwest::StatusCode::INTERNAL_SERVER_ERROR, "{path} {body}");
     let body: Value = res.json()?;
     let message = body["message"].as_str().expect("message");
@@ -33,8 +40,8 @@ fn patch_expect_error(c: &Client, path: &str, body: Value, expected: &str) -> Ju
 }
 
 /// サーバーが生きていて、ふつうの要求に答える
-fn assert_alive(c: &Client) -> JuizResult<()> {
-    let res = c.get(url("/api/system/uuid")).send()?;
+fn assert_alive(c: &Http) -> JuizResult<()> {
+    let res = c.client.get(c.url("/api/system/uuid")).send()?;
     assert!(res.status().is_success(), "{:?}", res.status());
     Ok(())
 }
@@ -42,13 +49,17 @@ fn assert_alive(c: &Client) -> JuizResult<()> {
 #[test]
 fn http_bad_requests_return_errors_without_panic() -> JuizResult<()> {
     crate::common::logger::init();
-    let own = format!("localhost:{PORT}");
     System::new(system_manifest())?
         .setup()?
-        .run_and_do_once(|_system| {
-            let c = Client::builder()
-                .timeout(std::time::Duration::from_secs(10))
-                .build()?;
+        .run_and_do_once(|system| {
+            let port = system.http_port()?;
+            let own = format!("localhost:{port}");
+            let c = Http {
+                client: Client::builder()
+                    .timeout(std::time::Duration::from_secs(10))
+                    .build()?,
+                port,
+            };
             let mastersystem = "/api/system/add_mastersystem";
             // 引数 profile が無い
             patch_expect_error(&c, mastersystem, jvalue!({}), "'profile'")?;
@@ -90,7 +101,7 @@ fn http_bad_requests_return_errors_without_panic() -> JuizResult<()> {
             patch_expect_error(&c, "/api/system/add_subsystem", jvalue!({"profile": 1}), "not object")?;
             assert_alive(&c)?;
             // つながっている System は増えていない
-            let res: Value = c.get(url("/api/system/profile")).send()?.json()?;
+            let res: Value = c.client.get(c.url("/api/system/profile")).send()?.json()?;
             assert_eq!(res["mastersystem"], jvalue!([]), "{res}");
             assert_eq!(res["subsystems"], jvalue!([]), "{res}");
             Ok(())

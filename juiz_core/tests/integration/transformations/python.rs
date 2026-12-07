@@ -41,6 +41,7 @@ fn conf() -> Value {
     jvalue!({
         "name": "python_transformations_test",
         "option": {
+            "http_broker": { "start": false },
             "pythonpath": ["../../../bindings/pyjuiz"]
         },
         "plugins": {

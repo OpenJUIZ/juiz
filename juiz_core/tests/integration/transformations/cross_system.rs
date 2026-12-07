@@ -6,9 +6,10 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use juiz_core::prelude::*;
+use juiz_core::testing;
 use juiz_core::transformations::api_types::PoseStateQuery;
 use juiz_core::transformations::TransformationsPtr;
 use juiz_sdk::geometry::{Pose, Quaternion, Vector3};
@@ -149,15 +150,9 @@ impl Drop for Sys {
     }
 }
 
-fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if f() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    panic!("timed out waiting for: {what}");
+/// S1・S2 の間は周期 100Hz で取り込むので、5 秒あれば足りる
+fn wait_until(what: &str, f: impl FnMut() -> bool) {
+    testing::wait_until(what, Duration::from_secs(5), f)
 }
 
 fn init() {
@@ -267,8 +262,9 @@ fn example_a_source_is_container_and_follows_updates() -> JuizResult<()> {
 
     // 変わらなければ PoseState の版番号も変わらない (版番号で省く、§19.4)
     let v0 = arm.pose_handle().entry(&map_remote)?.unwrap().version;
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(arm.pose_handle().entry(&map_remote)?.unwrap().version, v0);
+    testing::assert_stays("version of the replica is unchanged", Duration::from_millis(100), || {
+        arm.pose_handle().entry(&map_remote).unwrap().unwrap().version == v0
+    });
 
     // S1 で動かすと S2 に届く
     let tid = transform_identifier(
@@ -378,11 +374,9 @@ fn cycle_is_not_imported() -> JuizResult<()> {
     s2.start()?;
     wait_until("S2 imports map", || odom.pose("map").is_ok());
     // S1 が S2 から取り込むのは S1 自身の map の値だけなので、写しは作らない
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(
-        s1.reg().anchor_list()?,
-        vec!["core://core/container/map::static_anchor".to_owned()]
-    );
+    testing::assert_stays("S1 has no replica", Duration::from_millis(100), || {
+        s1.reg().anchor_list().unwrap() == vec!["core://core/container/map::static_anchor".to_owned()]
+    });
     let e = error_text(x.pose("map"));
     assert!(e.contains("NoCommonAnchorError"), "{e}");
     let tid = transform_identifier(
@@ -502,16 +496,9 @@ fn replica_tree_breaking_the_rule_is_not_made() -> JuizResult<()> {
     s2.start()?;
     // 取り込みは P' ごとに別々に当てはまるので、一部だけの間も B' が一瞬でも作られないこと (#437)。
     // start の直後から 1 秒間 (取り込み 100 回分) 見続ける
-    let begin = std::time::Instant::now();
-    let (mut checks, mut seen) = (0u32, 0u32);
-    while begin.elapsed() < Duration::from_secs(1) {
-        checks += 1;
-        if !s2.reg().anchor_list()?.is_empty() {
-            seen += 1;
-        }
-        std::thread::sleep(Duration::from_micros(200));
-    }
-    assert_eq!(seen, 0, "replica Anchor was seen {seen} times in {checks} checks");
+    testing::assert_stays("no replica Anchor in S2", Duration::from_secs(1), || {
+        s2.reg().anchor_list().unwrap().is_empty()
+    });
     assert!(c.pose("map").is_err());
 
     // 片方を消せば作れる (木の形が変われば検査し直す)

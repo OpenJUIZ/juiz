@@ -14,6 +14,7 @@ fn skip_without_zig_examples() -> bool {
 fn system_manifest() -> Value {
     jvalue!({
         "name": "zig_plugin_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "process_factories": {
                 "increment_process_zig": { "language": "zig", "path": "../target" },
@@ -234,6 +235,7 @@ fn zig_plugin_not_found_shows_build_hint() -> JuizResult<()> {
     crate::common::logger::init();
     let manifest = jvalue!({
         "name": "zig_plugin_not_found_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "process_factories": {
                 "no_such_process_zig": { "language": "zig", "path": "../target" }

@@ -9,7 +9,6 @@
 //! プラグイン (talker, listener) は scripts/test.sh で ../target/debug にビルドされている前提。
 
 use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
-use std::time::{Duration, Instant};
 
 const LISTENER_PORT: u16 = 8086;
 const TALKER_PORT: u16 = 8087;
@@ -44,13 +43,7 @@ fn run_ok_with(conf: &str, args: &[&str]) -> String {
 }
 
 fn wait_for(conf: &str, server: &str, id: &str, daemon: &Daemon) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !run_ok_with(conf, &["-s", server, "process", "list"]).contains(id) {
-        if Instant::now() > deadline {
-            panic!("{id} did not appear. log:\n{}", daemon.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    daemon.wait_until(id, || run_ok_with(conf, &["-s", server, "process", "list"]).contains(id));
 }
 
 #[test]

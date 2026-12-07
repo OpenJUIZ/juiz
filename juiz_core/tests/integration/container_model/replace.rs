@@ -11,9 +11,8 @@ use std::sync::{Arc, RwLock};
 use base64::Engine;
 use juiz_core::models::{sha256_hex, ContainerModelData};
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 
-const PORT: i64 = 8053;
-const MASTER_PORT: i64 = 8054;
 
 fn glb_bytes(payload_len: usize) -> Vec<u8> {
     let mut v = b"glTF".to_vec();
@@ -30,10 +29,10 @@ fn b64(data: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(data)
 }
 
-fn manifest(port: i64) -> Value {
+fn manifest() -> Value {
     jvalue!({
         "name": "container_model_replace_test",
-        "option": { "http_broker": { "start": true, "port": port }, "model": { "max_bytes": 4096 } },
+        "option": { "http_broker": { "start": true, "port": 0 }, "model": { "max_bytes": 4096 } },
         "containers": [
             { "type_name": "static_anchor", "name": "gripper0" },
             { "type_name": "static_anchor", "name": "cloud0" },
@@ -234,19 +233,20 @@ fn check_handle(system: &System) -> JuizResult<()> {
 #[test]
 fn container_model_replace() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(manifest(PORT))?
+    System::new(manifest())?
         .setup()?
         .run_and_do_once(|system| {
+            let port = system.http_port()? as i64;
             {
                 let cb = system.core_broker().lock()?;
                 check_proxy(&*cb, "core")?;
             }
             for kind in ["local", "http"] {
-                let bp = proxy(system, kind, PORT)?;
+                let bp = proxy(system, kind, port)?;
                 let bp = juiz_borrow(&bp)?;
                 check_proxy(&*bp, kind)?;
             }
-            check_http(PORT)?;
+            check_http(port)?;
             check_handle(system)?;
             Ok(())
         })
@@ -258,11 +258,13 @@ fn container_model_replace_of_subsystem() -> JuizResult<()> {
     crate::common::logger::init();
     let master = jvalue!({
         "name": "container_model_replace_master",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
     });
-    let mut sub = manifest(MASTER_PORT);
+    let mut sub = manifest();
     sub["name"] = jvalue!("container_model_replace_sub");
     System::new(master)?.setup()?.run_and_do_once(|master| {
+        let master_port = master.http_port()?;
+        sub["mastersystem"] = master.mastersystem_conf()?;
         System::new(sub.clone())?.setup()?.run_and_do_once(|_sub| {
             let ids = master.core_broker().lock()?.container_list(true, None)?;
             let remote = ids
@@ -285,7 +287,7 @@ fn container_model_replace_of_subsystem() -> JuizResult<()> {
             let glb2 = glb_bytes(250);
             let r = client()?
                 .patch(format!(
-                    "http://localhost:{MASTER_PORT}/api/container/set_model"
+                    "http://localhost:{master_port}/api/container/set_model"
                 ))
                 .query(&[("identifier", remote.as_str())])
                 .json(&jvalue!({"model": {"data": b64(&glb2), "format": "glb"}}))
@@ -293,7 +295,7 @@ fn container_model_replace_of_subsystem() -> JuizResult<()> {
             assert_eq!(r.status(), 200);
             let r = client()?
                 .get(format!(
-                    "http://localhost:{MASTER_PORT}/api/container/model"
+                    "http://localhost:{master_port}/api/container/model"
                 ))
                 .query(&[("identifier", remote.as_str())])
                 .send()?;
@@ -313,6 +315,7 @@ fn builtin_frame_container() -> JuizResult<()> {
     crate::common::logger::init();
     let conf = jvalue!({
         "name": "frame_test",
+        "option": { "http_broker": { "start": false } },
         "containers": [
             { "type_name": "static_anchor", "name": "base_link" },
             { "type_name": "frame", "name": "head", "namespace": "arm" },
@@ -345,6 +348,7 @@ fn builtin_frame_container() -> JuizResult<()> {
     // ContainerProcess は付けられない
     let conf = jvalue!({
         "name": "frame_test_processes",
+        "option": { "http_broker": { "start": false } },
         "containers": [
             { "type_name": "frame", "name": "f", "processes": [ { "type_name": "x", "name": "y" } ] },
         ],

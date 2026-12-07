@@ -14,6 +14,7 @@ fn system_manifest() -> Value {
     jvalue!({
         "name": "python_plugin_test",
         "option": {
+            "http_broker": { "start": false },
             "pythonpath": ["../../../bindings/pyjuiz"]
         },
         "plugins": {
@@ -152,7 +153,7 @@ fn python_plugin_load_errors() -> JuizResult<()> {
     ] {
         let manifest = jvalue!({
             "name": "python_plugin_error_test",
-            "option": { "pythonpath": ["../../../bindings/pyjuiz"] },
+            "option": { "http_broker": { "start": false }, "pythonpath": ["../../../bindings/pyjuiz"] },
             "plugins": plugins.clone(),
         });
         let result = System::new(manifest).and_then(|s| s.setup());

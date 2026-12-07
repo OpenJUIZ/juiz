@@ -16,9 +16,9 @@
 //! map から見た base0 は (1, 0.1, 0.3))。
 //! プラグイン (example_container, tcp_test_broker) は scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
+use crate::common::{path_str, plugin_dir_str, run, temp_dir, wait_ok, Daemon};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const S1_HTTP: u16 = 8091;
 const S1_TCPTEST: u16 = 5031;
@@ -116,21 +116,18 @@ impl Client {
 
     /// 出力が `ok` を満たすまで (最長 30 秒) 繰り返す
     fn wait_for(&self, port: u16, args: &[&str], ok: impl Fn(&str) -> bool) -> String {
-        let deadline = Instant::now() + Duration::from_secs(30);
         let server = host(port);
         let mut all = vec!["-f", path_str(&self.conf), "-s", &server];
         all.extend_from_slice(args);
-        loop {
-            // 起動を待つ間は失敗してもよい
+        // 起動を待つ間は失敗してもよい
+        wait_ok(&format!("{args:?} on {port}"), Duration::from_secs(30), || {
             let out = String::from_utf8_lossy(&run(&all).stdout).into_owned();
             if ok(&out) {
-                return out;
+                Ok(out)
+            } else {
+                Err(format!("did not get the expected output. last output:\n{out}"))
             }
-            if Instant::now() > deadline {
-                panic!("{args:?} on {port} did not get the expected output. last output:\n{out}");
-            }
-            std::thread::sleep(Duration::from_millis(300));
-        }
+        })
     }
 }
 

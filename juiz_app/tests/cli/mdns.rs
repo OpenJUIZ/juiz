@@ -9,8 +9,6 @@
 //! ポートは 8170〜8171。
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
-
 use super::common::{juiz, path_str, temp_dir, Daemon};
 
 const PORT: u16 = 8170;
@@ -67,17 +65,12 @@ fn advertised_juiz_is_found_by_name_on_the_lan() {
             .output()
             .unwrap()
     };
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let url = loop {
+    let url = d.wait_for("found on the LAN", || {
         let o = out(&["name", "resolve", "robot9/lan_sys"]);
-        if o.status.success() {
-            break String::from_utf8_lossy(&o.stdout).trim().to_owned();
-        }
-        if Instant::now() > deadline {
-            panic!("not found on the LAN: {o:?}\n{}", d.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    };
+        o.status
+            .success()
+            .then(|| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    });
     assert!(url.starts_with("http://"), "{url}");
     assert!(url.ends_with(&format!(":{PORT}")), "{url}");
     assert!(

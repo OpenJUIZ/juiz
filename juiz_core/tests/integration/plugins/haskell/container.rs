@@ -44,6 +44,7 @@ fn skip_without_haskell_examples() -> bool {
 fn system_manifest() -> Value {
     jvalue!({
         "name": "haskell_container_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "container_factories": {
                 "example_container_hs": {

@@ -15,6 +15,7 @@
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_core::telemetry::opentelemetry::trace::{SpanId, SpanKind, TraceId};
 use juiz_core::telemetry::opentelemetry_sdk::error::OTelSdkResult;
 use juiz_core::telemetry::opentelemetry_sdk::trace::{
@@ -24,8 +25,6 @@ use juiz_sdk::process_identifier::ProcessIdentifier;
 
 use crate::brokers::broker_api::find_process;
 
-const PORT_A: i64 = 8073;
-const PORT_B: i64 = 8074;
 
 /// provider は大域なので、OTel の統合テスト (http_telemetry・ipc_telemetry) は 1 つずつ動かす
 pub(crate) static OTEL_SERIAL: Mutex<()> = Mutex::new(());
@@ -127,16 +126,19 @@ fn two_systems_over_http_make_one_trace() -> JuizResult<()> {
         .build();
     juiz_core::telemetry::install_tracer_provider(provider.clone());
 
-    let result = System::new(manifest("otel_http_a", PORT_A))?
+    let mut port_a = 0;
+    let result = System::new(manifest("otel_http_a", 0))?
         .setup()?
         .run_and_do_once(|a| {
+            port_a = a.http_port()?;
+            let port_a = port_a;
             register(a, "otel_http_remote", "o13remote", remote_body)?;
-            System::new(manifest("otel_http_b", PORT_B))?
+            System::new(manifest("otel_http_b", 0))?
                 .setup()?
                 .run_and_do_once(|b| {
                     let proxy = b.core_broker().lock()?.worker().broker_proxy(
                         "http",
-                        format!("localhost:{PORT_A}").as_str(),
+                        format!("localhost:{port_a}").as_str(),
                         true,
                     )?;
                     let ids = juiz_borrow(&proxy)?.process_list(false, None)?;
@@ -152,7 +154,7 @@ fn two_systems_over_http_make_one_trace() -> JuizResult<()> {
                     let client = reqwest::blocking::Client::new();
                     let id_str: String = id.clone().into();
                     let res = client
-                        .patch(format!("http://127.0.0.1:{PORT_A}/api/process/call"))
+                        .patch(format!("http://127.0.0.1:{port_a}/api/process/call"))
                         .query(&[("identifier", id_str.as_str())])
                         .header(
                             "traceparent",
@@ -186,7 +188,7 @@ fn two_systems_over_http_make_one_trace() -> JuizResult<()> {
     assert_eq!(attr(client, "server.address").as_deref(), Some("localhost"));
     assert_eq!(
         attr(client, "server.port").as_deref(),
-        Some(PORT_A.to_string().as_str())
+        Some(port_a.to_string().as_str())
     );
     for s in [client, server] {
         assert_eq!(attr(s, "rpc.system.name").as_deref(), Some("juiz"));

@@ -7,7 +7,6 @@
 
 use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 const PORT: u16 = 8072;
 
@@ -83,8 +82,7 @@ fn transformations_subcommands() {
     };
     std::fs::write(&client.conf, "name: client\n").unwrap();
     let mut robot = Daemon::spawn(&["-f", path_str(&robot_conf), "-d"], dir.join("robot.log"));
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
+    robot.wait_until("juiz to start", || {
         let out = run(&[
             "-f",
             path_str(&client.conf),
@@ -93,14 +91,8 @@ fn transformations_subcommands() {
             "anchor",
             "list",
         ]);
-        if String::from_utf8_lossy(&out.stdout).contains("map::static_anchor") {
-            break;
-        }
-        if Instant::now() > deadline {
-            panic!("juiz did not start. log:\n{}", robot.log_text());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+        String::from_utf8_lossy(&out.stdout).contains("map::static_anchor")
+    });
 
     // 読む
     let p = json_of(&client.run(&["container", "pose", "c1", "--reference", "map"]));

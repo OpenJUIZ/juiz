@@ -13,6 +13,7 @@ use juiz_core::prelude::*;
 fn system_manifest() -> Value {
     jvalue!({
         "name": "cpp_value_types_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "process_factories": {
                 "value_types_process_cpp": { "language": "c++", "path": "../target" }

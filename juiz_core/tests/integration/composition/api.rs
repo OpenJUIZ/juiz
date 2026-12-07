@@ -9,14 +9,14 @@
 use std::sync::{Arc, RwLock};
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::{manifests::CompositeManifest, process_identifier::ProcessIdentifier};
 
-const PORT: i64 = 8021;
 
 fn system_manifest() -> Value {
     jvalue!({
         "name": "composite_api_test",
-        "option": { "http_broker": { "start": true, "port": PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
         "plugins": {
             "process_factories": {
                 "increment_process": { "path": "../target/debug" }
@@ -82,12 +82,7 @@ fn error_text<T: std::fmt::Debug>(r: JuizResult<T>) -> String {
 }
 
 fn http_proxy(system: &mut System) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
-    let host = format!("localhost:{PORT}");
-    system
-        .core_broker()
-        .lock()?
-        .worker()
-        .broker_proxy("http", host.as_str(), true)
+    system.http_proxy()
 }
 
 /// Composite の Factory を作り、一覧・profile に出て、インスタンスを作って呼べる
@@ -118,8 +113,9 @@ fn check_create_and_use(system: &mut System, bp: &mut dyn BrokerProxy) -> JuizRe
     );
 
     // HTTP の JSON でも読める
+    let port = system.http_port()?;
     let names: Value =
-        reqwest::blocking::get(format!("http://localhost:{PORT}/api/composite/list"))?.json()?;
+        reqwest::blocking::get(format!("http://localhost:{port}/api/composite/list"))?.json()?;
     assert_eq!(names, jvalue!(["inc_four", "inc_twice"]));
     Ok(())
 }

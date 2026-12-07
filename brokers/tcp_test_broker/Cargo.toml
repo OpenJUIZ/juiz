@@ -26,6 +26,6 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 # テストだけ。プラグイン自身は juiz_core を使わない
-juiz_core = { workspace = true }
+juiz_core = { workspace = true, features = ["testing"] }
 juiz_broker_suite = { path = "../broker_suite" }
 reqwest = { workspace = true }

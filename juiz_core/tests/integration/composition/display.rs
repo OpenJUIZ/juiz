@@ -8,16 +8,15 @@
 //! 仕様は docs/spec/composition.md の §5.4・§8.2。
 //! プラグイン (increment_process、example_container とその ContainerProcess) は ../target/debug から読む。
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::process_identifier::ProcessIdentifier;
 
 use crate::common;
 
-const PORT: i64 = 8019;
-
 fn system_manifest() -> Value {
     jvalue!({
         "name": "composite_display_test",
-        "option": { "http_broker": { "start": true, "port": PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
         "plugins": {
             "process_factories": {
                 "increment_process": { "path": "../target/debug" }
@@ -101,11 +100,11 @@ fn int_of(c: JuizResult<CapsulePtr>) -> i64 {
         .unwrap()
 }
 
-fn http_get(path: &str, identifier: Option<&str>) -> JuizResult<Value> {
+fn http_get(port: u16, path: &str, identifier: Option<&str>) -> JuizResult<Value> {
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()?;
-    let mut req = client.get(format!("http://localhost:{PORT}/api/{path}"));
+    let mut req = client.get(format!("http://localhost:{port}/api/{path}"));
     if let Some(id) = identifier {
         req = req.query(&[("identifier", id)]);
     }
@@ -115,8 +114,9 @@ fn http_get(path: &str, identifier: Option<&str>) -> JuizResult<Value> {
 }
 
 /// 管理画面が読む HTTP の JSON に composition と slots が出る
-fn check_http_json() -> JuizResult<()> {
+fn check_http_json(port: u16) -> JuizResult<()> {
     let p = http_get(
+        port,
         "process/profile",
         Some("core://core/process/traced0::inc_twice"),
     )?;
@@ -124,6 +124,7 @@ fn check_http_json() -> JuizResult<()> {
     assert_eq!(p["composition"]["containers"], jvalue!({}), "{p}");
 
     let cp = http_get(
+        port,
         "container_process/profile",
         Some("core://core/container_process/chain0::add_chain:cc0"),
     )?;
@@ -146,16 +147,17 @@ fn check_http_json() -> JuizResult<()> {
     );
 
     let cc = http_get(
+        port,
         "container/profile",
         Some("core://core/container/cc0::composite_container"),
     )?;
     assert_eq!(cc["slots"], jvalue!({ "a": CA, "b": CB }), "{cc}");
     // 普通の Container と Process には出さない
-    let ca = http_get("container/profile", Some(CA))?;
+    let ca = http_get(port, "container/profile", Some(CA))?;
     assert!(ca.get("slots").is_none(), "{ca}");
 
     // 管理画面は system/profile?recursive=true の core_store から読む
-    let sys = http_get("system/profile?recursive=true", None)?;
+    let sys = http_get(port, "system/profile?recursive=true", None)?;
     let store = &sys["core_store"];
     let find = |list: &str, name: &str| -> Value {
         store[list]
@@ -180,7 +182,7 @@ fn check_http_json() -> JuizResult<()> {
 
 /// HTTP の BrokerProxy でも型に読み込んだ profile に composition と slots が残る
 fn check_http_broker_proxy(system: &mut System) -> JuizResult<()> {
-    let host = format!("localhost:{PORT}");
+    let host = format!("localhost:{}", system.http_port()?);
     let proxy = system
         .core_broker()
         .lock()?
@@ -212,8 +214,9 @@ fn check_http_broker_proxy(system: &mut System) -> JuizResult<()> {
 
 /// CoreWorker が返す ContainerProxy の profile は相手のブローカーから取る(以前は todo! で落ちていた)
 fn check_container_proxy_profile(system: &mut System) -> JuizResult<()> {
+    let port = system.http_port()?;
     let cc0: ContainerIdentifier =
-        format!("http://localhost:{PORT}/container/cc0::composite_container").try_into()?;
+        format!("http://localhost:{port}/container/cc0::composite_container").try_into()?;
     let container = system
         .core_broker()
         .lock_mut()?
@@ -260,7 +263,7 @@ fn composite_structure_is_visible_from_outside() -> JuizResult<()> {
         .setup()?
         .run_and_do_once(|system| {
             check_trace(system)?;
-            check_http_json()?;
+            check_http_json(system.http_port()?)?;
             check_http_broker_proxy(system)?;
             check_container_proxy_profile(system)?;
             Ok(())

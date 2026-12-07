@@ -11,9 +11,8 @@ use crate::brokers::broker_api;
 
 use broker_api::*;
 use juiz_core::prelude::*;
+use juiz_core::testing::{wait_until, SystemTestExt, TIMEOUT};
 use juiz_sdk::{manifests::CompositeManifest, process_identifier::ProcessIdentifier};
-
-const PORT: i64 = 8025;
 
 fn args(name: &str, v: i64) -> CapsuleMap {
     vec![(name, jvalue!(v))].into()
@@ -28,11 +27,7 @@ fn local_proxy(system: &System) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
 }
 
 fn http_proxy(system: &System) -> JuizResult<Arc<RwLock<dyn BrokerProxy>>> {
-    system.core_broker().lock()?.worker().broker_proxy(
-        "http",
-        format!("localhost:{PORT}").as_str(),
-        true,
-    )
+    system.http_proxy()
 }
 
 fn check_system(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
@@ -93,19 +88,13 @@ fn check_ec_start_stop(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
         .map(|v| v.as_str().unwrap().to_owned())
         .find(|id| id.contains("timer0"))
         .expect("timer0 not listed");
-    let wait_for = |bp: &mut dyn BrokerProxy, expected: &str| -> JuizResult<bool> {
-        for _ in 0..200 {
-            if bp.ec_get_state(&id)? == jvalue!(expected) {
-                return Ok(true);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        Ok(false)
+    let wait_for = |bp: &mut dyn BrokerProxy, expected: &str| {
+        wait_until(expected, TIMEOUT, || bp.ec_get_state(&id).unwrap() == jvalue!(expected))
     };
     bp.ec_start(&id)?;
-    assert!(wait_for(bp, "STARTED")?);
+    wait_for(bp, "STARTED");
     bp.ec_stop(&id)?;
-    assert!(wait_for(bp, "STOPPED")?);
+    wait_for(bp, "STOPPED");
     Ok(())
 }
 
@@ -423,7 +412,7 @@ fn check_process_proxy(bp: Arc<RwLock<dyn BrokerProxy>>) -> JuizResult<()> {
 #[test]
 fn local_broker_proxy_api_with_rust_and_python_plugins() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(system_manifest("local_broker_proxy_test", PORT))?
+    System::new(system_manifest("local_broker_proxy_test", 0))?
         .setup()?
         .run_and_do_once(|system| {
             let proxy = local_proxy(system)?;

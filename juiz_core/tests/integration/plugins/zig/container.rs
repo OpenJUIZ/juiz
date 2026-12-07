@@ -16,6 +16,7 @@ const EXAMPLES: [&str; 4] = [
 fn system_manifest() -> Value {
     jvalue!({
         "name": "zig_container_test",
+        "option": { "http_broker": { "start": false } },
         "plugins": {
             "container_factories": {
                 "example_container_zig": {

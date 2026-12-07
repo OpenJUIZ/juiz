@@ -6,6 +6,7 @@
 #![cfg(feature = "webui")]
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 
 fn system_manifest(port: i64, http_broker: Value) -> Value {
     let mut opt = http_broker;
@@ -28,17 +29,17 @@ fn client() -> JuizResult<reqwest::blocking::Client> {
 #[test]
 fn webui_is_served_at_ui() -> JuizResult<()> {
     crate::common::logger::init();
-    const PORT: i64 = 8016;
-    System::new(system_manifest(PORT, jvalue!({})))?
+    System::new(system_manifest(0, jvalue!({})))?
         .setup()?
-        .run_and_do_once(|_system| {
+        .run_and_do_once(|system| {
+            let port = system.http_port()?;
             let c = client()?;
             // /ui は /ui/ に付け直す(画面は相対パスで部品を読む)
-            let res = c.get(format!("http://localhost:{PORT}/ui")).send()?;
+            let res = c.get(format!("http://localhost:{port}/ui")).send()?;
             assert!(res.status().is_redirection(), "{:?}", res.status());
             assert_eq!(res.headers()["location"], "/ui/");
 
-            let res = c.get(format!("http://localhost:{PORT}/ui/")).send()?;
+            let res = c.get(format!("http://localhost:{port}/ui/")).send()?;
             assert!(res.status().is_success(), "{:?}", res.status());
             assert!(res.headers()["content-type"]
                 .to_str()?
@@ -46,13 +47,13 @@ fn webui_is_served_at_ui() -> JuizResult<()> {
             assert!(res.text()?.contains("juiz 管理画面"));
 
             let res = c
-                .get(format!("http://localhost:{PORT}/ui/no_such_file.js"))
+                .get(format!("http://localhost:{port}/ui/no_such_file.js"))
                 .send()?;
             assert_eq!(res.status(), reqwest::StatusCode::NOT_FOUND);
 
             // API はそのまま
             let res = c
-                .get(format!("http://localhost:{PORT}/api/system/profile"))
+                .get(format!("http://localhost:{port}/api/system/profile"))
                 .send()?;
             assert!(res.status().is_success(), "{:?}", res.status());
             Ok(())
@@ -62,12 +63,12 @@ fn webui_is_served_at_ui() -> JuizResult<()> {
 #[test]
 fn webui_can_be_disabled() -> JuizResult<()> {
     crate::common::logger::init();
-    const PORT: i64 = 8017;
-    System::new(system_manifest(PORT, jvalue!({ "webui": false })))?
+    System::new(system_manifest(0, jvalue!({ "webui": false })))?
         .setup()?
-        .run_and_do_once(|_system| {
+        .run_and_do_once(|system| {
+            let port = system.http_port()?;
             let res = client()?
-                .get(format!("http://localhost:{PORT}/ui/"))
+                .get(format!("http://localhost:{port}/ui/"))
                 .send()?;
             assert_eq!(res.status(), reqwest::StatusCode::NOT_FOUND);
             Ok(())
@@ -77,17 +78,17 @@ fn webui_can_be_disabled() -> JuizResult<()> {
 #[test]
 fn static_filepaths_overrides_webui() -> JuizResult<()> {
     crate::common::logger::init();
-    const PORT: i64 = 8018;
     let dir = std::env::temp_dir().join(format!("juiz_webui_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("index.html"), "static_filepaths の画面")?;
     let manifest = system_manifest(
-        PORT,
+        0,
         jvalue!({ "static_filepaths": { "/ui": dir.to_str().unwrap() } }),
     );
-    let result = System::new(manifest)?.setup()?.run_and_do_once(|_system| {
+    let result = System::new(manifest)?.setup()?.run_and_do_once(|system| {
+            let port = system.http_port()?;
         let res = client()?
-            .get(format!("http://localhost:{PORT}/ui/"))
+            .get(format!("http://localhost:{port}/ui/"))
             .send()?;
         assert!(res.status().is_success(), "{:?}", res.status());
         assert_eq!(res.text()?, "static_filepaths の画面");

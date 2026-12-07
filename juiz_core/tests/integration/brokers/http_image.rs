@@ -6,12 +6,11 @@
 //! - Topic の push で画像を送れる
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 use juiz_sdk::image::{ImageBuffer, Rgb};
 
 use crate::brokers::broker_api::find_process;
 
-const PORT: i64 = 8061;
-const LIMITED_PORT: i64 = 8062;
 
 /// PNG がほとんど縮まない (生とほぼ同じ大きさになる) 画像
 fn noise_image(width: u32, height: u32) -> DynamicImage {
@@ -61,15 +60,11 @@ fn manifest(name: &str, port: i64, max_body_bytes: Option<u64>) -> Value {
 #[test]
 fn http_broker_proxy_sends_large_image_argument() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(manifest("http_image_test", PORT, None))?
+    System::new(manifest("http_image_test", 0, None))?
         .setup()?
         .run_and_do_once(|system| {
             let sink = setup(system)?;
-            let proxy = system.core_broker().lock()?.worker().broker_proxy(
-                "http",
-                format!("localhost:{PORT}").as_str(),
-                true,
-            )?;
+            let proxy = system.http_proxy()?;
             let bp = juiz_borrow(&proxy)?;
             let ids = bp.process_list(false, None)?;
             let sum0 = find_process(&ids, "sum0").clone();
@@ -96,15 +91,12 @@ fn http_broker_proxy_sends_large_image_argument() -> JuizResult<()> {
 #[test]
 fn http_broker_rejects_too_large_body_without_panic() -> JuizResult<()> {
     crate::common::logger::init();
-    System::new(manifest("http_image_limit_test", LIMITED_PORT, Some(1 << 20)))?
+    System::new(manifest("http_image_limit_test", 0, Some(1 << 20)))?
         .setup()?
         .run_and_do_once(|system| {
             setup(system)?;
-            let proxy = system.core_broker().lock()?.worker().broker_proxy(
-                "http",
-                format!("localhost:{LIMITED_PORT}").as_str(),
-                true,
-            )?;
+            let port = system.http_port()?;
+            let proxy = system.http_proxy()?;
             let bp = juiz_borrow(&proxy)?;
             let ids = bp.process_list(false, None)?;
             let sum0 = find_process(&ids, "sum0").clone();
@@ -120,7 +112,7 @@ fn http_broker_rejects_too_large_body_without_panic() -> JuizResult<()> {
             // 壊れた multipart は 400
             let client = reqwest::blocking::Client::new();
             let res = client
-                .put(format!("http://127.0.0.1:{LIMITED_PORT}/api/process/call"))
+                .put(format!("http://127.0.0.1:{port}/api/process/call"))
                 .query(&[("identifier", sum0.to_string())])
                 .header("Content-Type", "multipart/form-data; boundary=xyz")
                 .body("--xyz\r\nContent-Disposition: form-data; name=\"img\"\r\nContent-Type: image/png\r\n\r\nnot a png\r\n--xyz--\r\n")

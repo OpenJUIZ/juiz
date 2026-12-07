@@ -3,7 +3,8 @@
 //! プラグイン (increment_process) は scripts/test.sh で ../target/debug にビルドされている前提。
 //! 違う rustc でビルドしたことにした increment_process (../target/fake-rustc/debug) も scripts/test.sh が作る (#330)。
 
-use crate::common::{juiz, path_str, plugin_file, temp_dir, Daemon};
+use crate::common::{juiz, path_str, plugin_file, temp_dir, try_wait_until, Daemon, STARTUP};
+use juiz_core::testing::assert_stays;
 use std::io::Read;
 use std::path::Path;
 
@@ -379,20 +380,14 @@ fn wait_profile(
     name: &str,
     ok: impl Fn(&juiz_sdk::serde_json::Value) -> bool,
 ) -> juiz_sdk::serde_json::Value {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
-        if let Some(p) = ipc_profile(name) {
-            if ok(&p) {
-                return p;
-            }
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "ipc://{name} did not become ready: {:?}",
-            ipc_profile(name)
-        );
-        std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut last = None;
+    if !try_wait_until(STARTUP, || {
+        last = ipc_profile(name);
+        last.as_ref().is_some_and(&ok)
+    }) {
+        panic!("ipc://{name} did not become ready: {last:?}");
     }
+    last.unwrap()
 }
 
 /// 基礎を install して名前で起動し、depends を持つアプリが ipc でつながる (issue #286、§8・§10)
@@ -636,8 +631,7 @@ fn run_http_broker_flags() {
     // 立たないことは、起動してしばらく待ってもポートが開かず、バインドの記録も無いことで見る
     let assert_closed = |d: &Daemon| {
         d.wait_log("Running ");
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        assert!(!open(), "port {port} is open");
+        assert_stays(&format!("port {port} stays closed"), std::time::Duration::from_secs(2), || !open());
         let text = d.log_text();
         assert!(!text.contains(&bound), "{text}");
     };
@@ -1108,7 +1102,8 @@ fn run_stops_on_sighup() {
         .args(["run", "--no-prompt", path_str(&pkg)]);
     let mut d = Daemon::spawn_command(cmd, dir.join("hup.log"));
     d.wait_log("HTTP broker: http://127.0.0.1:8625/");
-    // 合図を受ける準備(wait_for_signal)ができるまで少し待つ
+    // 合図を受ける準備(wait_for_signal)ができるまで少し待つ。準備ができたことは外から見えないので、
+    // ここだけは決まった時間を待つ (#750)
     std::thread::sleep(std::time::Duration::from_millis(1000));
     assert!(d.stop_with("HUP"), "{}", d.log_text());
     let _ = std::fs::remove_dir_all(&dir);

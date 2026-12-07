@@ -14,8 +14,8 @@ use std::sync::{Arc, RwLock};
 
 use juiz_core::models::{sha256_hex, ContainerModelData};
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 
-const PORT: i64 = 8067;
 
 /// テスト用の一時ディレクトリ (conf の親ディレクトリにする)
 struct TempDir(PathBuf);
@@ -67,10 +67,10 @@ fn model_files(dir: &TempDir) {
     dir.write("models/floor.sdf", SDF.as_bytes());
 }
 
-fn manifest(port: i64) -> Value {
+fn manifest() -> Value {
     jvalue!({
         "name": "container_model_test",
-        "option": { "http_broker": { "start": true, "port": port } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
         "containers": [
             { "type_name": "static_anchor", "name": "pantilt0", "model": { "path": "models/pantilt.glb" } },
             {
@@ -408,22 +408,23 @@ fn container_model_api() -> JuizResult<()> {
     crate::common::logger::init();
     let dir = TempDir::new("container_model_api");
     model_files(&dir);
-    Ok(System::new(manifest(PORT))?
+    Ok(System::new(manifest())?
         .set_working_dir(&dir.0)
         .setup()?
         .run_and_do_once(|system| {
+            let port = system.http_port()? as i64;
             {
                 let cb = system.core_broker().lock()?;
                 check_proxy(&*cb, "core")?;
             }
             for kind in ["local", "http"] {
-                let proxy = proxy(system, kind, PORT)?;
+                let proxy = proxy(system, kind, port)?;
                 let bp = juiz_borrow(&proxy)?;
                 check_proxy(&*bp, kind)?;
             }
-            check_http_raw(&dir, PORT)?;
-            check_create_rejects_model(system, PORT)?;
-            check_types(PORT)?;
+            check_http_raw(&dir, port)?;
+            check_create_rejects_model(system, port)?;
+            check_types(port)?;
             Ok(())
         })
         .expect("Error in System::run_and_do()"))
@@ -489,17 +490,17 @@ fn container_model_conf_errors() -> JuizResult<()> {
 #[test]
 fn container_model_of_subsystem() -> JuizResult<()> {
     crate::common::logger::init();
-    const MASTER_PORT: i64 = 8068;
     let dir = TempDir::new("container_model_sub");
     model_files(&dir);
     let master = jvalue!({
         "name": "container_model_master",
-        "option": { "http_broker": { "start": true, "port": MASTER_PORT } },
+        "option": { "http_broker": { "start": true, "port": 0 } },
     });
-    let mut sub = manifest(MASTER_PORT);
+    let mut sub = manifest();
     sub["name"] = jvalue!("container_model_sub");
     System::new(master)?.setup()?.run_and_do_once(|master| {
-        // 同じポートを指定すると次のポートで待ち受け、先の juiz のサブシステムとして登録される
+        let master_port = master.http_port()?;
+        sub["mastersystem"] = master.mastersystem_conf()?;
         System::new(sub.clone())?
             .set_working_dir(&dir.0)
             .setup()?
@@ -521,7 +522,7 @@ fn container_model_of_subsystem() -> JuizResult<()> {
                 }
                 // 親の HTTP からは生のバイト列
                 let r = client()?
-                    .get(format!("http://localhost:{MASTER_PORT}/api/container/model"))
+                    .get(format!("http://localhost:{master_port}/api/container/model"))
                     .query(&[("identifier", remote.as_str())])
                     .send()?;
                 assert_eq!(r.status(), 200);
@@ -529,7 +530,7 @@ fn container_model_of_subsystem() -> JuizResult<()> {
                 assert_eq!(r.headers()["content-type"], "model/gltf-binary");
                 assert_eq!(r.bytes()?.to_vec(), glb);
                 let v: Value = client()?
-                    .get(format!("http://localhost:{MASTER_PORT}/api/container/model_info"))
+                    .get(format!("http://localhost:{master_port}/api/container/model_info"))
                     .query(&[("identifier", remote.as_str())])
                     .send()?
                     .json()?;

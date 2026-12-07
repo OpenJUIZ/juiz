@@ -1564,6 +1564,7 @@ dependencies = [
  "home",
  "interprocess",
  "juiz_broker_suite",
+ "juiz_core",
  "juiz_sdk",
  "juiz_std_types",
  "juiz_webui",

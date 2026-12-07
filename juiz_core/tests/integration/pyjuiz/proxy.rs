@@ -9,13 +9,13 @@ use crate::brokers::broker_api;
 
 use broker_api::*;
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 
-const PORT: i64 = 8014;
 
 #[test]
 fn pyjuiz_proxy_over_http_broker() -> JuizResult<()> {
     crate::common::logger::init();
-    let mut manifest = system_manifest("pyjuiz_proxy_test", PORT);
+    let mut manifest = system_manifest("pyjuiz_proxy_test", 0);
     let model = write_model_file("pyjuiz_proxy_test");
     manifest["containers"][0]["model"] = jvalue!({ "path": model.to_string_lossy(), "scale": 0.001 });
     manifest["processes"].as_array_mut().unwrap().push(jvalue!(
@@ -29,13 +29,14 @@ fn pyjuiz_proxy_over_http_broker() -> JuizResult<()> {
     ));
     System::new(manifest)?
         .setup()?
-        .run_and_do_once(|_system| {
+        .run_and_do_once(|system| {
+            let port = system.http_port()?;
             let python = std::env::var("PYO3_PYTHON").unwrap_or_else(|_| "python3".to_owned());
             let output = std::process::Command::new(python)
                 .current_dir("../bindings/pyjuiz")
                 .env("PYTHONPATH", ".")
                 .arg("test/system/proxy_test.py")
-                .arg(PORT.to_string())
+                .arg(port.to_string())
                 .arg(&model)
                 .output()?;
             assert!(

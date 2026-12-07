@@ -4,7 +4,15 @@ use juiz_core::prelude::*;
 use juiz_sdk::process_identifier::ProcessIdentifier;
 use uuid::Uuid;
 
+/// 同じポートを指定して使用中の相手を親にする (adopt_master) ことそのものを確かめるので、ポート 0 にはできない
 const MASTER_PORT: i64 = 8020;
+
+/// このファイルのテストは同じポートの取り合いを使うので、テストを並列に走らせても 1 つずつ動かす (#750)
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn system_manifest() -> Value {
     jvalue!({
@@ -46,6 +54,7 @@ fn subsystems(master: &System) -> JuizResult<Vec<Value>> {
 #[test]
 fn restarted_subsystem_replaces_old_one() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     System::new(system_manifest())?
         .setup()?
         .run_and_do_once(|master| {
@@ -76,6 +85,7 @@ fn restarted_subsystem_replaces_old_one() -> JuizResult<()> {
 #[test]
 fn stopped_subsystem_is_removed_from_master() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     System::new(publisher_manifest())?
         .setup()?
         .run_and_do_once(|master| {
@@ -146,6 +156,7 @@ fn num_topic_subscriber_subsystems(system: &System) -> JuizResult<usize> {
 #[test]
 fn topic_subscriber_subsystem_is_not_duplicated() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     System::new(publisher_manifest())?
         .setup()?
         .run_and_do_once(|master| {
@@ -178,6 +189,7 @@ fn topic_subscriber_subsystem_is_not_duplicated() -> JuizResult<()> {
 #[test]
 fn stopped_subscriber_subsystem_is_dropped_from_topic() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     System::new(publisher_manifest())?
         .setup()?
         .run_and_do_once(|master| {
@@ -220,6 +232,7 @@ fn stopped_subscriber_subsystem_is_dropped_from_topic() -> JuizResult<()> {
 #[test]
 fn recursive_profile_has_subsystem_contents() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     System::new(system_manifest())?
         .setup()?
         .run_and_do_once(|master| {
@@ -259,6 +272,7 @@ fn int_of(c: JuizResult<CapsulePtr>) -> i64 {
 #[test]
 fn namespaced_topic_over_subsystem() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let mut publisher = publisher_manifest();
     publisher["namespace"] = jvalue!("robot1");
     publisher["processes"] = jvalue!([
@@ -363,6 +377,7 @@ fn check_stopped_app_is_removed_from_base(base: Value, app: Value) -> JuizResult
 #[test]
 fn stopped_app_is_removed_from_base_http() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let mut app = subscriber_manifest();
     app["subsystems"] =
         jvalue!([{ "type_name": "http", "name": format!("127.0.0.1:{MASTER_PORT}") }]);
@@ -373,6 +388,7 @@ fn stopped_app_is_removed_from_base_http() -> JuizResult<()> {
 #[test]
 fn stopped_app_is_removed_from_base_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let base_ipc = format!("subsystem_test_base-{}", std::process::id());
     let app_ipc = format!("subsystem_test_app-{}", std::process::id());
     let mut base = publisher_manifest();
@@ -421,6 +437,7 @@ fn check_topic_over_subsystem_cycle(b: Value, mut c: Value, mut a: Value) -> Jui
 #[test]
 fn topic_over_subsystem_cycle_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let pid = std::process::id();
     let ipc = |n: &str| format!("subsystem_cycle_{n}-{pid}");
     let ipc_system = |n: &str, subs: &[&str]| -> Value {
@@ -446,6 +463,7 @@ fn topic_over_subsystem_cycle_ipc() -> JuizResult<()> {
 #[test]
 fn topic_over_subsystem_cycle_http() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let http_system = |port: i64, subs: &[i64]| -> Value {
         let mut m = subsystem_manifest();
         m["option"]["http_broker"]["port"] = jvalue!(port);
@@ -495,6 +513,7 @@ fn master_names(system: &System) -> JuizResult<Vec<String>> {
 #[test]
 fn topic_over_star_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let b = ipc_system("subsystem_star", "b", &[]);
     let mut a = ipc_system("subsystem_star", "a", &["b"]);
     let mut c = ipc_system("subsystem_star", "c", &["b"]);
@@ -554,6 +573,7 @@ fn transform_over_star_ipc() -> JuizResult<()> {
     use juiz_sdk::manifests::TransformManifest;
     struct Part {}
     crate::common::logger::init();
+    let _serial = serial();
     let b_conf = ipc_system("subsystem_star_tf", "b", &[]);
     let b_ipc = b_conf["brokers"][0]["name"].as_str().unwrap().to_owned();
     System::new(b_conf)?.setup()?.run_and_do_once(|b| {
@@ -613,6 +633,7 @@ fn restarted_app_recreates_its_transform_ipc() -> JuizResult<()> {
     use juiz_sdk::manifests::TransformManifest;
     struct Part {}
     crate::common::logger::init();
+    let _serial = serial();
     let b_conf = ipc_system("subsystem_restart_tf", "b", &[]);
     let b_ipc = b_conf["brokers"][0]["name"].as_str().unwrap().to_owned();
     let destination = format!("ipc://{b_ipc}/container/base0::part");
@@ -687,6 +708,7 @@ fn restarted_app_recreates_its_transform_ipc() -> JuizResult<()> {
 #[test]
 fn recursive_list_over_two_levels_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let b = ipc_system("subsystem_tree", "b", &[]);
     let c = ipc_system("subsystem_tree", "c", &["b"]);
     let a = ipc_system("subsystem_tree", "a", &["c"]);
@@ -741,6 +763,7 @@ fn check_walks_all(systems: &[&System], count: usize) -> JuizResult<()> {
 #[test]
 fn recursive_walk_over_mastersystems_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let b = ipc_system("subsystem_walk_star", "b", &[]);
     let a = ipc_system("subsystem_walk_star", "a", &["b"]);
     let c = ipc_system("subsystem_walk_star", "c", &["b"]);
@@ -773,6 +796,7 @@ fn recursive_walk_over_mastersystems_ipc() -> JuizResult<()> {
 #[test]
 fn recursive_walk_over_mutual_subsystems_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let b = ipc_system("subsystem_walk_ring", "b", &[]);
     let a = ipc_system("subsystem_walk_ring", "a", &["b"]);
     let c = ipc_system("subsystem_walk_ring", "c", &["a"]);
@@ -800,6 +824,7 @@ fn recursive_walk_over_mutual_subsystems_ipc() -> JuizResult<()> {
 #[test]
 fn recursive_walk_over_ring_of_four_ipc() -> JuizResult<()> {
     crate::common::logger::init();
+    let _serial = serial();
     let d = ipc_system("subsystem_walk_ring4", "d", &[]);
     let c = ipc_system("subsystem_walk_ring4", "c", &["d"]);
     let b = ipc_system("subsystem_walk_ring4", "b", &["c"]);

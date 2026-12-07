@@ -5,8 +5,8 @@
 //! Rust の例が cargo build で ../target/debug にビルドされている前提。
 
 use juiz_core::prelude::*;
+use juiz_core::testing::SystemTestExt;
 
-const PORT: i64 = 8015;
 const ALLOWED_ORIGIN: &str = "http://localhost:5173";
 
 fn system_manifest() -> Value {
@@ -15,7 +15,7 @@ fn system_manifest() -> Value {
         "option": {
             "http_broker": {
                 "start": true,
-                "port": PORT,
+                "port": 0,
                 "cors_allow_origins": [ALLOWED_ORIGIN]
             }
         },
@@ -50,23 +50,25 @@ fn system_manifest() -> Value {
 
 struct Api {
     client: reqwest::blocking::Client,
+    port: u16,
 }
 
 impl Api {
-    fn new() -> JuizResult<Self> {
+    fn new(port: u16) -> JuizResult<Self> {
         Ok(Self {
+            port,
             client: reqwest::blocking::Client::builder()
                 .timeout(std::time::Duration::from_secs(10))
                 .build()?,
         })
     }
 
-    fn url(path: &str) -> String {
-        format!("http://localhost:{PORT}/api/{path}")
+    fn url(&self, path: &str) -> String {
+        format!("http://localhost:{}/api/{path}", self.port)
     }
 
     fn get(&self, path: &str) -> JuizResult<Value> {
-        let res = self.client.get(Self::url(path)).send()?;
+        let res = self.client.get(self.url(path)).send()?;
         assert!(res.status().is_success(), "{path}: {:?}", res.text());
         Ok(res.json()?)
     }
@@ -74,7 +76,7 @@ impl Api {
     fn profile(&self, class_name: &str, identifier: &str) -> JuizResult<Value> {
         let res = self
             .client
-            .get(Self::url(&format!("{class_name}/profile")))
+            .get(self.url(&format!("{class_name}/profile")))
             .query(&[("identifier", identifier)])
             .send()?;
         assert!(
@@ -150,7 +152,7 @@ fn check_argument_values(api: &Api) -> JuizResult<()> {
     let id = "core://core/container_process/c0inc::example_container_increment:c0";
     let res = api
         .client
-        .patch(Api::url("container_process/p_apply"))
+        .patch(api.url("container_process/p_apply"))
         .query(&[("identifier", id)])
         .json(&jvalue!({"arg_name": "arg1", "value": 7}))
         .send()?;
@@ -164,6 +166,7 @@ fn check_argument_values(api: &Api) -> JuizResult<()> {
 
 /// process / container / container_process / any_process の list は、どれも HTTP ブローカーを指す識別子を返す
 fn check_list_broker_names(api: &Api) -> JuizResult<()> {
+    let port = api.port;
     for (path, count) in [
         ("process/list", 2),
         ("container/list", 1),
@@ -177,18 +180,18 @@ fn check_list_broker_names(api: &Api) -> JuizResult<()> {
             assert_eq!(id["broker_type_name"], jvalue!("http"), "{path}: {id}");
             assert_eq!(
                 id["broker_name"],
-                jvalue!(format!("localhost:{PORT}")),
+                jvalue!(format!("localhost:{port}")),
                 "{path}: {id}"
             );
         }
     }
     // any_process/profile は Process と ContainerProcess のどちらも引ける
-    let id = format!("http://localhost:{PORT}/container_process/c0get::example_container_get:c0");
+    let id = format!("http://localhost:{port}/container_process/c0get::example_container_get:c0");
     assert_eq!(
         api.profile("any_process", &id)?["name"],
         jvalue!("c0get")
     );
-    let id = format!("http://localhost:{PORT}/process/pub0::increment_process");
+    let id = format!("http://localhost:{port}/process/pub0::increment_process");
     assert_eq!(
         api.profile("any_process", &id)?["name"],
         jvalue!("pub0")
@@ -217,7 +220,7 @@ fn check_cors(api: &Api) -> JuizResult<()> {
     let allow_origin = |origin: &str| -> JuizResult<Option<String>> {
         let res = api
             .client
-            .get(Api::url("process/list"))
+            .get(api.url("process/list"))
             .header("Origin", origin)
             .send()?;
         Ok(res
@@ -234,7 +237,7 @@ fn check_cors(api: &Api) -> JuizResult<()> {
     // ブラウザが PATCH の前に送る問い合わせ (preflight) にも答える
     let res = api
         .client
-        .request(reqwest::Method::OPTIONS, Api::url("process/p_apply"))
+        .request(reqwest::Method::OPTIONS, api.url("process/p_apply"))
         .header("Origin", ALLOWED_ORIGIN)
         .header("Access-Control-Request-Method", "PATCH")
         .header("Access-Control-Request-Headers", "content-type")
@@ -252,8 +255,8 @@ fn viewer_api_returns_identifiers_values_and_cors() -> JuizResult<()> {
     crate::common::logger::init();
     System::new(system_manifest())?
         .setup()?
-        .run_and_do_once(|_system| {
-            let api = Api::new()?;
+        .run_and_do_once(|system| {
+            let api = Api::new(system.http_port()?)?;
             check_profile_identifiers(&api)?;
             check_argument_values(&api)?;
             check_list_broker_names(&api)?;

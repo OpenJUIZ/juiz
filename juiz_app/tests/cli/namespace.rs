@@ -10,7 +10,7 @@ use assert_cmd::prelude::*;
 use predicates::prelude::*;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::time::{Duration, Instant};
+use crate::common::{try_wait_until, STARTUP};
 
 const MASTER_PORT: u16 = 8050;
 const SUB_PORT: u16 = 8051;
@@ -107,13 +107,9 @@ fn process_list(client: &Path, extra: &[&str]) -> String {
 }
 
 fn wait_for(client: &Path, id: &str, log: &str) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !process_list(client, &[]).contains(id) {
-        if Instant::now() > deadline {
-            let log = std::fs::read_to_string(client.with_file_name(log)).unwrap_or_default();
-            panic!("{id} did not appear. log:\n{log}");
-        }
-        std::thread::sleep(Duration::from_millis(500));
+    if !try_wait_until(STARTUP, || process_list(client, &[]).contains(id)) {
+        let log = std::fs::read_to_string(client.with_file_name(log)).unwrap_or_default();
+        panic!("{id} did not appear. log:\n{log}");
     }
 }
 
