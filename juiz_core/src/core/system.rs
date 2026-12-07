@@ -135,6 +135,18 @@ impl System {
         })
     }
 
+    /// 型にした conf から System を作る (issue #754)。[`Self::new`] に [`SystemConfig::to_value`] を渡すのと同じ
+    pub fn from_config(config: &SystemConfig) -> JuizResult<System> {
+        System::new(config.to_value()?)
+    }
+
+    /// 今の conf (`${HOME}` の置き換え・ホームの conf との合成・サブシステムの追加の後) を型にして返す。
+    /// 形の違う項目があればエラー
+    pub fn config(&self) -> JuizResult<SystemConfig> {
+        let manifest = self.core_broker().lock()?.worker().manifest();
+        SystemConfig::try_from(&manifest).context("reading the conf of the System as SystemConfig")
+    }
+
     pub fn set_spin_callback(&mut self, cb: Box<SpinCallbackFunctionType>) -> () {
         self.spin_callback = Some(cb);
     }
@@ -825,8 +837,8 @@ impl System {
                     continue;
                 };
                 log::trace!("ec_list for proxy ()");
-                for v in get_array(&walk::with_via(&via, || juiz_borrow(proxy)?.ec_list(recursive))?)?.iter() {
-                    local_ecs.push(v.clone());
+                for id in walk::with_via(&via, || juiz_borrow(proxy)?.ec_list(recursive))? {
+                    local_ecs.push(Value::from(id));
                 }
             }
         }

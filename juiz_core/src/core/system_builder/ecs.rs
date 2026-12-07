@@ -79,25 +79,24 @@ fn setup_builtin_ec_factory(
 pub(super) fn setup_ecs(system: &mut System, manifest: &Value) -> JuizResult<()> {
     log::trace!("system_builder::setup_ecs({manifest}) called");
     for p in get_array(manifest)?.iter() {
+        // conf の EC には name が要る (無ければこれまでどおりエラー)
         let name = obj_get_str(p, "name")?;
-        let type_name = obj_get_str(p, "type_name")?;
+        let config = ExecutionContextConfig::try_from(p)?;
+        let type_name = config.manifest.type_name.as_str();
         log::debug!("ExecutionContext ({:}:{:}) Creating...", name, type_name);
         let ec = system
             .core_broker()
             .lock_mut()?
             .worker_mut()
-            .create_ec(p.clone())?;
+            .create_ec(&config.manifest)?;
         log::info!("ExecutionContext ({:}:{:}) Created", name, type_name);
         juiz_lock(&ec)?.on_load(system);
-        match obj_get(p, "bind") {
-            Err(_) => {}
-            Ok(binds_obj) => {
-                log::trace!("start bind setup for {binds_obj}");
-                for b in get_array(binds_obj)?.iter() {
-                    setup_ec_bind(system, Arc::clone(&ec), b)?;
-                }
+        if let Some(bind) = config.bind.as_ref() {
+            log::trace!("start bind setup for {bind:?}");
+            for b in bind.iter() {
+                setup_ec_bind(system, Arc::clone(&ec), b)?;
             }
-        };
+        }
     }
     Ok(())
 }

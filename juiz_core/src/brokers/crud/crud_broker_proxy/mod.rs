@@ -8,6 +8,7 @@ use std::{
 
 use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
 use juiz_sdk::manifests::{PoseListenerManifest, TransformManifest};
+use crate::transformations::api_types::{AnchorUpdated, PoseListenerProfile, TransformProfile, TransformTreeNode};
 use juiz_sdk::{
     anyhow::anyhow,
     identifier::ConnectionIdentifier,
@@ -842,8 +843,8 @@ impl BrokerBrokerProxy for CRUDBrokerProxyAdapter {
 }
 
 impl ExecutionContextBrokerProxy for CRUDBrokerProxyAdapter {
-    fn ec_list(&self, recursive: bool) -> JuizResult<Value> {
-        log::trace!("CRUDBrokerProxyHolder::container_list() called");
+    fn ec_list(&self, recursive: bool) -> JuizResult<Vec<Identifier>> {
+        log::trace!("CRUDBrokerProxyHolder::ec_list() called");
         // 通ってきた System も送る (issue #559)
         let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
             .into_iter()
@@ -854,48 +855,47 @@ impl ExecutionContextBrokerProxy for CRUDBrokerProxyAdapter {
                 message: format!("CRUDBrokerProxy.ec_list() error. result must be array."),
             })?
             .into_iter()
-            .map(|v| self.convert_identifier_name(v))
-            .collect::<JuizResult<Value>>()
+            .map(|v| Ok(serde_json::from_value(self.convert_identifier_name(v)?)?))
+            .collect::<JuizResult<Vec<Identifier>>>()
     }
 
-    fn ec_profile(&self, id: &Identifier) -> JuizResult<Value> {
+    fn ec_profile(&self, id: &Identifier) -> JuizResult<ExecutionContextProfile> {
         capsule_value(
             self.modify_profile(
                 self.read_profile(&api::EC_PROFILE, param(&[("identifier", id)]))?,
             )?,
-        )
+        )?
+        .try_into()
     }
 
-    fn ec_get_state(&self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.send_read(&api::EC_GET_STATE, param(&[("identifier", id)]))?)
+    fn ec_get_state(&self, id: &Identifier) -> JuizResult<ExecutionContextState> {
+        Ok(serde_json::from_value(capsule_value(
+            self.send_read(&api::EC_GET_STATE, param(&[("identifier", id)]))?,
+        )?)?)
     }
 
-    fn ec_start(&mut self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.send_update(
-            &api::EC_START,
-            CapsuleMap::new(),
-            param(&[("identifier", id)]),
-        )?)
+    fn ec_start(&mut self, id: &Identifier) -> JuizResult<()> {
+        self.send_update(&api::EC_START, CapsuleMap::new(), param(&[("identifier", id)]))?;
+        Ok(())
     }
 
-    fn ec_stop(&mut self, id: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.send_update(
-            &api::EC_STOP,
-            CapsuleMap::new(),
-            param(&[("identifier", id)]),
-        )?)
+    fn ec_stop(&mut self, id: &Identifier) -> JuizResult<()> {
+        self.send_update(&api::EC_STOP, CapsuleMap::new(), param(&[("identifier", id)]))?;
+        Ok(())
     }
 
-    fn ec_create(&mut self, manifest: &Value) -> JuizResult<Value> {
+    fn ec_create(&mut self, manifest: &ExecutionContextManifest) -> JuizResult<ExecutionContextProfile> {
         capsule_value(self.send_create(
             &api::EC_CREATE,
-            jvalue!({"__manifest__": manifest}),
+            jvalue!({"__manifest__": Value::try_from(manifest)?}),
             HashMap::new(),
-        )?)
+        )?)?
+        .try_into()
     }
 
-    fn ec_destroy(&mut self, identifier: &Identifier) -> JuizResult<Value> {
-        capsule_value(self.send_delete(&api::EC_DESTROY, param(&[("identifier", identifier)]))?)
+    fn ec_destroy(&mut self, identifier: &Identifier) -> JuizResult<ExecutionContextProfile> {
+        capsule_value(self.send_delete(&api::EC_DESTROY, param(&[("identifier", identifier)]))?)?
+            .try_into()
     }
 }
 
@@ -1184,19 +1184,21 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyAdapter {
         &self,
         identifier: &str,
         source_system: Option<&str>,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         capsule_value(self.read_profile(
             &api::TRANSFORM_PROFILE,
             param(&system_pairs(identifier, "source_system", source_system)),
-        )?)
+        )?)?
+        .try_into()
     }
 
-    fn transform_create(&self, manifest: &TransformManifest) -> JuizResult<Value> {
+    fn transform_create(&self, manifest: &TransformManifest) -> JuizResult<TransformProfile> {
         capsule_value(self.send_create(
             &api::TRANSFORM_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             HashMap::new(),
-        )?)
+        )?)?
+        .try_into()
     }
 
     fn transform_update_from_system(
@@ -1205,7 +1207,7 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyAdapter {
         source_system: Option<&str>,
         translation: Option<Vector3>,
         rotation: Option<Quaternion>,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         let mut args = CapsuleMap::new();
         if let Some(t) = translation {
             args.insert("translation".to_owned(), serde_json::to_value(t)?.into());
@@ -1217,18 +1219,20 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyAdapter {
             &api::TRANSFORM_UPDATE,
             args,
             param(&system_pairs(identifier, "source_system", source_system)),
-        )?)
+        )?)?
+        .try_into()
     }
 
     fn transform_destroy_from_system(
         &self,
         identifier: &str,
         source_system: Option<&str>,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         capsule_value(self.send_delete(
             &api::TRANSFORM_DESTROY,
             param(&system_pairs(identifier, "source_system", source_system)),
-        )?)
+        )?)?
+        .try_into()
     }
 
     fn anchor_list(&self) -> JuizResult<Vec<String>> {
@@ -1236,16 +1240,18 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyAdapter {
         Ok(serde_json::from_value(v)?)
     }
 
-    fn anchor_update(&self, identifier: &str) -> JuizResult<Value> {
+    fn anchor_update(&self, identifier: &str) -> JuizResult<AnchorUpdated> {
         capsule_value(self.send_update(
             &api::ANCHOR_UPDATE,
             CapsuleMap::new(),
             param(&[("identifier", identifier)]),
-        )?)
+        )?)?
+        .try_into()
     }
 
-    fn transformations_tree(&self, anchor: &str) -> JuizResult<Value> {
-        capsule_value(self.send_read(&api::TRANSFORMATIONS_TREE, param(&[("anchor", anchor)]))?)
+    fn transformations_tree(&self, anchor: &str) -> JuizResult<TransformTreeNode> {
+        capsule_value(self.send_read(&api::TRANSFORMATIONS_TREE, param(&[("anchor", anchor)]))?)?
+        .try_into()
     }
 
     fn pose_listener_list(&self) -> JuizResult<Vec<String>> {
@@ -1253,26 +1259,29 @@ impl TransformationsBrokerProxy for CRUDBrokerProxyAdapter {
         Ok(serde_json::from_value(v)?)
     }
 
-    fn pose_listener_profile(&self, identifier: &str) -> JuizResult<Value> {
+    fn pose_listener_profile(&self, identifier: &str) -> JuizResult<PoseListenerProfile> {
         capsule_value(self.read_profile(
             &api::POSE_LISTENER_PROFILE,
             param(&[("identifier", identifier)]),
-        )?)
+        )?)?
+        .try_into()
     }
 
-    fn pose_listener_create(&mut self, manifest: &PoseListenerManifest) -> JuizResult<Value> {
+    fn pose_listener_create(&mut self, manifest: &PoseListenerManifest) -> JuizResult<PoseListenerProfile> {
         capsule_value(self.send_create(
             &api::POSE_LISTENER_CREATE,
             jvalue!({"__manifest__": serde_json::to_value(manifest)?}),
             HashMap::new(),
-        )?)
+        )?)?
+        .try_into()
     }
 
-    fn pose_listener_destroy(&self, identifier: &str) -> JuizResult<Value> {
+    fn pose_listener_destroy(&self, identifier: &str) -> JuizResult<PoseListenerProfile> {
         capsule_value(self.send_delete(
             &api::POSE_LISTENER_DESTROY,
             param(&[("identifier", identifier)]),
-        )?)
+        )?)?
+        .try_into()
     }
 }
 

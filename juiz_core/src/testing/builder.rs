@@ -133,7 +133,7 @@ impl TestSystem {
 
     /// System を作って setup() し、Rust の関数の Factory と Process を登録する。ブローカーは起動済み
     pub fn build(self) -> JuizResult<System> {
-        let mut system = System::new(self.manifest)?;
+        let mut system = System::from_config(&SystemConfig::try_from(&self.manifest)?)?;
         for (bf, bpf) in self.builtin_broker_factories {
             system = system.with_builtin_broker_factory(bf, bpf);
         }

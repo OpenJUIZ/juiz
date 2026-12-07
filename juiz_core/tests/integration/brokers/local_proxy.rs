@@ -82,14 +82,11 @@ fn check_container_processes(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
 fn check_ec_start_stop(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
     let ecs = bp.ec_list(false)?;
     let id = ecs
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap().to_owned())
+        .into_iter()
         .find(|id| id.contains("timer0"))
         .expect("timer0 not listed");
     let wait_for = |bp: &mut dyn BrokerProxy, expected: &str| {
-        wait_until(expected, TIMEOUT, || bp.ec_get_state(&id).unwrap() == jvalue!(expected))
+        wait_until(expected, TIMEOUT, || bp.ec_get_state(&id).unwrap().to_string() == expected)
     };
     bp.ec_start(&id)?;
     wait_for(bp, "STARTED");

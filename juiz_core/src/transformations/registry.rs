@@ -20,6 +20,7 @@ use juiz_sdk::transformations::{ContainerPoseHandle, PoseEntry, TransformationsR
 
 use super::tree::{compute_tree, out_edges, RemoteParams, TransformEntry, Tree};
 use crate::prelude::*;
+use super::api_types::{AnchorUpdated, PoseListenerProfile, TransformProfile, TransformTreeNode};
 
 mod remote;
 
@@ -557,7 +558,7 @@ impl Inner {
         on_update: bool,
         initial: bool,
         namespace: &str,
-    ) -> JuizResult<(Value, Option<Notification>)> {
+    ) -> JuizResult<(PoseListenerProfile, Option<Notification>)> {
         let container = self.resolve(container, namespace)?;
         let reference = reference.map(|r| self.resolve(r, namespace)).transpose()?;
         let process_id = process.identifier().to_string();
@@ -966,7 +967,7 @@ impl Transformations {
     }
 
     /// Anchor の木を今すぐ更新する (API `anchor/update`、§4.4 の 3)。更新の時刻を返す
-    pub fn update_anchor(&self, anchor: &str, namespace: &str) -> JuizResult<Value> {
+    pub fn update_anchor(&self, anchor: &str, namespace: &str) -> JuizResult<AnchorUpdated> {
         let (id, notifications) = {
             let mut inner = self.lock()?;
             let id = inner.resolve(anchor, namespace)?;
@@ -987,7 +988,7 @@ impl Transformations {
             (id, inner.notifications(&[], &changed))
         };
         fire(notifications);
-        Ok(jvalue!({"identifier": id, "stamp": Value::from(Time::now())}))
+        Ok(AnchorUpdated { identifier: id, stamp: Time::now() })
     }
 
     /// 登録されている Anchor の ID
@@ -1003,7 +1004,7 @@ impl Transformations {
         &self,
         manifests: &[juiz_sdk::manifests::TransformManifest],
         namespace: &str,
-    ) -> JuizResult<Vec<Value>> {
+    ) -> JuizResult<Vec<TransformProfile>> {
         self.create_transforms_forwarded(manifests, namespace, None)
     }
 
@@ -1016,7 +1017,7 @@ impl Transformations {
         manifests: &[juiz_sdk::manifests::TransformManifest],
         namespace: &str,
         forwarded_by: Option<&str>,
-    ) -> JuizResult<Vec<Value>> {
+    ) -> JuizResult<Vec<TransformProfile>> {
         let (profiles, notifications) = {
             let mut inner = self.lock()?;
             let mut added: Vec<String> = Vec::new();
@@ -1135,7 +1136,7 @@ impl Transformations {
             let profiles = added
                 .iter()
                 .map(|tid| transform_profile(&inner, tid))
-                .collect::<JuizResult<Vec<Value>>>()?;
+                .collect::<JuizResult<Vec<TransformProfile>>>()?;
             (profiles, inner.notifications(&written, &changed))
         };
         fire_unless_reentrant(notifications);
@@ -1148,7 +1149,7 @@ impl Transformations {
         identifier: &str,
         translation: Option<Vector3>,
         rotation: Option<Quaternion>,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         let (profile, notifications) = {
             let mut inner = self.lock()?;
             let t = inner.writable_transform(identifier)?;
@@ -1207,7 +1208,7 @@ impl Transformations {
     }
 
     /// Transform を消す (§10)
-    pub fn destroy_transform(&self, identifier: &str) -> JuizResult<Value> {
+    pub fn destroy_transform(&self, identifier: &str) -> JuizResult<TransformProfile> {
         let (profile, imports, notifications) = {
             let mut inner = self.lock()?;
             let profile = transform_profile(&inner, identifier)?;
@@ -1236,27 +1237,26 @@ impl Transformations {
     }
 
     /// `{identifier, source, destination, transform, stamp}` (§13.1)
-    pub fn transform_profile(&self, identifier: &str) -> JuizResult<Value> {
+    pub fn transform_profile(&self, identifier: &str) -> JuizResult<TransformProfile> {
         transform_profile(&*self.lock()?, identifier)
     }
 
     /// Anchor の木 `{identifier, pose, transform?, children: [...]}` の入れ子 (§13.1 の `transformations/tree`)
-    pub fn tree(&self, anchor: &str, namespace: &str) -> JuizResult<Value> {
+    pub fn tree(&self, anchor: &str, namespace: &str) -> JuizResult<TransformTreeNode> {
         let inner = self.lock()?;
         let id = inner.resolve(anchor, namespace)?;
         let tree = inner.tree(&id)?;
-        fn build(inner: &Inner, tree: &Tree, anchor: &str, node: &str) -> JuizResult<Value> {
+        fn build(inner: &Inner, tree: &Tree, anchor: &str, node: &str) -> JuizResult<TransformTreeNode> {
             let (pose, _) = inner.entry_or_compute(anchor, node)?;
-            let mut v = jvalue!({"identifier": node, "pose": Value::from(pose)});
-            if let Some((_, tid)) = tree.parent.get(node) {
-                v["transform"] = inner.transforms[tid].value.into();
-            }
-            let children = tree
-                .children(node)
-                .map(|c| build(inner, tree, anchor, c))
-                .collect::<JuizResult<Vec<Value>>>()?;
-            v["children"] = children.into();
-            Ok(v)
+            Ok(TransformTreeNode {
+                identifier: node.to_owned(),
+                pose,
+                transform: tree.parent.get(node).map(|(_, tid)| inner.transforms[tid].value),
+                children: tree
+                    .children(node)
+                    .map(|c| build(inner, tree, anchor, c))
+                    .collect::<JuizResult<Vec<TransformTreeNode>>>()?,
+            })
         }
         build(&inner, tree, &id, &id)
     }
@@ -1321,7 +1321,7 @@ impl Transformations {
         on_update: bool,
         initial: bool,
         namespace: &str,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<PoseListenerProfile> {
         let (profile, notifications) = {
             let mut inner = self.lock()?;
             let (profile, notification) =
@@ -1333,7 +1333,7 @@ impl Transformations {
         Ok(profile)
     }
 
-    pub fn destroy_pose_listener(&self, identifier: &str) -> JuizResult<Value> {
+    pub fn destroy_pose_listener(&self, identifier: &str) -> JuizResult<PoseListenerProfile> {
         let mut inner = self.lock()?;
         let profile = listener_profile(&inner, identifier)?;
         inner.listeners.remove(identifier);
@@ -1344,12 +1344,12 @@ impl Transformations {
         Ok(self.lock()?.listeners.keys().cloned().collect())
     }
 
-    pub fn pose_listener_profile(&self, identifier: &str) -> JuizResult<Value> {
+    pub fn pose_listener_profile(&self, identifier: &str) -> JuizResult<PoseListenerProfile> {
         listener_profile(&*self.lock()?, identifier)
     }
 }
 
-fn transform_profile(inner: &Inner, identifier: &str) -> JuizResult<Value> {
+fn transform_profile(inner: &Inner, identifier: &str) -> JuizResult<TransformProfile> {
     let t = inner
         .transforms
         .get(identifier)
@@ -1359,38 +1359,36 @@ fn transform_profile(inner: &Inner, identifier: &str) -> JuizResult<Value> {
                 identifier: identifier.to_owned()
             })
         })?;
-    let mut v = jvalue!({
-        "identifier": identifier,
-        "source": t.source,
-        "destination": t.destination,
-        "transform": Value::from(t.value),
-        "stamp": Value::from(t.stamp),
-    });
-    // set_transform で書いてよい Container (§7.5)。空なら出さない
-    if !t.writers.is_empty() {
-        v["writers"] = t.writers.clone().into();
-    }
-    // System をまたぐ Transform の取り込みの状態 (§19.10)
-    if let (Some(params), Some(src)) = (t.remote, inner.sources.get(&t.source)) {
-        v["remote"] = src.profile(&params);
-    }
-    Ok(v)
+    Ok(TransformProfile {
+        identifier: identifier.to_owned(),
+        source: t.source.clone(),
+        destination: t.destination.clone(),
+        transform: t.value,
+        stamp: t.stamp,
+        // set_transform で書いてよい Container (§7.5)。空なら出さない
+        writers: t.writers.clone(),
+        // System をまたぐ Transform の取り込みの状態 (§19.10)
+        remote: match (t.remote, inner.sources.get(&t.source)) {
+            (Some(params), Some(src)) => Some(src.profile(&params)),
+            _ => None,
+        },
+    })
 }
 
-fn listener_profile(inner: &Inner, identifier: &str) -> JuizResult<Value> {
+fn listener_profile(inner: &Inner, identifier: &str) -> JuizResult<PoseListenerProfile> {
     let l = inner
         .listeners
         .get(identifier)
         .ok_or_else(|| listener_error(format!("Pose listener ({identifier}) is not found.")))?;
-    Ok(jvalue!({
-        "identifier": identifier,
-        "container": l.container,
-        "process": l.process_id,
-        "arg": l.arg,
-        "reference": l.reference,
-        "on_update": l.on_update,
-        "initial": l.initial,
-    }))
+    Ok(PoseListenerProfile {
+        identifier: identifier.to_owned(),
+        container: l.container.clone(),
+        process: l.process_id.clone(),
+        arg: l.arg.clone(),
+        reference: l.reference.clone(),
+        on_update: l.on_update,
+        initial: l.initial,
+    })
 }
 
 impl TransformationsRegistry for Transformations {

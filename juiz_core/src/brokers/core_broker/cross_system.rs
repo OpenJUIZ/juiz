@@ -10,6 +10,7 @@
 //! 回す呼び出しは CoreBroker の読み出しのロックを持ったまま相手を呼ぶ。相手は回された処理の中で
 //! こちらを呼び返さない (写しの取り込みは相手の別スレッド) ので、ロックが絡んで止まることはない。
 
+use crate::transformations::api_types::{TransformProfile, TransformTreeNode};
 use super::*;
 use juiz_sdk::manifests::transform_identifier;
 
@@ -65,16 +66,12 @@ pub(super) fn proxy_error_context(
 
 /// 別 System から返ってきた木の `identifier` のうち、その System の core の ID (`core://core/...`) を
 /// その System へのブローカー付きの ID にする。写しなど、もともとブローカー付きの ID はそのまま (§19.15)
-fn with_broker_ids(node: &mut Value, broker_type_name: &str, broker_name: &str) {
-    if let Some(id) = node.get("identifier").and_then(|v| v.as_str()) {
-        if let Some(rest) = id.strip_prefix("core://core/") {
-            node["identifier"] = Value::from(format!("{broker_type_name}://{broker_name}/{rest}"));
-        }
+fn with_broker_ids(node: &mut TransformTreeNode, broker_type_name: &str, broker_name: &str) {
+    if let Some(rest) = node.identifier.strip_prefix("core://core/") {
+        node.identifier = format!("{broker_type_name}://{broker_name}/{rest}");
     }
-    if let Some(children) = node.get_mut("children").and_then(|v| v.as_array_mut()) {
-        for c in children.iter_mut() {
-            with_broker_ids(c, broker_type_name, broker_name);
-        }
+    for c in node.children.iter_mut() {
+        with_broker_ids(c, broker_type_name, broker_name);
     }
 }
 
@@ -135,7 +132,7 @@ impl CoreBroker {
         &self,
         manifest: &TransformManifest,
         namespace: &str,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         // 別 System から回されたもの (§19.2 の 5)
         if let Some(uuid) = manifest.source_system.as_deref() {
             let mut m = manifest.clone();
@@ -170,7 +167,7 @@ impl CoreBroker {
         &self,
         manifest: &TransformManifest,
         namespace: &str,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         self.create_local_transform_forwarded(manifest, namespace, None)
     }
 
@@ -179,7 +176,7 @@ impl CoreBroker {
         manifest: &TransformManifest,
         namespace: &str,
         forwarded_by: Option<&str>,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<TransformProfile> {
         let mut profiles = self.transformations().create_transforms_forwarded(
             std::slice::from_ref(manifest),
             namespace,
@@ -331,7 +328,7 @@ impl CoreBroker {
     /// `transformations/tree` (§13.1・§19.15、issue #567)。
     /// `anchor` が自分の System の Anchor (写しを含む) でなく、別 System の Container の ID なら、その System に回す。
     /// 返ってきた木の ID (相手の core の ID) は、その System へのブローカー付きの ID にする
-    pub(super) fn tree_across(&self, anchor: &str) -> JuizResult<Value> {
+    pub(super) fn tree_across(&self, anchor: &str) -> JuizResult<TransformTreeNode> {
         let t = self.transformations();
         if !t.knows(anchor, "")? {
             if let Some(a) = remote_container_id(anchor) {

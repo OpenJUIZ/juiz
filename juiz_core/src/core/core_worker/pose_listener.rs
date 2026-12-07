@@ -15,7 +15,7 @@ impl CoreWorker {
         &mut self,
         manifest: PoseListenerManifest,
         namespace: &str,
-    ) -> JuizResult<Value> {
+    ) -> JuizResult<crate::transformations::api_types::PoseListenerProfile> {
         let listener_error = |message: String| anyhow!(JuizError::PoseListenerError { message });
         let manifest = manifest.validated()?;
         let process = self

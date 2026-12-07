@@ -52,7 +52,7 @@ fn main_loop_ec_as_plugin_does_not_conflict_with_builtin() -> JuizResult<()> {
                 .core_broker()
                 .lock()?
                 .ec_profile(&EC_ID.to_owned())?;
-            assert_eq!(get_array(&prof["targets"])?.len(), 1, "{prof:?}");
+            assert_eq!(prof.targets.len(), 1, "{prof:?}");
             Ok(())
         })?;
     // 組み込みを使わなかったことを info で知らせる(並列に走る別のテストのログが混ざるので増えた分を見る)
@@ -71,7 +71,7 @@ fn main_loop_ec_builtin_is_used_without_plugin() -> JuizResult<()> {
                 .core_broker()
                 .lock()?
                 .ec_profile(&EC_ID.to_owned())?;
-            assert_eq!(get_array(&prof["targets"])?.len(), 1, "{prof:?}");
+            assert_eq!(prof.targets.len(), 1, "{prof:?}");
             Ok(())
         })?;
     Ok(())

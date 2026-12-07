@@ -22,7 +22,7 @@ fn check_system_contents(bp: &mut dyn BrokerProxy) -> JuizResult<()> {
     assert_eq!(bp.container_list(false, None)?.len(), 3);
     assert_eq!(bp.container_process_list(false, None)?.len(), 6);
     assert_eq!(bp.any_process_list(false, None)?.len(), 9);
-    assert_eq!(bp.ec_list(false)?.as_array().unwrap().len(), 1);
+    assert_eq!(bp.ec_list(false)?.len(), 1);
     assert!(bp.connection_list(false)?.is_empty());
     assert!(bp.topic_list()?.is_empty());
     // core と local

@@ -44,10 +44,10 @@ fn bound_targets(bind: Value) -> JuizResult<Vec<String>> {
             let prof = system.core_broker().lock()?.ec_profile(
                 &"core://core/execution_context/robot1/ec0::main_loop_ec".to_owned(),
             )?;
-            targets = get_array(&prof["targets"])?
+            targets = prof
+                .targets
                 .iter()
-                .map(|t| {
-                    let id: ProcessIdentifier = serde_json::from_value(t.clone()).unwrap();
+                .map(|id: &ProcessIdentifier| {
                     id.to_string()
                 })
                 .collect();

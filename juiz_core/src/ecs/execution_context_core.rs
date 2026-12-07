@@ -6,39 +6,8 @@ use juiz_sdk::identifier::ProcessIdentifier;
 use crate::prelude::*;
 use crate::telemetry::{EcCycleObserver, EcSchedule};
 
-pub enum ExecutionContextState {
-    STARTED = 1,
-    STOPPED = 2,
-    UNKNOWN = 99,
-}
-
-impl ExecutionContextState {
-    pub fn to_i64(&self) -> i64 {
-        match *self {
-            ExecutionContextState::STARTED => 1,
-            ExecutionContextState::STOPPED => 2,
-            ExecutionContextState::UNKNOWN => 99,
-        }
-    }
-
-    pub fn from(i: i64) -> Self {
-        match i {
-            1 => ExecutionContextState::STARTED,
-            2 => ExecutionContextState::STOPPED,
-            _ => ExecutionContextState::UNKNOWN,
-        }
-    }
-}
-
-impl ToString for ExecutionContextState {
-    fn to_string(&self) -> String {
-        match *self {
-            ExecutionContextState::STARTED => "STARTED".to_owned(),
-            ExecutionContextState::STOPPED => "STOPPED".to_owned(),
-            ExecutionContextState::UNKNOWN => "UNKNOWN".to_owned(),
-        }
-    }
-}
+/// 0.11 まではここで定義していた。型は [`super::execution_context_profile`] へ移した (issue #754)
+pub use super::execution_context_profile::ExecutionContextState;
 
 pub struct ExecutionContextCore {
     target_processes: Vec<ProcessPtr>,

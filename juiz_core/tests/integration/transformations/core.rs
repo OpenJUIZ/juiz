@@ -4,6 +4,7 @@
 //! (map → base0 は (1, 0, 0) と z 軸まわり 90°、base0 → camera0 は (0.1, 0, 0.3))。
 //! プラグインは使わず、テストの中で Container・Process の Factory を登録する。
 
+use crate::common::json;
 use std::sync::{Mutex, OnceLock};
 
 use juiz_core::testing::{wait_until, TIMEOUT};
@@ -172,7 +173,7 @@ fn numeric_example_with_static_anchor() -> JuizResult<()> {
             &base0.identifier().to_string(),
             &camera0.identifier().to_string(),
         );
-        let t = registry(worker).transform_profile(&tid)?;
+        let t = json(registry(worker).transform_profile(&tid)?);
         let value: juiz_sdk::geometry::Transform = (&t["transform"]).try_into()?;
         assert!(value.approx_eq(
             &juiz_sdk::geometry::Transform::new(
@@ -377,7 +378,7 @@ fn anchor_under_anchor_and_common_anchor() -> JuizResult<()> {
         let map_id = map.identifier().to_string();
         let odom_id = odom.identifier().to_string();
         // odom の木に map は入らない (§4.2)
-        let tree = registry(worker).tree("odom", "")?;
+        let tree = json(registry(worker).tree("odom", "")?);
         assert_eq!(tree["identifier"], jvalue!(odom_id));
         assert_eq!(
             tree["children"][0]["children"][0]["identifier"],
@@ -511,7 +512,7 @@ fn set_transform_by_endpoints_and_writers() -> JuizResult<()> {
         let map_odom = juiz_sdk::manifests::transform_identifier(&id(&map), &id(&odom));
         let odom_base = juiz_sdk::manifests::transform_identifier(&id(&odom), &id(&base0));
         // profile に writers が ID で出る。無ければ出さない
-        let p = registry(worker).transform_profile(&odom_base)?;
+        let p = json(registry(worker).transform_profile(&odom_base)?);
         assert_eq!(p["writers"], jvalue!([id(&sim0), id(&slam0)]));
 
         // SLAM が map → odom の補正を書く (SLAM 自身は端点ではない)。StaticAnchor の map の木がすぐ更新される
@@ -540,10 +541,10 @@ fn set_transform_by_endpoints_and_writers() -> JuizResult<()> {
 
         // writers の Container を消すと writers からも消える
         worker.destroy_container(&sim0.identifier())?;
-        let p = registry(worker).transform_profile(&odom_base)?;
+        let p = json(registry(worker).transform_profile(&odom_base)?);
         assert_eq!(p["writers"], jvalue!([id(&slam0)]));
         worker.destroy_container(&slam0.identifier())?;
-        let p = registry(worker).transform_profile(&map_odom)?;
+        let p = json(registry(worker).transform_profile(&map_odom)?);
         assert!(p.get("writers").is_none(), "{p}");
 
         // 見つからない writers は作成のエラーで、何も作らない
@@ -584,7 +585,7 @@ fn transform_writers_in_conf() -> JuizResult<()> {
         let r = cb.worker().store().transformations.clone();
         let list = r.transform_list()?;
         assert_eq!(list.len(), 1);
-        let p = r.transform_profile(&list[0])?;
+        let p = json(r.transform_profile(&list[0])?);
         assert_eq!(p["writers"], jvalue!(["core://core/container/odom::static_anchor"]));
         Ok(())
     })
@@ -691,14 +692,14 @@ fn pose_listener_initial_call() -> JuizResult<()> {
             worker.create_process(&ProcessManifest::new("record_initial").name(name))?;
         }
         // initial なしでは登録しても呼ばない
-        let profile = worker.create_pose_listener(PoseListenerManifest::new("camera0", "ini0"), "")?;
+        let profile = json(worker.create_pose_listener(PoseListenerManifest::new("camera0", "ini0"), "")?);
         assert_eq!(profile["initial"], jvalue!(false));
         assert!(RECORD_INITIAL.lock().unwrap().is_empty());
         // reference を省くと、Container を終点とする Transform の始点が基準
-        let profile = worker.create_pose_listener(
+        let profile = json(worker.create_pose_listener(
             PoseListenerManifest::new("camera0", "ini1").initial(true),
             "",
-        )?;
+        )?);
         assert_eq!(profile["initial"], jvalue!(true));
         let got = RECORD_INITIAL.lock().unwrap().clone();
         assert_eq!(got.len(), 1);

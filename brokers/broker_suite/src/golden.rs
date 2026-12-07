@@ -637,15 +637,7 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     ignore(bp.container_destroy(&cid));
 
     // EC
-    let ec_ids: Vec<String> = bp
-        .ec_list(false)?
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
+    let ec_ids: Vec<String> = bp.ec_list(false)?;
     ignore(bp.ec_list(true));
     let timer0 = ec_ids
         .iter()
@@ -657,29 +649,27 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     ignore(bp.ec_start(&timer0));
     log.quiet(|| {
         wait_until(Duration::from_secs(5), || {
-            Ok(bp.ec_get_state(&timer0)? == jvalue!("STARTED"))
+            Ok(bp.ec_get_state(&timer0)? == ExecutionContextState::STARTED)
         })
     })?;
     ignore(bp.ec_get_state(&timer0));
     ignore(bp.ec_stop(&timer0));
     log.quiet(|| {
         wait_until(Duration::from_secs(5), || {
-            Ok(bp.ec_get_state(&timer0)? == jvalue!("STOPPED"))
+            Ok(bp.ec_get_state(&timer0)? == ExecutionContextState::STOPPED)
         })
     })?;
     ignore(bp.ec_get_state(&timer0));
-    let created =
-        bp.ec_create(&jvalue!({"type_name": "TimerEC", "name": "timer1", "rate": 100.0}))?;
-    ignore(bp.ec_create(&jvalue!({"type_name": "NoSuchEC", "name": "x"})));
+    let created = bp.ec_create(
+        &ExecutionContextManifest::new("TimerEC")
+            .name("timer1")
+            .with("rate", 100.0),
+    )?;
+    ignore(bp.ec_create(&ExecutionContextManifest::new("NoSuchEC").name("x")));
     let timer1 = bp
         .ec_list(false)?
-        .as_array()
-        .and_then(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str())
-                .find(|id| id.contains("timer1"))
-                .map(str::to_owned)
-        })
+        .into_iter()
+        .find(|id| id.contains("timer1"))
         .unwrap_or_else(|| panic!("timer1 not listed: {created:?}"));
     ignore(bp.ec_destroy(&timer1));
     ignore(bp.ec_destroy(&timer1));
@@ -813,10 +803,7 @@ pub fn scenario(bp: &mut dyn BrokerProxy, log: &Log) -> JuizResult<()> {
     ignore(bp.anchor_update("map"));
     ignore(bp.transformations_tree("map"));
     let listener = bp.pose_listener_create(&PoseListenerManifest::new("camera0", "rec0"))?;
-    let lid = listener["identifier"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
+    let lid = listener.identifier;
     ignore(bp.pose_listener_list());
     ignore(bp.pose_listener_profile(&lid));
     ignore(bp.pose_listener_destroy(&lid));

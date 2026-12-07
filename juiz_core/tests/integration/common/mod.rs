@@ -152,3 +152,8 @@ pub fn new_execution_process<'a>(name: &str) -> JuizResult<impl Process> {
     );
     p
 }
+
+/// 型付きの応答 (EC・Transform の profile など、issue #754) を、ワイヤと同じ JSON にして中を見る
+pub fn json<T: serde::Serialize>(v: T) -> Value {
+    serde_json::to_value(v).expect("can not serialize to JSON")
+}

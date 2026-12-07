@@ -132,11 +132,7 @@ fn same_conf_loads_in_two_namespaces() -> JuizResult<()> {
             assert!(r2_value > 200, "{r2_value}");
 
             // EC も同じ名前で 2 つのネームスペースに置ける
-            let ecs = system.core_broker().lock()?.ec_list(false)?;
-            let mut ec_ids = get_array(&ecs)?
-                .iter()
-                .map(|v| v.as_str().unwrap().to_owned())
-                .collect::<Vec<String>>();
+            let mut ec_ids = system.core_broker().lock()?.ec_list(false)?;
             ec_ids.sort();
             assert_eq!(
                 ec_ids,
@@ -146,14 +142,10 @@ fn same_conf_loads_in_two_namespaces() -> JuizResult<()> {
                 ]
             );
             let ec_prof = system.core_broker().lock()?.ec_profile(&ec_ids[1])?;
-            assert_eq!(ec_prof["name"], jvalue!("ec0"));
-            assert_eq!(ec_prof["namespace"], jvalue!("robot2"));
+            assert_eq!(ec_prof.name, "ec0");
+            assert_eq!(ec_prof.namespace, "robot2");
             // bind は EC のネームスペースで解決される
-            assert_eq!(
-                ec_prof["targets"][0]["namespace"],
-                jvalue!("robot2"),
-                "{ec_prof}"
-            );
+            assert_eq!(ec_prof.targets[0].namespace, "robot2", "{ec_prof:?}");
             Ok(())
         })
         .expect("Error in System::run_and_do()"))
