@@ -2,14 +2,11 @@
 //!
 
 pub use crate::{
-    connections::{
-        Connection, ConnectionManifest, ConnectionType, DestinationConnection, SourceConnection,
-    },
-    containers::{Container, ContainerImpl, ContainerPtr},
+    connections::{ConnectionManifest, ConnectionType},
+    containers::{Container, ContainerImpl},
     factory::{
-        container_factory, container_process_factory, container_stack_factory, process_factory,
-        ContainerFactoryStruct, ContainerProcessFactoryStruct, ContainerStackFactoryStruct,
-        ProcessFactoryStruct,
+        container_factory, container_process_factory, process_factory, ContainerFactoryStruct,
+        ContainerProcessFactoryStruct, ProcessFactoryStruct,
     },
     identifier::{connection_identifier_new, Identifier, IdentifierStruct},
     image::DynamicImage,
@@ -20,7 +17,6 @@ pub use crate::{
         ContainerProfile, Description, PoseListenerManifest, ProcessManifest, ProcessProfile, RunOn,
         TopicManifest, TopicProfile, TransformManifest,
     },
-    object::{JuizObject, JuizObjectClass, JuizObjectCoreHolder, ObjectCore},
     result::{JuizError, JuizResult},
     types::{JuizType, TypeSchema},
     utils::{

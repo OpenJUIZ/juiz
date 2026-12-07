@@ -3,7 +3,6 @@ use std::sync::{Arc, RwLock};
 
 use juiz_sdk::manifests::ContainerIdentifier;
 
-use crate::brokers::unsupported_by_proxy;
 use crate::prelude::*;
 
 pub struct ContainerProxy {
@@ -49,28 +48,6 @@ impl Display for ContainerProxy {
 }
 
 impl Container for ContainerProxy {
-    // 別 System の Container の ContainerProcess は、その System の登録所にある。
-    // ここからは持てないので、見つからない・使えない扱いにする (issue #745)
-    fn process(&self, _name_or_id: &String) -> Option<ProcessPtr> {
-        None
-    }
-
-    fn purge_process(&mut self, _name_or_id: &String) -> JuizResult<()> {
-        Err(unsupported_by_proxy("ContainerProxy::purge_process"))
-    }
-
-    fn clear(&mut self) -> JuizResult<()> {
-        Err(unsupported_by_proxy("ContainerProxy::clear"))
-    }
-
-    fn processes(&self) -> Vec<ProcessPtr> {
-        Vec::new()
-    }
-
-    fn register_process(&mut self, _p: ProcessPtr) -> JuizResult<ProcessPtr> {
-        Err(unsupported_by_proxy("ContainerProxy::register_process"))
-    }
-
     fn identifier(&self) -> ContainerIdentifier {
         self.identifier.clone()
     }

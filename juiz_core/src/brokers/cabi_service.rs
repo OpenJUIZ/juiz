@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use juiz_sdk::anyhow::anyhow;
-use juiz_sdk::broker_cabi::host::{RunningServer, ServiceCallFn, ServiceClientHandle, ServiceExportHandle};
+use crate::brokers::cabi_host::{RunningServer, ServiceCallFn, ServiceClientHandle, ServiceExportHandle};
 use juiz_sdk::broker_cabi::{ProcessInfo, ServiceArgument, ServiceDecl};
 use juiz_sdk::identifier::split_namespace;
 use juiz_sdk::types::TypeSchema;

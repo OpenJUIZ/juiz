@@ -49,6 +49,8 @@ opentelemetry-otlp = {workspace = true, optional = true}
 opentelemetry-appender-log = {workspace = true, optional = true}
 
 home = {workspace = true}
+# Process のトレイトのダウンキャスト (0.11 まで juiz_sdk にあった、issue #753)
+mopa = {workspace = true}
 # 置き場所のブローカーの版を比べる (docs/spec/broker-plugin-abi.md §10.1、#638)
 semver = "1"
 # Topic の口の値の MessagePack (docs/spec/broker-plugin-abi.md §16.3、#667)

@@ -3,8 +3,8 @@
 
 use std::sync::{Arc, RwLock};
 
-use super::host::{BrokerEntry, EchoHandler};
-use super::*;
+use super::{BrokerEntry, EchoHandler};
+use juiz_sdk::broker_cabi::*;
 use crate::prelude::*;
 
 struct MemServiceBroker;
@@ -109,7 +109,7 @@ impl ServerHandle for MemServiceServer {
     }
 }
 
-crate::define_broker_entry!(MemServiceBroker, fn memservice_entry);
+juiz_sdk::define_broker_entry!(MemServiceBroker, fn memservice_entry);
 
 fn entry() -> Arc<BrokerEntry> {
     unsafe { BrokerEntry::load(memservice_entry, "memservice (test)", None) }.unwrap()

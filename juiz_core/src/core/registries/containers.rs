@@ -245,11 +245,7 @@ impl ContainerRegistry {
         self.inner
             .objects()
             .values()
-            .find(|c| {
-                c.lock()
-                    .map(|c| c.process(&process_id).is_some())
-                    .unwrap_or(false)
-            })
+            .find(|c| c.process(&process_id).is_some())
             .cloned()
     }
 

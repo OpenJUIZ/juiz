@@ -6,6 +6,8 @@ pub mod broker_factory_impl;
 pub mod broker_ptr;
 pub mod builtin_broker_factories;
 pub mod cabi;
+/// ブローカーの C ABI のホスト側の道具 (0.11 までは crate::brokers::cabi_host、issue #753)
+pub mod cabi_host;
 pub(crate) mod cabi_service;
 mod cabi_topic;
 pub mod installed;

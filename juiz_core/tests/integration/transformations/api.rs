@@ -53,7 +53,7 @@ fn register_factories(worker: &mut CoreWorker) -> JuizResult<()> {
     worker
         .store_mut()
         .containers
-        .register_factory("part", container_factory_create(manifest, constructor)?)?;
+        .register_factory("part", container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
     let m = ProcessManifest::new("pose_recorder").add_object_arg("pose", "", jvalue!({}));
     worker
         .store_mut()

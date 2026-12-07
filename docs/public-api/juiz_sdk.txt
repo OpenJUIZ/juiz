@@ -6,146 +6,6 @@ pub use juiz_sdk::log
 pub use juiz_sdk::serde
 pub use juiz_sdk::serde_json
 pub mod juiz_sdk::broker_cabi
-pub mod juiz_sdk::broker_cabi::host
-pub struct juiz_sdk::broker_cabi::host::BrokerEntry
-impl juiz_sdk::broker_cabi::host::BrokerEntry
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::connect(&alloc::rcs::arc::Arc<Self>, &juiz_sdk::value::Value) -> juiz_sdk::prelude::JuizResult<juiz_sdk::broker_cabi::host::Client>
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::has_service_port(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::has_topic_port(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::info(&self) -> &juiz_sdk::broker_cabi::host::BrokerInfo
-pub unsafe fn juiz_sdk::broker_cabi::host::BrokerEntry::load(juiz_sdk::broker_cabi::JuizBrokerEntryFn, &str, core::option::Option<alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>>) -> juiz_sdk::prelude::JuizResult<alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>>
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::plugin(&self) -> &str
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::start_server(&alloc::rcs::arc::Arc<Self>, &juiz_sdk::value::Value, alloc::rcs::arc::Arc<dyn juiz_sdk::broker_cabi::host::ServerHandler>) -> juiz_sdk::prelude::JuizResult<juiz_sdk::broker_cabi::host::RunningServer>
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::type_name(&self) -> &str
-impl core::fmt::Debug for juiz_sdk::broker_cabi::host::BrokerEntry
-pub fn juiz_sdk::broker_cabi::host::BrokerEntry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct juiz_sdk::broker_cabi::host::BrokerInfo
-pub juiz_sdk::broker_cabi::host::BrokerInfo::abi_version: u32
-pub juiz_sdk::broker_cabi::host::BrokerInfo::build_info: core::option::Option<alloc::string::String>
-pub juiz_sdk::broker_cabi::host::BrokerInfo::default_port: core::option::Option<u16>
-pub juiz_sdk::broker_cabi::host::BrokerInfo::plugin_name: alloc::string::String
-pub juiz_sdk::broker_cabi::host::BrokerInfo::plugin_version: alloc::string::String
-pub juiz_sdk::broker_cabi::host::BrokerInfo::service: core::option::Option<u32>
-pub juiz_sdk::broker_cabi::host::BrokerInfo::topic: core::option::Option<u32>
-pub juiz_sdk::broker_cabi::host::BrokerInfo::topic_encodings: alloc::vec::Vec<u32>
-pub juiz_sdk::broker_cabi::host::BrokerInfo::type_name: alloc::string::String
-impl core::clone::Clone for juiz_sdk::broker_cabi::host::BrokerInfo
-pub fn juiz_sdk::broker_cabi::host::BrokerInfo::clone(&self) -> Self
-impl core::cmp::Eq for juiz_sdk::broker_cabi::host::BrokerInfo
-impl core::cmp::PartialEq for juiz_sdk::broker_cabi::host::BrokerInfo
-pub fn juiz_sdk::broker_cabi::host::BrokerInfo::eq(&self, &Self) -> bool
-impl core::fmt::Debug for juiz_sdk::broker_cabi::host::BrokerInfo
-pub fn juiz_sdk::broker_cabi::host::BrokerInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for juiz_sdk::broker_cabi::host::BrokerInfo
-pub struct juiz_sdk::broker_cabi::host::CallFailure
-pub juiz_sdk::broker_cabi::host::CallFailure::code: i64
-pub juiz_sdk::broker_cabi::host::CallFailure::message: alloc::string::String
-impl core::clone::Clone for juiz_sdk::broker_cabi::host::CallFailure
-pub fn juiz_sdk::broker_cabi::host::CallFailure::clone(&self) -> Self
-impl core::cmp::Eq for juiz_sdk::broker_cabi::host::CallFailure
-impl core::cmp::PartialEq for juiz_sdk::broker_cabi::host::CallFailure
-pub fn juiz_sdk::broker_cabi::host::CallFailure::eq(&self, &Self) -> bool
-impl core::fmt::Debug for juiz_sdk::broker_cabi::host::CallFailure
-pub fn juiz_sdk::broker_cabi::host::CallFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for juiz_sdk::broker_cabi::host::CallFailure
-pub fn juiz_sdk::broker_cabi::host::CallFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for juiz_sdk::broker_cabi::host::CallFailure
-pub struct juiz_sdk::broker_cabi::host::Client
-impl juiz_sdk::broker_cabi::host::Client
-pub fn juiz_sdk::broker_cabi::host::Client::entry(&self) -> &alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>
-pub fn juiz_sdk::broker_cabi::host::Client::request(&self, u64, impl core::ops::function::FnMut(&mut juiz_sdk::broker_cabi::host::PluginWriter<'_>) -> core::result::Result<(), alloc::string::String>, impl core::ops::function::FnMut(&mut juiz_sdk::broker_cabi::host::PluginReader<'_>) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<(), juiz_sdk::broker_cabi::host::CallFailure>
-impl core::marker::Send for juiz_sdk::broker_cabi::host::Client
-impl core::marker::Sync for juiz_sdk::broker_cabi::host::Client
-impl core::ops::drop::Drop for juiz_sdk::broker_cabi::host::Client
-pub fn juiz_sdk::broker_cabi::host::Client::drop(&mut self)
-pub struct juiz_sdk::broker_cabi::host::EchoHandler
-pub juiz_sdk::broker_cabi::host::EchoHandler::max_bytes: u64
-impl core::default::Default for juiz_sdk::broker_cabi::host::EchoHandler
-pub fn juiz_sdk::broker_cabi::host::EchoHandler::default() -> Self
-impl juiz_sdk::broker_cabi::host::ServerHandler for juiz_sdk::broker_cabi::host::EchoHandler
-pub fn juiz_sdk::broker_cabi::host::EchoHandler::handle(&self, &str, &mut juiz_sdk::broker_cabi::host::PluginReader<'_>, juiz_sdk::broker_cabi::host::PluginSender<'_>) -> i64
-pub fn juiz_sdk::broker_cabi::host::EchoHandler::topic_imports_changed(&self)
-pub struct juiz_sdk::broker_cabi::host::PluginReader<'a>
-impl<'a> juiz_sdk::broker_cabi::host::PluginReader<'a>
-pub fn juiz_sdk::broker_cabi::host::PluginReader<'a>::len(&self) -> core::option::Option<u64>
-pub fn juiz_sdk::broker_cabi::host::PluginReader<'a>::plugin_failed(&self) -> core::option::Option<i64>
-impl alloc::io::read::Read for juiz_sdk::broker_cabi::host::PluginReader<'_>
-pub fn juiz_sdk::broker_cabi::host::PluginReader<'_>::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
-pub struct juiz_sdk::broker_cabi::host::PluginSender<'a>
-impl juiz_sdk::broker_cabi::host::PluginSender<'_>
-pub fn juiz_sdk::broker_cabi::host::PluginSender<'_>::send(self, u64, impl core::ops::function::FnMut(&mut juiz_sdk::broker_cabi::host::PluginWriter<'_>) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<(), (i64, core::option::Option<alloc::string::String>)>
-pub struct juiz_sdk::broker_cabi::host::PluginWriter<'a>
-impl juiz_sdk::broker_cabi::host::PluginWriter<'_>
-pub fn juiz_sdk::broker_cabi::host::PluginWriter<'_>::written(&self) -> u64
-impl core::io::write::Write for juiz_sdk::broker_cabi::host::PluginWriter<'_>
-pub fn juiz_sdk::broker_cabi::host::PluginWriter<'_>::flush(&mut self) -> core::io::error::Result<()>
-pub fn juiz_sdk::broker_cabi::host::PluginWriter<'_>::write(&mut self, &[u8]) -> core::io::error::Result<usize>
-pub fn juiz_sdk::broker_cabi::host::PluginWriter<'_>::write_all(&mut self, &[u8]) -> core::io::error::Result<()>
-pub struct juiz_sdk::broker_cabi::host::RunningServer
-impl juiz_sdk::broker_cabi::host::RunningServer
-pub fn juiz_sdk::broker_cabi::host::RunningServer::close_service_handles(&self)
-pub fn juiz_sdk::broker_cabi::host::RunningServer::has_service_port(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::RunningServer::service_export(&self, &juiz_sdk::broker_cabi::ProcessInfo, alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::ServiceCallFn>) -> juiz_sdk::prelude::JuizResult<core::option::Option<juiz_sdk::broker_cabi::host::ServiceExportHandle>>
-pub fn juiz_sdk::broker_cabi::host::RunningServer::service_imports(&self) -> juiz_sdk::prelude::JuizResult<alloc::vec::Vec<juiz_sdk::broker_cabi::ServiceDecl>>
-pub fn juiz_sdk::broker_cabi::host::RunningServer::service_open(&self, &juiz_sdk::broker_cabi::ServiceDecl) -> juiz_sdk::prelude::JuizResult<core::option::Option<juiz_sdk::broker_cabi::host::ServiceClientHandle>>
-impl juiz_sdk::broker_cabi::host::RunningServer
-pub fn juiz_sdk::broker_cabi::host::RunningServer::close_topic_handles(&self)
-pub fn juiz_sdk::broker_cabi::host::RunningServer::has_topic_port(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::RunningServer::topic_accepts_bodies(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::RunningServer::topic_imports(&self) -> juiz_sdk::prelude::JuizResult<alloc::vec::Vec<juiz_sdk::broker_cabi::TopicDecl>>
-pub fn juiz_sdk::broker_cabi::host::RunningServer::topic_publish(&self, &juiz_sdk::broker_cabi::TopicInfo) -> juiz_sdk::prelude::JuizResult<core::option::Option<juiz_sdk::broker_cabi::host::TopicPublisherHandle>>
-pub fn juiz_sdk::broker_cabi::host::RunningServer::topic_subscribe(&self, &juiz_sdk::broker_cabi::TopicInfo, alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::TopicDeliverFn>) -> juiz_sdk::prelude::JuizResult<core::option::Option<juiz_sdk::broker_cabi::host::TopicSubscriberHandle>>
-impl juiz_sdk::broker_cabi::host::RunningServer
-pub fn juiz_sdk::broker_cabi::host::RunningServer::name(&self) -> &str
-pub fn juiz_sdk::broker_cabi::host::RunningServer::stop(self)
-impl core::fmt::Debug for juiz_sdk::broker_cabi::host::RunningServer
-pub fn juiz_sdk::broker_cabi::host::RunningServer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Send for juiz_sdk::broker_cabi::host::RunningServer
-impl core::marker::Sync for juiz_sdk::broker_cabi::host::RunningServer
-impl core::ops::drop::Drop for juiz_sdk::broker_cabi::host::RunningServer
-pub fn juiz_sdk::broker_cabi::host::RunningServer::drop(&mut self)
-pub struct juiz_sdk::broker_cabi::host::ServiceClientHandle
-impl juiz_sdk::broker_cabi::host::ServiceClientHandle
-pub fn juiz_sdk::broker_cabi::host::ServiceClientHandle::call(&self, &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, juiz_sdk::broker_cabi::host::CallFailure>
-pub fn juiz_sdk::broker_cabi::host::ServiceClientHandle::close(&self)
-pub fn juiz_sdk::broker_cabi::host::ServiceClientHandle::is_closed(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::ServiceClientHandle::name(&self) -> &str
-impl core::ops::drop::Drop for juiz_sdk::broker_cabi::host::ServiceClientHandle
-pub fn juiz_sdk::broker_cabi::host::ServiceClientHandle::drop(&mut self)
-pub struct juiz_sdk::broker_cabi::host::ServiceExportHandle
-impl juiz_sdk::broker_cabi::host::ServiceExportHandle
-pub fn juiz_sdk::broker_cabi::host::ServiceExportHandle::close(&self)
-pub fn juiz_sdk::broker_cabi::host::ServiceExportHandle::is_closed(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::ServiceExportHandle::name(&self) -> &str
-impl core::ops::drop::Drop for juiz_sdk::broker_cabi::host::ServiceExportHandle
-pub fn juiz_sdk::broker_cabi::host::ServiceExportHandle::drop(&mut self)
-pub struct juiz_sdk::broker_cabi::host::TopicPublisherHandle
-impl juiz_sdk::broker_cabi::host::TopicPublisherHandle
-pub fn juiz_sdk::broker_cabi::host::TopicPublisherHandle::close(&self)
-pub fn juiz_sdk::broker_cabi::host::TopicPublisherHandle::is_closed(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::TopicPublisherHandle::topic(&self) -> &str
-pub fn juiz_sdk::broker_cabi::host::TopicPublisherHandle::write(&self, u32, &[u8]) -> core::result::Result<(), juiz_sdk::broker_cabi::host::CallFailure>
-pub fn juiz_sdk::broker_cabi::host::TopicPublisherHandle::write_body(&self, &[u8], &[u8]) -> core::result::Result<(), juiz_sdk::broker_cabi::host::CallFailure>
-impl core::ops::drop::Drop for juiz_sdk::broker_cabi::host::TopicPublisherHandle
-pub fn juiz_sdk::broker_cabi::host::TopicPublisherHandle::drop(&mut self)
-pub struct juiz_sdk::broker_cabi::host::TopicSubscriberHandle
-impl juiz_sdk::broker_cabi::host::TopicSubscriberHandle
-pub fn juiz_sdk::broker_cabi::host::TopicSubscriberHandle::close(&self)
-pub fn juiz_sdk::broker_cabi::host::TopicSubscriberHandle::is_closed(&self) -> bool
-pub fn juiz_sdk::broker_cabi::host::TopicSubscriberHandle::topic(&self) -> &str
-impl core::ops::drop::Drop for juiz_sdk::broker_cabi::host::TopicSubscriberHandle
-pub fn juiz_sdk::broker_cabi::host::TopicSubscriberHandle::drop(&mut self)
-pub const juiz_sdk::broker_cabi::host::SUPPORTED_BROKER_ABI_VERSIONS: &[u32]
-pub const juiz_sdk::broker_cabi::host::SUPPORTED_SERVICE_PORT_VERSIONS: &[u32]
-pub const juiz_sdk::broker_cabi::host::SUPPORTED_TOPIC_PORT_VERSIONS: &[u32]
-pub trait juiz_sdk::broker_cabi::host::ServerHandler: core::marker::Send + core::marker::Sync + 'static
-pub fn juiz_sdk::broker_cabi::host::ServerHandler::handle(&self, &str, &mut juiz_sdk::broker_cabi::host::PluginReader<'_>, juiz_sdk::broker_cabi::host::PluginSender<'_>) -> i64
-pub fn juiz_sdk::broker_cabi::host::ServerHandler::topic_imports_changed(&self)
-impl juiz_sdk::broker_cabi::host::ServerHandler for juiz_sdk::broker_cabi::host::EchoHandler
-pub fn juiz_sdk::broker_cabi::host::EchoHandler::handle(&self, &str, &mut juiz_sdk::broker_cabi::host::PluginReader<'_>, juiz_sdk::broker_cabi::host::PluginSender<'_>) -> i64
-pub fn juiz_sdk::broker_cabi::host::EchoHandler::topic_imports_changed(&self)
-pub type juiz_sdk::broker_cabi::host::ServiceCallFn = (dyn core::ops::function::Fn(&[u8]) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String> + core::marker::Send + core::marker::Sync)
-pub type juiz_sdk::broker_cabi::host::TopicDeliverFn = (dyn core::ops::function::Fn(u32, &[u8], &[u8]) -> i64 + core::marker::Send + core::marker::Sync)
 pub struct juiz_sdk::broker_cabi::BrokerError
 impl juiz_sdk::broker_cabi::BrokerError
 pub fn juiz_sdk::broker_cabi::BrokerError::addr_in_use(impl core::convert::Into<alloc::string::String>) -> Self
@@ -603,20 +463,6 @@ pub type juiz_sdk::cabi::JuizRustManifestFn = fn(*const juiz_sdk::cabi::JuizByte
 pub mod juiz_sdk::connection_identifier
 pub type juiz_sdk::connection_identifier::ConnectionIdentifier = juiz_sdk::identifier::ConnectionIdentifier
 pub mod juiz_sdk::connections
-pub mod juiz_sdk::connections::connection
-pub trait juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::connections::connection::Connection::connection_type(&self) -> juiz_sdk::connections::ConnectionType
-pub fn juiz_sdk::connections::connection::Connection::identifier(&self) -> juiz_sdk::identifier::ConnectionIdentifier
-pub fn juiz_sdk::connections::connection::Connection::profile(&self) -> juiz_sdk::connections::ConnectionProfile
-pub mod juiz_sdk::connections::destination_connection
-pub trait juiz_sdk::connections::destination_connection::DestinationConnection: juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::connections::destination_connection::DestinationConnection::execute_destination(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::connections::destination_connection::DestinationConnection::push(&self, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub mod juiz_sdk::connections::source_connection
-pub trait juiz_sdk::connections::source_connection::SourceConnection: juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::connections::source_connection::SourceConnection::invoke_source(&mut self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::connections::source_connection::SourceConnection::is_source_updated(&self) -> juiz_sdk::prelude::JuizResult<bool>
-pub fn juiz_sdk::connections::source_connection::SourceConnection::pull(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
 pub enum juiz_sdk::connections::ConnectionType
 pub juiz_sdk::connections::ConnectionType::Apply
 pub juiz_sdk::connections::ConnectionType::Pull
@@ -701,17 +547,6 @@ impl serde_core::ser::Serialize for juiz_sdk::connections::ConnectionProfile
 pub fn juiz_sdk::connections::ConnectionProfile::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for juiz_sdk::connections::ConnectionProfile
 pub fn juiz_sdk::connections::ConnectionProfile::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub trait juiz_sdk::connections::Connection
-pub fn juiz_sdk::connections::Connection::connection_type(&self) -> juiz_sdk::connections::ConnectionType
-pub fn juiz_sdk::connections::Connection::identifier(&self) -> juiz_sdk::identifier::ConnectionIdentifier
-pub fn juiz_sdk::connections::Connection::profile(&self) -> juiz_sdk::connections::ConnectionProfile
-pub trait juiz_sdk::connections::DestinationConnection: juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::connections::DestinationConnection::execute_destination(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::connections::DestinationConnection::push(&self, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub trait juiz_sdk::connections::SourceConnection: juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::connections::SourceConnection::invoke_source(&mut self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::connections::SourceConnection::is_source_updated(&self) -> juiz_sdk::prelude::JuizResult<bool>
-pub fn juiz_sdk::connections::SourceConnection::pull(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
 pub mod juiz_sdk::containers
 pub mod juiz_sdk::containers::container
 pub struct juiz_sdk::containers::container::ContainerTypeInfo
@@ -730,23 +565,15 @@ impl core::fmt::Debug for juiz_sdk::containers::container::ContainerTypeInfo
 pub fn juiz_sdk::containers::container::ContainerTypeInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for juiz_sdk::containers::container::ContainerTypeInfo
 pub trait juiz_sdk::containers::container::Container: core::fmt::Display + core::fmt::Debug + mopa::Any
-pub fn juiz_sdk::containers::container::Container::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container::Container::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container::Container::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container::Container::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container::Container::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container::Container::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container::Container::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container::Container::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
 impl<S: 'static> juiz_sdk::containers::container::Container for juiz_sdk::containers::container_impl::ContainerImpl<S>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_sdk::containers::container::share_container(impl juiz_sdk::containers::container::Container) -> juiz_sdk::containers::container::SharedContainer
+pub type juiz_sdk::containers::container::SharedContainer = alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_sdk::containers::container::Container>>
 pub mod juiz_sdk::containers::container_impl
 pub struct juiz_sdk::containers::container_impl::ContainerImpl<S: 'static>
 pub juiz_sdk::containers::container_impl::ContainerImpl::t: alloc::boxed::Box<S>
@@ -755,7 +582,6 @@ pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear_model(&mut 
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::lookup(&self, &str, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::manifest(&self) -> &juiz_sdk::manifests::ContainerManifest
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::new(juiz_sdk::manifests::ContainerManifest, alloc::boxed::Box<S>) -> juiz_sdk::prelude::JuizResult<Self>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::new_with_parent(juiz_sdk::manifests::ContainerManifest, alloc::boxed::Box<S>, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<Self>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose(&self, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_reader(&self) -> juiz_sdk::transformations::ContainerPoseReader
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr
@@ -776,34 +602,9 @@ pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::deref_mut(&mut se
 impl<S: 'static> core::ops::drop::Drop for juiz_sdk::containers::container_impl::ContainerImpl<S>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::drop(&mut self)
 impl<S: 'static> juiz_sdk::containers::container::Container for juiz_sdk::containers::container_impl::ContainerImpl<S>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub mod juiz_sdk::containers::container_ptr
-pub struct juiz_sdk::containers::container_ptr::ContainerPtr
-impl juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::attach_transformations(&self, alloc::rcs::arc::Weak<dyn juiz_sdk::transformations::TransformationsRegistry>) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::detach_transformations(&self) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lock(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_sdk::containers::container::Container>>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lock_mut(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_sdk::containers::container::Container>>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lookup(&self, &str, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::new(impl juiz_sdk::containers::container::Container) -> Self
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose(&self, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_reader(&self) -> juiz_sdk::transformations::ContainerPoseReader
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::set_pose(&self, &str, &juiz_sdk::geometry::Pose) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::set_transform(&self, &str, &str, &juiz_sdk::geometry::Transform) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::TransformStamped>
-impl core::clone::Clone for juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct juiz_sdk::containers::ContainerImpl<S: 'static>
 pub juiz_sdk::containers::ContainerImpl::t: alloc::boxed::Box<S>
 impl<S: 'static> juiz_sdk::containers::container_impl::ContainerImpl<S>
@@ -811,7 +612,6 @@ pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear_model(&mut 
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::lookup(&self, &str, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::manifest(&self) -> &juiz_sdk::manifests::ContainerManifest
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::new(juiz_sdk::manifests::ContainerManifest, alloc::boxed::Box<S>) -> juiz_sdk::prelude::JuizResult<Self>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::new_with_parent(juiz_sdk::manifests::ContainerManifest, alloc::boxed::Box<S>, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<Self>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose(&self, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_reader(&self) -> juiz_sdk::transformations::ContainerPoseReader
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr
@@ -832,33 +632,9 @@ pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::deref_mut(&mut se
 impl<S: 'static> core::ops::drop::Drop for juiz_sdk::containers::container_impl::ContainerImpl<S>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::drop(&mut self)
 impl<S: 'static> juiz_sdk::containers::container::Container for juiz_sdk::containers::container_impl::ContainerImpl<S>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub struct juiz_sdk::containers::ContainerPtr
-impl juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::attach_transformations(&self, alloc::rcs::arc::Weak<dyn juiz_sdk::transformations::TransformationsRegistry>) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::detach_transformations(&self) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lock(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_sdk::containers::container::Container>>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lock_mut(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_sdk::containers::container::Container>>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lookup(&self, &str, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::new(impl juiz_sdk::containers::container::Container) -> Self
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose(&self, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_reader(&self) -> juiz_sdk::transformations::ContainerPoseReader
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::set_pose(&self, &str, &juiz_sdk::geometry::Pose) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::set_transform(&self, &str, &str, &juiz_sdk::geometry::Transform) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::TransformStamped>
-impl core::clone::Clone for juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct juiz_sdk::containers::ContainerTypeInfo
 pub juiz_sdk::containers::ContainerTypeInfo::align: usize
 pub juiz_sdk::containers::ContainerTypeInfo::sdk_version: &'static str
@@ -875,34 +651,23 @@ impl core::fmt::Debug for juiz_sdk::containers::container::ContainerTypeInfo
 pub fn juiz_sdk::containers::container::ContainerTypeInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for juiz_sdk::containers::container::ContainerTypeInfo
 pub trait juiz_sdk::containers::Container: core::fmt::Display + core::fmt::Debug + mopa::Any
-pub fn juiz_sdk::containers::Container::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::Container::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::Container::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::Container::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::Container::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::Container::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::Container::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::Container::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
 impl<S: 'static> juiz_sdk::containers::container::Container for juiz_sdk::containers::container_impl::ContainerImpl<S>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_sdk::containers::share_container(impl juiz_sdk::containers::container::Container) -> juiz_sdk::containers::container::SharedContainer
+pub type juiz_sdk::containers::SharedContainer = alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_sdk::containers::container::Container>>
 pub mod juiz_sdk::factory
-pub struct juiz_sdk::factory::ContainerFactoryStruct(pub juiz_sdk::manifests::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr> + 'static)>)
-pub struct juiz_sdk::factory::ContainerProcessFactoryStruct(pub juiz_sdk::manifests::ProcessManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::containers::container_ptr::ContainerPtr, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static)>)
-pub struct juiz_sdk::factory::ContainerStackFactoryStruct(pub juiz_sdk::manifests::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr> + 'static)>)
+pub struct juiz_sdk::factory::ContainerFactoryStruct(pub juiz_sdk::manifests::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container::SharedContainer> + 'static)>)
+pub struct juiz_sdk::factory::ContainerProcessFactoryStruct(pub juiz_sdk::manifests::ProcessManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(&juiz_sdk::containers::container::SharedContainer, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static)>)
 pub struct juiz_sdk::factory::ProcessFactoryStruct(pub juiz_sdk::manifests::ProcessManifest, pub fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule>)
-pub fn juiz_sdk::factory::bind_container_constructor<T: 'static>(impl core::ops::function::Fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>>) -> impl core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_sdk::factory::bind_container_stack_constructor<T: 'static>(impl core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>>) -> impl core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
+pub fn juiz_sdk::factory::bind_container_constructor<T: 'static>(impl core::ops::function::Fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>>) -> impl core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container::SharedContainer>
 pub fn juiz_sdk::factory::container_factory<T: 'static>(juiz_sdk::manifests::ContainerManifest, impl core::ops::function::Fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>> + 'static) -> juiz_sdk::factory::ContainerFactoryStruct
 pub fn juiz_sdk::factory::container_process_factory<T: 'static>(juiz_sdk::manifests::ProcessManifest, impl core::ops::function::Fn(&mut juiz_sdk::containers::container_impl::ContainerImpl<T>, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static) -> juiz_sdk::factory::ContainerProcessFactoryStruct
 pub fn juiz_sdk::factory::container_process_factory_readonly<T: core::marker::Sync + 'static>(juiz_sdk::manifests::ProcessManifest, impl core::ops::function::Fn(&juiz_sdk::containers::container_impl::ContainerImpl<T>, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static) -> juiz_sdk::factory::ContainerProcessFactoryStruct
-pub fn juiz_sdk::factory::container_stack_factory<T: 'static>(juiz_sdk::manifests::ContainerManifest, impl core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>> + 'static) -> juiz_sdk::factory::ContainerStackFactoryStruct
 pub fn juiz_sdk::factory::process_factory(juiz_sdk::manifests::ProcessManifest, fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule>) -> juiz_sdk::factory::ProcessFactoryStruct
 pub mod juiz_sdk::frame
 pub enum juiz_sdk::frame::BodyDesc
@@ -2630,54 +2395,6 @@ pub type juiz_sdk::manifests::CompositeScope = alloc::collections::btree::map::B
 pub type juiz_sdk::manifests::OutputProfile = juiz_sdk::manifests::OutputManifest
 pub type juiz_sdk::manifests::PrimitiveProfile = juiz_sdk::manifests::PrimitiveManifest
 pub type juiz_sdk::manifests::StructProfile = juiz_sdk::manifests::StructManifest
-pub mod juiz_sdk::object
-pub enum juiz_sdk::object::JuizObjectClass
-pub juiz_sdk::object::JuizObjectClass::Broker(&'static str)
-pub juiz_sdk::object::JuizObjectClass::BrokerFactory(&'static str)
-pub juiz_sdk::object::JuizObjectClass::BrokerProxy(&'static str)
-pub juiz_sdk::object::JuizObjectClass::BrokerProxyFactory(&'static str)
-pub juiz_sdk::object::JuizObjectClass::Connection(&'static str)
-pub juiz_sdk::object::JuizObjectClass::Container(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ContainerFactory(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ContainerProcess(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ContainerProcessFactory(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ExecutionContext(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ExecutionContextFactory(&'static str)
-pub juiz_sdk::object::JuizObjectClass::Process(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ProcessFactory(&'static str)
-pub juiz_sdk::object::JuizObjectClass::ProcessProxy(&'static str)
-pub juiz_sdk::object::JuizObjectClass::System(&'static str)
-pub juiz_sdk::object::JuizObjectClass::Topic(&'static str)
-impl juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::as_str(&self) -> &'static str
-impl core::clone::Clone for juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct juiz_sdk::object::ObjectCore
-impl juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::create<T: alloc::string::ToString, D: alloc::string::ToString>(juiz_sdk::object::JuizObjectClass, T, D) -> juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::create_factory<T: alloc::string::ToString>(juiz_sdk::object::JuizObjectClass, T) -> juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::identifier(&self) -> juiz_sdk::identifier::Identifier
-pub fn juiz_sdk::object::ObjectCore::new(juiz_sdk::identifier::Identifier, juiz_sdk::object::JuizObjectClass, &str, &str, &str, &str) -> juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::profile_full(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
-pub fn juiz_sdk::object::ObjectCore::set_identifier(&mut self, juiz_sdk::identifier::Identifier)
-impl core::clone::Clone for juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub trait juiz_sdk::object::JuizObject: juiz_sdk::object::JuizObjectCoreHolder
-pub fn juiz_sdk::object::JuizObject::broker_name(&self) -> &str
-pub fn juiz_sdk::object::JuizObject::broker_type(&self) -> &str
-pub fn juiz_sdk::object::JuizObject::class_name(&self) -> &juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObject::identifier(&self) -> juiz_sdk::identifier::Identifier
-pub fn juiz_sdk::object::JuizObject::name(&self) -> &str
-pub fn juiz_sdk::object::JuizObject::profile_full(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
-pub fn juiz_sdk::object::JuizObject::type_name(&self) -> &str
-pub trait juiz_sdk::object::JuizObjectCoreHolder
-pub fn juiz_sdk::object::JuizObjectCoreHolder::core(&self) -> &juiz_sdk::object::ObjectCore
 pub mod juiz_sdk::prelude
 pub use juiz_sdk::prelude::DynamicImage
 pub use juiz_sdk::prelude::JuizType
@@ -3070,31 +2787,6 @@ pub fn juiz_sdk::prelude::JuizError::fmt(&self, &mut core::fmt::Formatter<'_>) -
 impl core::marker::StructuralPartialEq for juiz_sdk::prelude::JuizError
 impl<T> core::convert::From<std::sync::poison::PoisonError<T>> for juiz_sdk::prelude::JuizError
 pub fn juiz_sdk::prelude::JuizError::from(std::sync::poison::PoisonError<T>) -> Self
-pub enum juiz_sdk::prelude::JuizObjectClass
-pub juiz_sdk::prelude::JuizObjectClass::Broker(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::BrokerFactory(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::BrokerProxy(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::BrokerProxyFactory(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::Connection(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::Container(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ContainerFactory(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ContainerProcess(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ContainerProcessFactory(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ExecutionContext(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ExecutionContextFactory(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::Process(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ProcessFactory(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::ProcessProxy(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::System(&'static str)
-pub juiz_sdk::prelude::JuizObjectClass::Topic(&'static str)
-impl juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::as_str(&self) -> &'static str
-impl core::clone::Clone for juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::object::JuizObjectClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum juiz_sdk::prelude::NativeKind
 pub juiz_sdk::prelude::NativeKind::Image
 pub juiz_sdk::prelude::NativeKind::Value
@@ -3546,7 +3238,7 @@ impl serde_core::ser::Serialize for juiz_sdk::connections::ConnectionManifest
 pub fn juiz_sdk::connections::ConnectionManifest::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for juiz_sdk::connections::ConnectionManifest
 pub fn juiz_sdk::connections::ConnectionManifest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct juiz_sdk::prelude::ContainerFactoryStruct(pub juiz_sdk::manifests::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr> + 'static)>)
+pub struct juiz_sdk::prelude::ContainerFactoryStruct(pub juiz_sdk::manifests::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container::SharedContainer> + 'static)>)
 pub struct juiz_sdk::prelude::ContainerIdentifier
 pub juiz_sdk::prelude::ContainerIdentifier::broker_name: alloc::string::String
 pub juiz_sdk::prelude::ContainerIdentifier::broker_type_name: alloc::string::String
@@ -3584,7 +3276,6 @@ pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear_model(&mut 
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::lookup(&self, &str, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::manifest(&self) -> &juiz_sdk::manifests::ContainerManifest
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::new(juiz_sdk::manifests::ContainerManifest, alloc::boxed::Box<S>) -> juiz_sdk::prelude::JuizResult<Self>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::new_with_parent(juiz_sdk::manifests::ContainerManifest, alloc::boxed::Box<S>, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<Self>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose(&self, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_reader(&self) -> juiz_sdk::transformations::ContainerPoseReader
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr
@@ -3605,14 +3296,9 @@ pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::deref_mut(&mut se
 impl<S: 'static> core::ops::drop::Drop for juiz_sdk::containers::container_impl::ContainerImpl<S>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::drop(&mut self)
 impl<S: 'static> juiz_sdk::containers::container::Container for juiz_sdk::containers::container_impl::ContainerImpl<S>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub struct juiz_sdk::prelude::ContainerManifest
 pub juiz_sdk::prelude::ContainerManifest::args: juiz_sdk::value::Value
 pub juiz_sdk::prelude::ContainerManifest::arguments: alloc::vec::Vec<juiz_sdk::manifests::ArgumentManifest>
@@ -3669,7 +3355,7 @@ impl serde_core::ser::Serialize for juiz_sdk::manifests::ContainerManifest
 pub fn juiz_sdk::manifests::ContainerManifest::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for juiz_sdk::manifests::ContainerManifest
 pub fn juiz_sdk::manifests::ContainerManifest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct juiz_sdk::prelude::ContainerProcessFactoryStruct(pub juiz_sdk::manifests::ProcessManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::containers::container_ptr::ContainerPtr, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static)>)
+pub struct juiz_sdk::prelude::ContainerProcessFactoryStruct(pub juiz_sdk::manifests::ProcessManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(&juiz_sdk::containers::container::SharedContainer, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static)>)
 pub struct juiz_sdk::prelude::ContainerProfile
 pub juiz_sdk::prelude::ContainerProfile::anchor: core::option::Option<juiz_sdk::value::Value>
 pub juiz_sdk::prelude::ContainerProfile::manifest: juiz_sdk::manifests::ContainerManifest
@@ -3716,26 +3402,6 @@ impl serde_core::ser::Serialize for juiz_sdk::manifests::ContainerProfile
 pub fn juiz_sdk::manifests::ContainerProfile::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for juiz_sdk::manifests::ContainerProfile
 pub fn juiz_sdk::manifests::ContainerProfile::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
-pub struct juiz_sdk::prelude::ContainerPtr
-impl juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::attach_transformations(&self, alloc::rcs::arc::Weak<dyn juiz_sdk::transformations::TransformationsRegistry>) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::detach_transformations(&self) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lock(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_sdk::containers::container::Container>>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lock_mut(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_sdk::containers::container::Container>>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::lookup(&self, &str, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::new(impl juiz_sdk::containers::container::Container) -> Self
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose(&self, &str) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_reader(&self) -> juiz_sdk::transformations::ContainerPoseReader
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::pose_state(&self) -> juiz_sdk::transformations::PoseStatePtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::set_pose(&self, &str, &juiz_sdk::geometry::Pose) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::PoseStamped>
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::set_transform(&self, &str, &str, &juiz_sdk::geometry::Transform) -> juiz_sdk::prelude::JuizResult<juiz_sdk::geometry::TransformStamped>
-impl core::clone::Clone for juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::containers::container_ptr::ContainerPtr
-pub fn juiz_sdk::containers::container_ptr::ContainerPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct juiz_sdk::prelude::ContainerStackFactoryStruct(pub juiz_sdk::manifests::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr> + 'static)>)
 pub struct juiz_sdk::prelude::Description
 pub juiz_sdk::prelude::Description::text: alloc::string::String
 impl juiz_sdk::manifests::Description
@@ -3811,18 +3477,6 @@ impl core::convert::From<juiz_sdk::value::NativeCell> for juiz_sdk::value::Capsu
 pub fn juiz_sdk::value::CapsuleValue::from(juiz_sdk::value::NativeCell) -> Self
 impl core::fmt::Debug for juiz_sdk::value::NativeCell
 pub fn juiz_sdk::value::NativeCell::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct juiz_sdk::prelude::ObjectCore
-impl juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::create<T: alloc::string::ToString, D: alloc::string::ToString>(juiz_sdk::object::JuizObjectClass, T, D) -> juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::create_factory<T: alloc::string::ToString>(juiz_sdk::object::JuizObjectClass, T) -> juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::identifier(&self) -> juiz_sdk::identifier::Identifier
-pub fn juiz_sdk::object::ObjectCore::new(juiz_sdk::identifier::Identifier, juiz_sdk::object::JuizObjectClass, &str, &str, &str, &str) -> juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::profile_full(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
-pub fn juiz_sdk::object::ObjectCore::set_identifier(&mut self, juiz_sdk::identifier::Identifier)
-impl core::clone::Clone for juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::object::ObjectCore
-pub fn juiz_sdk::object::ObjectCore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct juiz_sdk::prelude::PoseListenerManifest
 pub juiz_sdk::prelude::PoseListenerManifest::arg: core::option::Option<alloc::string::String>
 pub juiz_sdk::prelude::PoseListenerManifest::container: alloc::string::String
@@ -4073,41 +3727,14 @@ impl serde_core::ser::Serialize for juiz_sdk::manifests::TransformManifest
 pub fn juiz_sdk::manifests::TransformManifest::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for juiz_sdk::manifests::TransformManifest
 pub fn juiz_sdk::manifests::TransformManifest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub trait juiz_sdk::prelude::Connection
-pub fn juiz_sdk::prelude::Connection::connection_type(&self) -> juiz_sdk::connections::ConnectionType
-pub fn juiz_sdk::prelude::Connection::identifier(&self) -> juiz_sdk::identifier::ConnectionIdentifier
-pub fn juiz_sdk::prelude::Connection::profile(&self) -> juiz_sdk::connections::ConnectionProfile
 pub trait juiz_sdk::prelude::Container: core::fmt::Display + core::fmt::Debug + mopa::Any
-pub fn juiz_sdk::prelude::Container::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::prelude::Container::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::prelude::Container::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::prelude::Container::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::prelude::Container::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::prelude::Container::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::prelude::Container::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::prelude::Container::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
 impl<S: 'static> juiz_sdk::containers::container::Container for juiz_sdk::containers::container_impl::ContainerImpl<S>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::clear(&mut self) -> juiz_sdk::prelude::JuizResult<()>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::identifier(&self) -> juiz_sdk::identifier::ContainerIdentifier
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::pose_handle(&self) -> juiz_sdk::transformations::ContainerPoseHandle
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::process(&self, &alloc::string::String) -> core::option::Option<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::processes(&self) -> alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>
 pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ContainerProfile>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::purge_process(&mut self, &alloc::string::String) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::containers::container_impl::ContainerImpl<S>::register_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub trait juiz_sdk::prelude::DestinationConnection: juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::prelude::DestinationConnection::execute_destination(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::prelude::DestinationConnection::push(&self, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub trait juiz_sdk::prelude::JuizObject: juiz_sdk::object::JuizObjectCoreHolder
-pub fn juiz_sdk::prelude::JuizObject::broker_name(&self) -> &str
-pub fn juiz_sdk::prelude::JuizObject::broker_type(&self) -> &str
-pub fn juiz_sdk::prelude::JuizObject::class_name(&self) -> &juiz_sdk::object::JuizObjectClass
-pub fn juiz_sdk::prelude::JuizObject::identifier(&self) -> juiz_sdk::identifier::Identifier
-pub fn juiz_sdk::prelude::JuizObject::name(&self) -> &str
-pub fn juiz_sdk::prelude::JuizObject::profile_full(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
-pub fn juiz_sdk::prelude::JuizObject::type_name(&self) -> &str
-pub trait juiz_sdk::prelude::JuizObjectCoreHolder
-pub fn juiz_sdk::prelude::JuizObjectCoreHolder::core(&self) -> &juiz_sdk::object::ObjectCore
 pub trait juiz_sdk::prelude::JuizType: core::marker::Sized
 pub fn juiz_sdk::prelude::JuizType::abi_tag() -> core::option::Option<alloc::string::String>
 pub fn juiz_sdk::prelude::JuizType::data_type() -> juiz_types::data_type::DataType
@@ -4300,17 +3927,12 @@ pub fn juiz_sdk::types::RustNative<T>::kind(&self) -> juiz_sdk::value::NativeKin
 pub fn juiz_sdk::types::RustNative<T>::language(&self) -> &str
 pub fn juiz_sdk::types::RustNative<T>::type_name(&self) -> alloc::string::String
 pub fn juiz_sdk::types::RustNative<T>::type_tag(&self) -> core::option::Option<&juiz_sdk::types::TypeTag>
-pub trait juiz_sdk::prelude::SourceConnection: juiz_sdk::connections::connection::Connection
-pub fn juiz_sdk::prelude::SourceConnection::invoke_source(&mut self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::prelude::SourceConnection::is_source_updated(&self) -> juiz_sdk::prelude::JuizResult<bool>
-pub fn juiz_sdk::prelude::SourceConnection::pull(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
 pub fn juiz_sdk::prelude::as_obj<'a>(&'a juiz_sdk::value::Value) -> juiz_sdk::prelude::JuizResult<&'a serde_json::map::Map<alloc::string::String, juiz_sdk::value::Value>>
 pub fn juiz_sdk::prelude::capsule_to_value(juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
 pub fn juiz_sdk::prelude::check_connection_manifest(juiz_sdk::value::Value) -> core::result::Result<juiz_sdk::value::Value, juiz_sdk::prelude::JuizError>
 pub fn juiz_sdk::prelude::connection_identifier_new(&juiz_sdk::identifier::Identifier, &juiz_sdk::identifier::Identifier, &str) -> juiz_sdk::identifier::Identifier
 pub fn juiz_sdk::prelude::container_factory<T: 'static>(juiz_sdk::manifests::ContainerManifest, impl core::ops::function::Fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>> + 'static) -> juiz_sdk::factory::ContainerFactoryStruct
 pub fn juiz_sdk::prelude::container_process_factory<T: 'static>(juiz_sdk::manifests::ProcessManifest, impl core::ops::function::Fn(&mut juiz_sdk::containers::container_impl::ContainerImpl<T>, juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule> + 'static) -> juiz_sdk::factory::ContainerProcessFactoryStruct
-pub fn juiz_sdk::prelude::container_stack_factory<T: 'static>(juiz_sdk::manifests::ContainerManifest, impl core::ops::function::Fn(juiz_sdk::manifests::ContainerManifest, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::prelude::JuizResult<alloc::boxed::Box<T>> + 'static) -> juiz_sdk::factory::ContainerStackFactoryStruct
 pub fn juiz_sdk::prelude::get_array<'a>(&'a juiz_sdk::value::Value) -> juiz_sdk::prelude::JuizResult<&'a alloc::vec::Vec<juiz_sdk::value::Value>>
 pub fn juiz_sdk::prelude::get_array_mut<'a>(&'a mut juiz_sdk::value::Value) -> juiz_sdk::prelude::JuizResult<&'a mut alloc::vec::Vec<juiz_sdk::value::Value>>
 pub fn juiz_sdk::prelude::get_hashmap<'a>(&'a juiz_sdk::value::Value) -> juiz_sdk::prelude::JuizResult<&'a serde_json::map::Map<alloc::string::String, juiz_sdk::value::Value>>
@@ -4349,75 +3971,6 @@ pub type juiz_sdk::prelude::ResponsePtr = juiz_sdk::value::CapsulePtr
 pub type juiz_sdk::prelude::Value = serde_json::value::Value
 pub mod juiz_sdk::process_identifier
 pub type juiz_sdk::process_identifier::ProcessIdentifier = juiz_sdk::identifier::ProcessIdentifier
-pub mod juiz_sdk::processes
-pub mod juiz_sdk::processes::process
-pub trait juiz_sdk::processes::process::Process: core::marker::Send + core::marker::Sync + mopa::Any + core::fmt::Debug + 'static
-pub fn juiz_sdk::processes::process::Process::apply_by(&self, &str, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::processes::process::Process::call(&self, juiz_sdk::value::RequestMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::process::Process::call_partial(&self, juiz_sdk::value::RequestMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::process::Process::destination_connections(&self) -> juiz_sdk::prelude::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_sdk::connections::destination_connection::DestinationConnection>>>
-pub fn juiz_sdk::processes::process::Process::disconnect(&mut self, &juiz_sdk::identifier::ConnectionIdentifier) -> juiz_sdk::prelude::JuizResult<core::option::Option<juiz_sdk::connections::ConnectionProfile>>
-pub fn juiz_sdk::processes::process::Process::execute(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::process::Process::get_output(&self) -> juiz_sdk::value::ResponsePtr
-pub fn juiz_sdk::processes::process::Process::identifier(&self) -> juiz_sdk::identifier::ProcessIdentifier
-pub fn juiz_sdk::processes::process::Process::invoke<'b>(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::process::Process::is_updated(&self) -> juiz_sdk::prelude::JuizResult<bool>
-pub fn juiz_sdk::processes::process::Process::notify_connected_from<'b>(&'b mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::ConnectionManifest) -> juiz_sdk::prelude::JuizResult<juiz_sdk::connections::ConnectionProfile>
-pub fn juiz_sdk::processes::process::Process::openapi_spec(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
-pub fn juiz_sdk::processes::process::Process::p_apply(&mut self, &str, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::processes::process::Process::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ProcessProfile>
-pub fn juiz_sdk::processes::process::Process::purge(&mut self) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::processes::process::Process::push_by(&self, &str, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::processes::process::Process::source_connections(&self) -> juiz_sdk::prelude::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_sdk::connections::source_connection::SourceConnection>>>
-pub fn juiz_sdk::processes::process::Process::try_connect_to(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::ConnectionManifest) -> juiz_sdk::prelude::JuizResult<juiz_sdk::connections::ConnectionProfile>
-pub type juiz_sdk::processes::process::ProcessBodyFunctionTrait = dyn core::ops::function::Fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule>
-pub type juiz_sdk::processes::process::ProcessBodyFunctionType = fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule>
-pub mod juiz_sdk::processes::process_ptr
-pub struct juiz_sdk::processes::process_ptr::ProcessPtr
-impl juiz_sdk::processes::process_ptr::ProcessPtr
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::downcast_and_then<T: 'static + juiz_sdk::processes::process::Process, R, F>(&self, F) -> juiz_sdk::prelude::JuizResult<R> where F: core::ops::function::FnOnce(&T) -> R
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::downcast_mut_and_then<T: 'static + juiz_sdk::processes::process::Process, R, F>(&self, F) -> juiz_sdk::prelude::JuizResult<R> where F: core::ops::function::FnOnce(&mut T) -> R
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::identifier(&self) -> juiz_sdk::identifier::ProcessIdentifier
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::lock(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_sdk::processes::process::Process>>
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::lock_mut(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_sdk::processes::process::Process>>
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::new(impl juiz_sdk::processes::process::Process) -> Self
-impl core::clone::Clone for juiz_sdk::processes::process_ptr::ProcessPtr
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::processes::process_ptr::ProcessPtr
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct juiz_sdk::processes::ProcessPtr
-impl juiz_sdk::processes::process_ptr::ProcessPtr
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::downcast_and_then<T: 'static + juiz_sdk::processes::process::Process, R, F>(&self, F) -> juiz_sdk::prelude::JuizResult<R> where F: core::ops::function::FnOnce(&T) -> R
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::downcast_mut_and_then<T: 'static + juiz_sdk::processes::process::Process, R, F>(&self, F) -> juiz_sdk::prelude::JuizResult<R> where F: core::ops::function::FnOnce(&mut T) -> R
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::identifier(&self) -> juiz_sdk::identifier::ProcessIdentifier
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::lock(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_sdk::processes::process::Process>>
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::lock_mut(&self) -> juiz_sdk::prelude::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_sdk::processes::process::Process>>
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::new(impl juiz_sdk::processes::process::Process) -> Self
-impl core::clone::Clone for juiz_sdk::processes::process_ptr::ProcessPtr
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::clone(&self) -> Self
-impl core::fmt::Debug for juiz_sdk::processes::process_ptr::ProcessPtr
-pub fn juiz_sdk::processes::process_ptr::ProcessPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub trait juiz_sdk::processes::Process: core::marker::Send + core::marker::Sync + mopa::Any + core::fmt::Debug + 'static
-pub fn juiz_sdk::processes::Process::apply_by(&self, &str, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::processes::Process::call(&self, juiz_sdk::value::RequestMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::Process::call_partial(&self, juiz_sdk::value::RequestMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::Process::destination_connections(&self) -> juiz_sdk::prelude::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_sdk::connections::destination_connection::DestinationConnection>>>
-pub fn juiz_sdk::processes::Process::disconnect(&mut self, &juiz_sdk::identifier::ConnectionIdentifier) -> juiz_sdk::prelude::JuizResult<core::option::Option<juiz_sdk::connections::ConnectionProfile>>
-pub fn juiz_sdk::processes::Process::execute(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::Process::get_output(&self) -> juiz_sdk::value::ResponsePtr
-pub fn juiz_sdk::processes::Process::identifier(&self) -> juiz_sdk::identifier::ProcessIdentifier
-pub fn juiz_sdk::processes::Process::invoke<'b>(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::ResponsePtr>
-pub fn juiz_sdk::processes::Process::is_updated(&self) -> juiz_sdk::prelude::JuizResult<bool>
-pub fn juiz_sdk::processes::Process::notify_connected_from<'b>(&'b mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::ConnectionManifest) -> juiz_sdk::prelude::JuizResult<juiz_sdk::connections::ConnectionProfile>
-pub fn juiz_sdk::processes::Process::openapi_spec(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Value>
-pub fn juiz_sdk::processes::Process::p_apply(&mut self, &str, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::processes::Process::profile(&self) -> juiz_sdk::prelude::JuizResult<juiz_sdk::manifests::ProcessProfile>
-pub fn juiz_sdk::processes::Process::purge(&mut self) -> juiz_sdk::prelude::JuizResult<()>
-pub fn juiz_sdk::processes::Process::push_by(&self, &str, juiz_sdk::value::CapsulePtr) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::CapsulePtr>
-pub fn juiz_sdk::processes::Process::source_connections(&self) -> juiz_sdk::prelude::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_sdk::connections::source_connection::SourceConnection>>>
-pub fn juiz_sdk::processes::Process::try_connect_to(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::ConnectionManifest) -> juiz_sdk::prelude::JuizResult<juiz_sdk::connections::ConnectionProfile>
-pub type juiz_sdk::processes::ProcessBodyFunctionTrait = dyn core::ops::function::Fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule>
-pub type juiz_sdk::processes::ProcessBodyFunctionType = fn(juiz_sdk::value::CapsuleMap) -> juiz_sdk::prelude::JuizResult<juiz_sdk::value::Capsule>
 pub mod juiz_sdk::result
 #[repr(C)] pub enum juiz_sdk::result::JuizError
 pub juiz_sdk::result::JuizError::ArcUnwrapError

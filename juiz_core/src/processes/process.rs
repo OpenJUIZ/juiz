@@ -1,10 +1,8 @@
-use crate::identifier::ConnectionIdentifier;
-use crate::connections::{
-    ConnectionManifest, ConnectionProfile, DestinationConnection, SourceConnection,
-};
-use crate::manifests::ProcessProfile;
+use crate::connections::{DestinationConnection, SourceConnection};
 use crate::prelude::*;
-use crate::identifier::ProcessIdentifier;
+use juiz_sdk::connections::{ConnectionManifest, ConnectionProfile};
+use juiz_sdk::identifier::{ConnectionIdentifier, ProcessIdentifier};
+use juiz_sdk::manifests::ProcessProfile;
 use mopa::mopafy;
 
 use super::ProcessPtr;
@@ -21,7 +19,7 @@ pub trait Process: Send + Sync + mopa::Any + std::fmt::Debug + 'static {
     /// それも無ければ manifest の既定値で補う。call と同じく要求応答で、
     /// inlet のバッファは書き換えず、結果を下流へ push せず、Pull 型の接続も pull しない。
     fn call_partial(&self, _args: RequestMap) -> JuizResult<ResponsePtr> {
-        Err(crate::anyhow::anyhow!(
+        Err(juiz_sdk::anyhow::anyhow!(
             "call_partial is not supported by Process({})",
             self.identifier()
         ))
@@ -85,7 +83,7 @@ pub trait Process: Send + Sync + mopa::Any + std::fmt::Debug + 'static {
     /// inlet のバッファに入れて updated フラグを立てるだけで、実行しない。
     /// apply は輪 (A -> B -> A) や自分自身への接続になることがあるので、読み出しロックで呼ぶ (§3.2)
     fn apply_by(&self, _arg_name: &str, _value: CapsulePtr) -> JuizResult<CapsulePtr> {
-        Err(crate::anyhow::anyhow!(
+        Err(juiz_sdk::anyhow::anyhow!(
             "apply_by is not supported by Process({})",
             self.identifier()
         ))

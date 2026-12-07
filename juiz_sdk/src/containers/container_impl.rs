@@ -2,14 +2,13 @@ use crate::{
     geometry::{Pose, PoseStamped, Transform, TransformStamped},
     manifests::ContainerProfile,
     prelude::*,
-    processes::ProcessPtr,
     transformations::{ContainerPoseHandle, ContainerPoseReader, PoseStatePtr},
 };
 ///
 ///
 ///
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fmt::Display,
     ops::{Deref, DerefMut},
 };
@@ -23,8 +22,6 @@ pub struct ContainerImpl<S: 'static> {
     profile_anchor: Option<Value>,
     identifier: ContainerIdentifier,
     pub t: Box<S>,
-    processes: HashMap<String, ProcessPtr>,
-    parent_container: Option<ContainerPtr>,
     /// ContainerPose (利用者の状態とは別のロック、docs/spec/transformations.md §9)
     pose: ContainerPoseHandle,
 }
@@ -35,8 +32,6 @@ impl<S: 'static> std::fmt::Debug for ContainerImpl<S> {
             .field("manifest", &self.manifest)
             .field("identifier", &self.identifier)
             .field("t", &"User object.".to_owned())
-            .field("processes", &self.processes)
-            .field("parent_container", &self.parent_container)
             .field("pose", &self.pose)
             .finish()
     }
@@ -59,26 +54,6 @@ impl<S: 'static> ContainerImpl<S> {
             profile_slots: None,
             profile_anchor: None,
             t,
-            processes: HashMap::new(),
-            parent_container: None,
-        })
-    }
-
-    pub fn new_with_parent(
-        manifest: ContainerManifest,
-        t: Box<S>,
-        parent_container: ContainerPtr,
-    ) -> JuizResult<Self> {
-        let identifier = manifest.identifier()?;
-        Ok(ContainerImpl {
-            pose: ContainerPoseHandle::new(identifier.clone()),
-            identifier,
-            manifest: Self::checked_manifest(manifest)?,
-            profile_slots: None,
-            profile_anchor: None,
-            t,
-            processes: HashMap::new(),
-            parent_container: Some(parent_container),
         })
     }
 
@@ -227,71 +202,6 @@ impl<S: 'static> Container for ContainerImpl<S> {
         Ok(profile)
     }
 
-    fn process(&self, name_or_id: &String) -> Option<ProcessPtr> {
-        log::trace!(
-            "ContainerImpl({}):process({}) called",
-            self.identifier(),
-            name_or_id
-        );
-        for (k, p) in self.processes.iter() {
-            if k == name_or_id {
-                return Some(p.clone());
-            }
-            match IdentifierStruct::try_from(name_or_id.clone()) {
-                Ok(s) => {
-                    if &s.object_name == name_or_id {
-                        return Some(p.clone());
-                    }
-                }
-                Err(_) => {}
-            }
-        }
-        None
-    }
-
-    fn processes(&self) -> Vec<ProcessPtr> {
-        self.processes
-            .iter()
-            .map(|(_k, p)| p.clone())
-            .collect::<Vec<ProcessPtr>>()
-    }
-
-    fn register_process(&mut self, p: ProcessPtr) -> JuizResult<ProcessPtr> {
-        let id = p.identifier().clone();
-        self.processes.insert(id.to_string(), p.clone());
-        Ok(p)
-    }
-
-    fn purge_process(&mut self, name_or_id: &String) -> JuizResult<()> {
-        log::trace!(
-            "ContainerImpl({})::purge_process({}) called",
-            self.identifier(),
-            name_or_id
-        );
-
-        match self.process(name_or_id) {
-            Some(p) => {
-                let _res = self.processes.remove(&p.identifier().to_string());
-                Ok(())
-            }
-            None => {
-                log::error!("purge_process({}) failed. Process is None.", name_or_id);
-                Err(anyhow::Error::from(JuizError::ObjectCanNotFoundByIdError {
-                    id: name_or_id.clone(),
-                }))
-            }
-        }
-    }
-
-    fn clear(&mut self) -> JuizResult<()> {
-        log::trace!("ContainerImpl({})::clear() called", self.identifier());
-        for (_k, p) in self.processes.iter() {
-            p.lock_mut()?.purge()?;
-        }
-        self.processes.clear();
-        Ok(())
-    }
-
     fn pose_handle(&self) -> ContainerPoseHandle {
         self.pose.clone()
     }
@@ -305,9 +215,6 @@ impl<S: 'static> Display for ContainerImpl<S> {
 
 impl<S: 'static> Drop for ContainerImpl<S> {
     fn drop(&mut self) {
-        let id = &self.identifier;
-        log::info!("ContainerImpl({})::drop() called", id);
-        self.processes.clear();
-        log::trace!("ContainerImpl({})::drop() exit", id);
+        log::info!("ContainerImpl({})::drop() called", self.identifier);
     }
 }

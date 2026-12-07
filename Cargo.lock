@@ -1571,6 +1571,7 @@ dependencies = [
  "libc",
  "libloading",
  "mdns-sd",
+ "mopa",
  "opentelemetry",
  "opentelemetry-appender-log",
  "opentelemetry-otlp",

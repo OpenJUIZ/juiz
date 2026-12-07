@@ -6,9 +6,36 @@ pub use juiz_core::log
 pub use juiz_core::tokio
 pub use juiz_core::utils
 pub mod juiz_core::cabi
-pub use juiz_core::cabi::BrokerEntry
-pub use juiz_core::cabi::BrokerInfo
-pub use juiz_core::cabi::SUPPORTED_BROKER_ABI_VERSIONS
+pub struct juiz_core::cabi::BrokerEntry
+impl juiz_core::cabi::BrokerEntry
+pub fn juiz_core::cabi::BrokerEntry::connect(&alloc::rcs::arc::Arc<Self>, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::cabi_host::Client>
+pub fn juiz_core::cabi::BrokerEntry::has_service_port(&self) -> bool
+pub fn juiz_core::cabi::BrokerEntry::has_topic_port(&self) -> bool
+pub fn juiz_core::cabi::BrokerEntry::info(&self) -> &juiz_core::cabi::BrokerInfo
+pub unsafe fn juiz_core::cabi::BrokerEntry::load(juiz_sdk::broker_cabi::JuizBrokerEntryFn, &str, core::option::Option<alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>>) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>>
+pub fn juiz_core::cabi::BrokerEntry::plugin(&self) -> &str
+pub fn juiz_core::cabi::BrokerEntry::start_server(&alloc::rcs::arc::Arc<Self>, &juiz_sdk::value::value::Value, alloc::rcs::arc::Arc<dyn juiz_core::cabi_host::ServerHandler>) -> juiz_sdk::result::result::JuizResult<juiz_core::cabi_host::RunningServer>
+pub fn juiz_core::cabi::BrokerEntry::type_name(&self) -> &str
+impl core::fmt::Debug for juiz_core::cabi::BrokerEntry
+pub fn juiz_core::cabi::BrokerEntry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct juiz_core::cabi::BrokerInfo
+pub juiz_core::cabi::BrokerInfo::abi_version: u32
+pub juiz_core::cabi::BrokerInfo::build_info: core::option::Option<alloc::string::String>
+pub juiz_core::cabi::BrokerInfo::default_port: core::option::Option<u16>
+pub juiz_core::cabi::BrokerInfo::plugin_name: alloc::string::String
+pub juiz_core::cabi::BrokerInfo::plugin_version: alloc::string::String
+pub juiz_core::cabi::BrokerInfo::service: core::option::Option<u32>
+pub juiz_core::cabi::BrokerInfo::topic: core::option::Option<u32>
+pub juiz_core::cabi::BrokerInfo::topic_encodings: alloc::vec::Vec<u32>
+pub juiz_core::cabi::BrokerInfo::type_name: alloc::string::String
+impl core::clone::Clone for juiz_core::cabi::BrokerInfo
+pub fn juiz_core::cabi::BrokerInfo::clone(&self) -> Self
+impl core::cmp::Eq for juiz_core::cabi::BrokerInfo
+impl core::cmp::PartialEq for juiz_core::cabi::BrokerInfo
+pub fn juiz_core::cabi::BrokerInfo::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_core::cabi::BrokerInfo
+pub fn juiz_core::cabi::BrokerInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::cabi::BrokerInfo
 pub struct juiz_core::cabi::CabiBroker
 impl core::fmt::Debug for juiz_core::cabi::CabiBroker
 pub fn juiz_core::cabi::CabiBroker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -23,13 +50,20 @@ pub fn juiz_core::cabi::CabiBroker::wait_until_started(&mut self, core::time::Du
 pub struct juiz_core::cabi::CabiBrokerFactory
 impl juiz_core::prelude::BrokerFactory for juiz_core::cabi::CabiBrokerFactory
 pub fn juiz_core::cabi::CabiBrokerFactory::create_broker(&self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::BrokerPtr>
-impl juiz_sdk::object::JuizObject for juiz_core::cabi::CabiBrokerFactory
-impl juiz_sdk::object::JuizObjectCoreHolder for juiz_core::cabi::CabiBrokerFactory
-pub fn juiz_core::cabi::CabiBrokerFactory::core(&self) -> &juiz_sdk::object::ObjectCore
+impl juiz_core::prelude::JuizObject for juiz_core::cabi::CabiBrokerFactory
+pub fn juiz_core::cabi::CabiBrokerFactory::broker_name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerFactory::broker_type(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerFactory::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::cabi::CabiBrokerFactory::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::cabi::CabiBrokerFactory::name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerFactory::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::cabi::CabiBrokerFactory::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::cabi::CabiBrokerFactory
+pub fn juiz_core::cabi::CabiBrokerFactory::core(&self) -> &juiz_core::prelude::ObjectCore
 pub struct juiz_core::cabi::CabiBrokerProxy
 impl juiz_core::cabi::CabiBrokerProxy
 pub fn juiz_core::cabi::CabiBrokerProxy::from_entry_fn(juiz_sdk::broker_cabi::JuizBrokerEntryFn, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<Self>
-pub fn juiz_core::cabi::CabiBrokerProxy::new(&alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<Self>
+pub fn juiz_core::cabi::CabiBrokerProxy::new(&alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<Self>
 impl juiz_core::CRUDBrokerProxy for juiz_core::cabi::CabiBrokerProxy
 pub fn juiz_core::cabi::CabiBrokerProxy::create(&self, &str, &str, juiz_sdk::value::value::Value, std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::cabi::CabiBrokerProxy::delete(&self, &str, &str, std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
@@ -41,19 +75,170 @@ pub struct juiz_core::cabi::CabiBrokerProxyFactory
 impl juiz_core::prelude::BrokerProxyFactory for juiz_core::cabi::CabiBrokerProxyFactory
 pub fn juiz_core::cabi::CabiBrokerProxyFactory::create_broker_proxy(&self, &juiz_core::prelude::CoreWorker, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
 pub fn juiz_core::cabi::CabiBrokerProxyFactory::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-impl juiz_sdk::object::JuizObject for juiz_core::cabi::CabiBrokerProxyFactory
-impl juiz_sdk::object::JuizObjectCoreHolder for juiz_core::cabi::CabiBrokerProxyFactory
-pub fn juiz_core::cabi::CabiBrokerProxyFactory::core(&self) -> &juiz_sdk::object::ObjectCore
+impl juiz_core::prelude::JuizObject for juiz_core::cabi::CabiBrokerProxyFactory
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::broker_name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::broker_type(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::cabi::CabiBrokerProxyFactory
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::core(&self) -> &juiz_core::prelude::ObjectCore
 pub struct juiz_core::cabi::CabiServerHandler
-impl juiz_sdk::broker_cabi::host::ServerHandler for juiz_core::cabi::CabiServerHandler
-pub fn juiz_core::cabi::CabiServerHandler::handle(&self, &str, &mut juiz_sdk::broker_cabi::host::PluginReader<'_>, juiz_sdk::broker_cabi::host::PluginSender<'_>) -> i64
+impl juiz_core::cabi_host::ServerHandler for juiz_core::cabi::CabiServerHandler
+pub fn juiz_core::cabi::CabiServerHandler::handle(&self, &str, &mut juiz_core::cabi_host::PluginReader<'_>, juiz_core::cabi_host::PluginSender<'_>) -> i64
 pub fn juiz_core::cabi::CabiServerHandler::topic_imports_changed(&self)
-pub fn juiz_core::cabi::cabi_broker_factories(alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>, juiz_core::prelude::CoreBrokerPtr) -> juiz_sdk::result::result::JuizResult<(alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::prelude::BrokerFactory>>, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::prelude::BrokerProxyFactory>>)>
-pub fn juiz_core::cabi::cabi_broker_proxy_factory(alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>) -> alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::prelude::BrokerProxyFactory>>
+pub const juiz_core::cabi::SUPPORTED_BROKER_ABI_VERSIONS: &[u32]
+pub fn juiz_core::cabi::cabi_broker_factories(alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>, juiz_core::prelude::CoreBrokerPtr) -> juiz_sdk::result::result::JuizResult<(alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::prelude::BrokerFactory>>, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::prelude::BrokerProxyFactory>>)>
+pub fn juiz_core::cabi::cabi_broker_proxy_factory(alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>) -> alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::prelude::BrokerProxyFactory>>
 pub fn juiz_core::cabi::fetch_installed_profile_blocking(&str, &str, i64) -> core::option::Option<juiz_sdk::value::value::Value>
-pub fn juiz_core::cabi::fetch_profile_blocking(&alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>, &str, i64) -> core::option::Option<juiz_sdk::value::value::Value>
+pub fn juiz_core::cabi::fetch_profile_blocking(&alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>, &str, i64) -> core::option::Option<juiz_sdk::value::value::Value>
 pub fn juiz_core::cabi::fetch_profile_blocking_from_entry_fn(juiz_sdk::broker_cabi::JuizBrokerEntryFn, &str, i64) -> core::option::Option<juiz_sdk::value::value::Value>
-pub fn juiz_core::cabi::load_builtin_entry(juiz_sdk::broker_cabi::JuizBrokerEntryFn) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>>
+pub fn juiz_core::cabi::load_builtin_entry(juiz_sdk::broker_cabi::JuizBrokerEntryFn) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>>
+pub mod juiz_core::cabi_host
+pub struct juiz_core::cabi_host::BrokerEntry
+impl juiz_core::cabi::BrokerEntry
+pub fn juiz_core::cabi::BrokerEntry::connect(&alloc::rcs::arc::Arc<Self>, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::cabi_host::Client>
+pub fn juiz_core::cabi::BrokerEntry::has_service_port(&self) -> bool
+pub fn juiz_core::cabi::BrokerEntry::has_topic_port(&self) -> bool
+pub fn juiz_core::cabi::BrokerEntry::info(&self) -> &juiz_core::cabi::BrokerInfo
+pub unsafe fn juiz_core::cabi::BrokerEntry::load(juiz_sdk::broker_cabi::JuizBrokerEntryFn, &str, core::option::Option<alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>>) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>>
+pub fn juiz_core::cabi::BrokerEntry::plugin(&self) -> &str
+pub fn juiz_core::cabi::BrokerEntry::start_server(&alloc::rcs::arc::Arc<Self>, &juiz_sdk::value::value::Value, alloc::rcs::arc::Arc<dyn juiz_core::cabi_host::ServerHandler>) -> juiz_sdk::result::result::JuizResult<juiz_core::cabi_host::RunningServer>
+pub fn juiz_core::cabi::BrokerEntry::type_name(&self) -> &str
+impl core::fmt::Debug for juiz_core::cabi::BrokerEntry
+pub fn juiz_core::cabi::BrokerEntry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct juiz_core::cabi_host::BrokerInfo
+pub juiz_core::cabi_host::BrokerInfo::abi_version: u32
+pub juiz_core::cabi_host::BrokerInfo::build_info: core::option::Option<alloc::string::String>
+pub juiz_core::cabi_host::BrokerInfo::default_port: core::option::Option<u16>
+pub juiz_core::cabi_host::BrokerInfo::plugin_name: alloc::string::String
+pub juiz_core::cabi_host::BrokerInfo::plugin_version: alloc::string::String
+pub juiz_core::cabi_host::BrokerInfo::service: core::option::Option<u32>
+pub juiz_core::cabi_host::BrokerInfo::topic: core::option::Option<u32>
+pub juiz_core::cabi_host::BrokerInfo::topic_encodings: alloc::vec::Vec<u32>
+pub juiz_core::cabi_host::BrokerInfo::type_name: alloc::string::String
+impl core::clone::Clone for juiz_core::cabi::BrokerInfo
+pub fn juiz_core::cabi::BrokerInfo::clone(&self) -> Self
+impl core::cmp::Eq for juiz_core::cabi::BrokerInfo
+impl core::cmp::PartialEq for juiz_core::cabi::BrokerInfo
+pub fn juiz_core::cabi::BrokerInfo::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_core::cabi::BrokerInfo
+pub fn juiz_core::cabi::BrokerInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::cabi::BrokerInfo
+pub struct juiz_core::cabi_host::CallFailure
+pub juiz_core::cabi_host::CallFailure::code: i64
+pub juiz_core::cabi_host::CallFailure::message: alloc::string::String
+impl core::clone::Clone for juiz_core::cabi_host::CallFailure
+pub fn juiz_core::cabi_host::CallFailure::clone(&self) -> Self
+impl core::cmp::Eq for juiz_core::cabi_host::CallFailure
+impl core::cmp::PartialEq for juiz_core::cabi_host::CallFailure
+pub fn juiz_core::cabi_host::CallFailure::eq(&self, &Self) -> bool
+impl core::fmt::Debug for juiz_core::cabi_host::CallFailure
+pub fn juiz_core::cabi_host::CallFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for juiz_core::cabi_host::CallFailure
+pub fn juiz_core::cabi_host::CallFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for juiz_core::cabi_host::CallFailure
+pub struct juiz_core::cabi_host::Client
+impl juiz_core::cabi_host::Client
+pub fn juiz_core::cabi_host::Client::entry(&self) -> &alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>
+pub fn juiz_core::cabi_host::Client::request(&self, u64, impl core::ops::function::FnMut(&mut juiz_core::cabi_host::PluginWriter<'_>) -> core::result::Result<(), alloc::string::String>, impl core::ops::function::FnMut(&mut juiz_core::cabi_host::PluginReader<'_>) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<(), juiz_core::cabi_host::CallFailure>
+impl core::marker::Send for juiz_core::cabi_host::Client
+impl core::marker::Sync for juiz_core::cabi_host::Client
+impl core::ops::drop::Drop for juiz_core::cabi_host::Client
+pub fn juiz_core::cabi_host::Client::drop(&mut self)
+pub struct juiz_core::cabi_host::EchoHandler
+pub juiz_core::cabi_host::EchoHandler::max_bytes: u64
+impl core::default::Default for juiz_core::cabi_host::EchoHandler
+pub fn juiz_core::cabi_host::EchoHandler::default() -> Self
+impl juiz_core::cabi_host::ServerHandler for juiz_core::cabi_host::EchoHandler
+pub fn juiz_core::cabi_host::EchoHandler::handle(&self, &str, &mut juiz_core::cabi_host::PluginReader<'_>, juiz_core::cabi_host::PluginSender<'_>) -> i64
+pub fn juiz_core::cabi_host::EchoHandler::topic_imports_changed(&self)
+pub struct juiz_core::cabi_host::PluginReader<'a>
+impl<'a> juiz_core::cabi_host::PluginReader<'a>
+pub fn juiz_core::cabi_host::PluginReader<'a>::len(&self) -> core::option::Option<u64>
+pub fn juiz_core::cabi_host::PluginReader<'a>::plugin_failed(&self) -> core::option::Option<i64>
+impl alloc::io::read::Read for juiz_core::cabi_host::PluginReader<'_>
+pub fn juiz_core::cabi_host::PluginReader<'_>::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
+pub struct juiz_core::cabi_host::PluginSender<'a>
+impl juiz_core::cabi_host::PluginSender<'_>
+pub fn juiz_core::cabi_host::PluginSender<'_>::send(self, u64, impl core::ops::function::FnMut(&mut juiz_core::cabi_host::PluginWriter<'_>) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<(), (i64, core::option::Option<alloc::string::String>)>
+pub struct juiz_core::cabi_host::PluginWriter<'a>
+impl juiz_core::cabi_host::PluginWriter<'_>
+pub fn juiz_core::cabi_host::PluginWriter<'_>::written(&self) -> u64
+impl core::io::write::Write for juiz_core::cabi_host::PluginWriter<'_>
+pub fn juiz_core::cabi_host::PluginWriter<'_>::flush(&mut self) -> core::io::error::Result<()>
+pub fn juiz_core::cabi_host::PluginWriter<'_>::write(&mut self, &[u8]) -> core::io::error::Result<usize>
+pub fn juiz_core::cabi_host::PluginWriter<'_>::write_all(&mut self, &[u8]) -> core::io::error::Result<()>
+pub struct juiz_core::cabi_host::RunningServer
+impl juiz_core::cabi_host::RunningServer
+pub fn juiz_core::cabi_host::RunningServer::close_service_handles(&self)
+pub fn juiz_core::cabi_host::RunningServer::has_service_port(&self) -> bool
+pub fn juiz_core::cabi_host::RunningServer::service_export(&self, &juiz_sdk::broker_cabi::service::ProcessInfo, alloc::rcs::arc::Arc<juiz_core::cabi_host::ServiceCallFn>) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_core::cabi_host::ServiceExportHandle>>
+pub fn juiz_core::cabi_host::RunningServer::service_imports(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::broker_cabi::service::ServiceDecl>>
+pub fn juiz_core::cabi_host::RunningServer::service_open(&self, &juiz_sdk::broker_cabi::service::ServiceDecl) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_core::cabi_host::ServiceClientHandle>>
+impl juiz_core::cabi_host::RunningServer
+pub fn juiz_core::cabi_host::RunningServer::close_topic_handles(&self)
+pub fn juiz_core::cabi_host::RunningServer::has_topic_port(&self) -> bool
+pub fn juiz_core::cabi_host::RunningServer::topic_accepts_bodies(&self) -> bool
+pub fn juiz_core::cabi_host::RunningServer::topic_imports(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::broker_cabi::topic::TopicDecl>>
+pub fn juiz_core::cabi_host::RunningServer::topic_publish(&self, &juiz_sdk::broker_cabi::topic::TopicInfo) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_core::cabi_host::TopicPublisherHandle>>
+pub fn juiz_core::cabi_host::RunningServer::topic_subscribe(&self, &juiz_sdk::broker_cabi::topic::TopicInfo, alloc::rcs::arc::Arc<juiz_core::cabi_host::TopicDeliverFn>) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_core::cabi_host::TopicSubscriberHandle>>
+impl juiz_core::cabi_host::RunningServer
+pub fn juiz_core::cabi_host::RunningServer::name(&self) -> &str
+pub fn juiz_core::cabi_host::RunningServer::stop(self)
+impl core::fmt::Debug for juiz_core::cabi_host::RunningServer
+pub fn juiz_core::cabi_host::RunningServer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for juiz_core::cabi_host::RunningServer
+impl core::marker::Sync for juiz_core::cabi_host::RunningServer
+impl core::ops::drop::Drop for juiz_core::cabi_host::RunningServer
+pub fn juiz_core::cabi_host::RunningServer::drop(&mut self)
+pub struct juiz_core::cabi_host::ServiceClientHandle
+impl juiz_core::cabi_host::ServiceClientHandle
+pub fn juiz_core::cabi_host::ServiceClientHandle::call(&self, &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, juiz_core::cabi_host::CallFailure>
+pub fn juiz_core::cabi_host::ServiceClientHandle::close(&self)
+pub fn juiz_core::cabi_host::ServiceClientHandle::is_closed(&self) -> bool
+pub fn juiz_core::cabi_host::ServiceClientHandle::name(&self) -> &str
+impl core::ops::drop::Drop for juiz_core::cabi_host::ServiceClientHandle
+pub fn juiz_core::cabi_host::ServiceClientHandle::drop(&mut self)
+pub struct juiz_core::cabi_host::ServiceExportHandle
+impl juiz_core::cabi_host::ServiceExportHandle
+pub fn juiz_core::cabi_host::ServiceExportHandle::close(&self)
+pub fn juiz_core::cabi_host::ServiceExportHandle::is_closed(&self) -> bool
+pub fn juiz_core::cabi_host::ServiceExportHandle::name(&self) -> &str
+impl core::ops::drop::Drop for juiz_core::cabi_host::ServiceExportHandle
+pub fn juiz_core::cabi_host::ServiceExportHandle::drop(&mut self)
+pub struct juiz_core::cabi_host::TopicPublisherHandle
+impl juiz_core::cabi_host::TopicPublisherHandle
+pub fn juiz_core::cabi_host::TopicPublisherHandle::close(&self)
+pub fn juiz_core::cabi_host::TopicPublisherHandle::is_closed(&self) -> bool
+pub fn juiz_core::cabi_host::TopicPublisherHandle::topic(&self) -> &str
+pub fn juiz_core::cabi_host::TopicPublisherHandle::write(&self, u32, &[u8]) -> core::result::Result<(), juiz_core::cabi_host::CallFailure>
+pub fn juiz_core::cabi_host::TopicPublisherHandle::write_body(&self, &[u8], &[u8]) -> core::result::Result<(), juiz_core::cabi_host::CallFailure>
+impl core::ops::drop::Drop for juiz_core::cabi_host::TopicPublisherHandle
+pub fn juiz_core::cabi_host::TopicPublisherHandle::drop(&mut self)
+pub struct juiz_core::cabi_host::TopicSubscriberHandle
+impl juiz_core::cabi_host::TopicSubscriberHandle
+pub fn juiz_core::cabi_host::TopicSubscriberHandle::close(&self)
+pub fn juiz_core::cabi_host::TopicSubscriberHandle::is_closed(&self) -> bool
+pub fn juiz_core::cabi_host::TopicSubscriberHandle::topic(&self) -> &str
+impl core::ops::drop::Drop for juiz_core::cabi_host::TopicSubscriberHandle
+pub fn juiz_core::cabi_host::TopicSubscriberHandle::drop(&mut self)
+pub const juiz_core::cabi_host::SUPPORTED_BROKER_ABI_VERSIONS: &[u32]
+pub const juiz_core::cabi_host::SUPPORTED_SERVICE_PORT_VERSIONS: &[u32]
+pub const juiz_core::cabi_host::SUPPORTED_TOPIC_PORT_VERSIONS: &[u32]
+pub trait juiz_core::cabi_host::ServerHandler: core::marker::Send + core::marker::Sync + 'static
+pub fn juiz_core::cabi_host::ServerHandler::handle(&self, &str, &mut juiz_core::cabi_host::PluginReader<'_>, juiz_core::cabi_host::PluginSender<'_>) -> i64
+pub fn juiz_core::cabi_host::ServerHandler::topic_imports_changed(&self)
+impl juiz_core::cabi_host::ServerHandler for juiz_core::cabi::CabiServerHandler
+pub fn juiz_core::cabi::CabiServerHandler::handle(&self, &str, &mut juiz_core::cabi_host::PluginReader<'_>, juiz_core::cabi_host::PluginSender<'_>) -> i64
+pub fn juiz_core::cabi::CabiServerHandler::topic_imports_changed(&self)
+impl juiz_core::cabi_host::ServerHandler for juiz_core::cabi_host::EchoHandler
+pub fn juiz_core::cabi_host::EchoHandler::handle(&self, &str, &mut juiz_core::cabi_host::PluginReader<'_>, juiz_core::cabi_host::PluginSender<'_>) -> i64
+pub fn juiz_core::cabi_host::EchoHandler::topic_imports_changed(&self)
+pub type juiz_core::cabi_host::ServiceCallFn = (dyn core::ops::function::Fn(&[u8]) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String> + core::marker::Send + core::marker::Sync)
+pub type juiz_core::cabi_host::TopicDeliverFn = (dyn core::ops::function::Fn(u32, &[u8], &[u8]) -> i64 + core::marker::Send + core::marker::Sync)
 pub mod juiz_core::frame
 pub use juiz_core::frame::<<juiz_sdk::frame::*>>
 pub const juiz_core::frame::MAX_TRACESTATE_LEN: usize
@@ -119,8 +304,8 @@ pub fn juiz_core::installed::broker_home() -> core::option::Option<std::path::Pa
 pub fn juiz_core::installed::is_valid_type_name(&str) -> bool
 pub fn juiz_core::installed::list_installed(&std::path::Path) -> alloc::vec::Vec<juiz_core::installed::InstalledBroker>
 pub fn juiz_core::installed::list_installed_type(&std::path::Path, &str) -> alloc::vec::Vec<juiz_core::installed::InstalledBroker>
-pub fn juiz_core::installed::load_installed_broker(&str) -> juiz_sdk::result::result::JuizResult<core::option::Option<alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>>>
-pub fn juiz_core::installed::load_installed_broker_from(&std::path::Path, &str) -> juiz_sdk::result::result::JuizResult<core::option::Option<alloc::rcs::arc::Arc<juiz_sdk::broker_cabi::host::BrokerEntry>>>
+pub fn juiz_core::installed::load_installed_broker(&str) -> juiz_sdk::result::result::JuizResult<core::option::Option<alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>>>
+pub fn juiz_core::installed::load_installed_broker_from(&std::path::Path, &str) -> juiz_sdk::result::result::JuizResult<core::option::Option<alloc::rcs::arc::Arc<juiz_core::cabi::BrokerEntry>>>
 pub fn juiz_core::installed::select_installed(&std::path::Path, &str) -> core::option::Option<juiz_core::installed::InstalledBroker>
 pub mod juiz_core::ipc
 pub mod juiz_core::ipc::ipc_broker
@@ -708,13 +893,36 @@ pub fn juiz_core::port_policy::probe_host(&str) -> &str
 pub mod juiz_core::prelude
 pub use juiz_core::prelude::<<juiz_sdk::prelude::*>>
 pub use juiz_core::prelude::ContainerImpl
-pub use juiz_core::prelude::Process
-pub use juiz_core::prelude::ProcessPtr
 pub enum juiz_core::prelude::CompositeChildFactory
 pub juiz_core::prelude::CompositeChildFactory::ContainerProcess(juiz_core::prelude::ContainerProcessFactoryPtr)
 pub juiz_core::prelude::CompositeChildFactory::Process(juiz_core::prelude::ProcessFactoryPtr)
 impl core::clone::Clone for juiz_core::prelude::CompositeChildFactory
 pub fn juiz_core::prelude::CompositeChildFactory::clone(&self) -> Self
+pub enum juiz_core::prelude::JuizObjectClass
+pub juiz_core::prelude::JuizObjectClass::Broker(&'static str)
+pub juiz_core::prelude::JuizObjectClass::BrokerFactory(&'static str)
+pub juiz_core::prelude::JuizObjectClass::BrokerProxy(&'static str)
+pub juiz_core::prelude::JuizObjectClass::BrokerProxyFactory(&'static str)
+pub juiz_core::prelude::JuizObjectClass::Connection(&'static str)
+pub juiz_core::prelude::JuizObjectClass::Container(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ContainerFactory(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ContainerProcess(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ContainerProcessFactory(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ExecutionContext(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ExecutionContextFactory(&'static str)
+pub juiz_core::prelude::JuizObjectClass::Process(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ProcessFactory(&'static str)
+pub juiz_core::prelude::JuizObjectClass::ProcessProxy(&'static str)
+pub juiz_core::prelude::JuizObjectClass::System(&'static str)
+pub juiz_core::prelude::JuizObjectClass::Topic(&'static str)
+impl juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::JuizObjectClass::as_str(&self) -> &'static str
+impl core::clone::Clone for juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::JuizObjectClass::clone(&self) -> Self
+impl core::fmt::Debug for juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::JuizObjectClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::JuizObjectClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct juiz_core::prelude::BrokerPtr
 impl juiz_core::prelude::BrokerPtr
 pub fn juiz_core::prelude::BrokerPtr::identifier(&self) -> &juiz_sdk::identifier::broker::BrokerIdentifier
@@ -744,6 +952,33 @@ impl core::fmt::Debug for juiz_core::prelude::ContainerProcessFactoryPtr
 pub fn juiz_core::prelude::ContainerProcessFactoryPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for juiz_core::prelude::ContainerProcessFactoryPtr
 pub fn juiz_core::prelude::ContainerProcessFactoryPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct juiz_core::prelude::ContainerPtr
+impl juiz_core::prelude::ContainerPtr
+pub fn juiz_core::prelude::ContainerPtr::attach_transformations(&self, alloc::rcs::arc::Weak<dyn juiz_sdk::transformations::handle::TransformationsRegistry>) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::ContainerPtr::clear_processes(&self) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::ContainerPtr::detach_transformations(&self) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::ContainerPtr::from_shared(juiz_sdk::containers::container::SharedContainer) -> juiz_sdk::result::result::JuizResult<Self>
+pub fn juiz_core::prelude::ContainerPtr::identifier(&self) -> juiz_sdk::identifier::container::ContainerIdentifier
+pub fn juiz_core::prelude::ContainerPtr::lock(&self) -> juiz_sdk::result::result::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_sdk::containers::container::Container>>
+pub fn juiz_core::prelude::ContainerPtr::lock_mut(&self) -> juiz_sdk::result::result::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_sdk::containers::container::Container>>
+pub fn juiz_core::prelude::ContainerPtr::lookup(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
+pub fn juiz_core::prelude::ContainerPtr::new(impl juiz_sdk::containers::container::Container) -> Self
+pub fn juiz_core::prelude::ContainerPtr::pose(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
+pub fn juiz_core::prelude::ContainerPtr::pose_handle(&self) -> juiz_sdk::transformations::handle::ContainerPoseHandle
+pub fn juiz_core::prelude::ContainerPtr::pose_reader(&self) -> juiz_sdk::transformations::handle::ContainerPoseReader
+pub fn juiz_core::prelude::ContainerPtr::pose_state(&self) -> juiz_sdk::transformations::pose_state::PoseStatePtr
+pub fn juiz_core::prelude::ContainerPtr::process(&self, &str) -> core::option::Option<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::ContainerPtr::processes(&self) -> alloc::vec::Vec<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::ContainerPtr::purge_process(&self, &str) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::ContainerPtr::register_process(&self, juiz_core::prelude::ProcessPtr) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::ContainerPtr::set_pose(&self, &str, &juiz_sdk::geometry::pose::Pose) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::PoseStamped>
+pub fn juiz_core::prelude::ContainerPtr::set_transform(&self, &str, &str, &juiz_sdk::geometry::pose::Transform) -> juiz_sdk::result::result::JuizResult<juiz_sdk::geometry::stamped::TransformStamped>
+pub fn juiz_core::prelude::ContainerPtr::shared(&self) -> &juiz_sdk::containers::container::SharedContainer
+impl core::clone::Clone for juiz_core::prelude::ContainerPtr
+pub fn juiz_core::prelude::ContainerPtr::clone(&self) -> Self
+impl core::fmt::Debug for juiz_core::prelude::ContainerPtr
+pub fn juiz_core::prelude::ContainerPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct juiz_core::prelude::ContainerStackFactoryStruct(pub juiz_sdk::manifests::container_manifest::ContainerManifest, pub alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::manifests::container_manifest::ContainerManifest, juiz_core::prelude::ContainerPtr) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr> + 'static)>)
 pub struct juiz_core::prelude::CoreBroker
 impl juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::create_broker_proxy(&self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
@@ -808,6 +1043,16 @@ pub fn juiz_core::prelude::CoreBroker::ec_profile(&self, &juiz_sdk::identifier::
 pub fn juiz_core::prelude::CoreBroker::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+impl juiz_core::prelude::JuizObject for juiz_core::prelude::CoreBroker
+pub fn juiz_core::prelude::CoreBroker::broker_name(&self) -> &str
+pub fn juiz_core::prelude::CoreBroker::broker_type(&self) -> &str
+pub fn juiz_core::prelude::CoreBroker::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::CoreBroker::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::prelude::CoreBroker::name(&self) -> &str
+pub fn juiz_core::prelude::CoreBroker::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::prelude::CoreBroker
+pub fn juiz_core::prelude::CoreBroker::core(&self) -> &juiz_core::prelude::ObjectCore
 impl juiz_core::prelude::ProcessBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::process_call(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_call_partial(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
@@ -865,10 +1110,6 @@ pub fn juiz_core::prelude::CoreBroker::transformations_tree(&self, &str) -> juiz
 impl juiz_core::prelude::TypeBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::type_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::TypeEntry>>
 pub fn juiz_core::prelude::CoreBroker::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
-impl juiz_sdk::object::JuizObject for juiz_core::prelude::CoreBroker
-pub fn juiz_core::prelude::CoreBroker::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-impl juiz_sdk::object::JuizObjectCoreHolder for juiz_core::prelude::CoreBroker
-pub fn juiz_core::prelude::CoreBroker::core(&self) -> &juiz_sdk::object::ObjectCore
 pub struct juiz_core::prelude::CoreBrokerPtr
 impl juiz_core::prelude::CoreBrokerPtr
 pub fn juiz_core::prelude::CoreBrokerPtr::leave_connected_systems(&self) -> juiz_sdk::result::result::JuizResult<()>
@@ -883,48 +1124,48 @@ pub fn juiz_core::prelude::CoreBrokerPtr::clone(&self) -> Self
 impl core::marker::Send for juiz_core::prelude::CoreBrokerPtr
 pub struct juiz_core::prelude::CoreWorker
 impl juiz_core::prelude::CoreWorker
-pub fn juiz_core::prelude::CoreWorker::any_process(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::any_process_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_process(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_process_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_processes_by_container(&self, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::processes::process_ptr::ProcessPtr>>
-pub fn juiz_core::prelude::CoreWorker::create_container_process(&mut self, juiz_sdk::containers::container_ptr::ContainerPtr, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::create_process(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::any_process(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::any_process_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_process(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_process_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_processes_by_container(&self, juiz_core::prelude::ContainerPtr) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::prelude::ProcessPtr>>
+pub fn juiz_core::prelude::CoreWorker::create_container_process(&mut self, juiz_core::prelude::ContainerPtr, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::create_process(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 pub fn juiz_core::prelude::CoreWorker::destroy_container_process(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
-pub fn juiz_core::prelude::CoreWorker::destroy_process(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::process(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::process_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::destroy_process(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::process(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::process_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 impl juiz_core::prelude::CoreWorker
-pub fn juiz_core::prelude::CoreWorker::any_process_from_identifier(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::any_process_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::any_process_proxy_from_identifier(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_from_identifier(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::prelude::CoreWorker::container_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::prelude::CoreWorker::container_process_from_id(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_process_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_process_proxy_from_identifier(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_proxy_from_identifier(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::prelude::CoreWorker::create_container_process_ref(&mut self, juiz_sdk::containers::container_ptr::ContainerPtr, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::create_container_ref(&mut self, &str, &str, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::any_process_from_identifier(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::any_process_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::any_process_proxy_from_identifier(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_from_identifier(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::container_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::container_process_from_id(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_process_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_process_proxy_from_identifier(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_proxy_from_identifier(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::create_container_process_ref(&mut self, juiz_core::prelude::ContainerPtr, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::create_container_ref(&mut self, &str, &str, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
 pub fn juiz_core::prelude::CoreWorker::create_ec_ref(&mut self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
-pub fn juiz_core::prelude::CoreWorker::create_process_ref(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::create_process_ref(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 pub fn juiz_core::prelude::CoreWorker::destroy_container_process_ref(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreWorker::destroy_container_ref(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
-pub fn juiz_core::prelude::CoreWorker::destroy_process_ref(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::destroy_process_ref(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 pub fn juiz_core::prelude::CoreWorker::ec_from_id(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
 pub fn juiz_core::prelude::CoreWorker::ec_proxy_from_identifier(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
 pub fn juiz_core::prelude::CoreWorker::get_opt_mut(&mut self) -> &mut juiz_sdk::value::value::Value
-pub fn juiz_core::prelude::CoreWorker::process_from_identifier(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::process_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::process_proxy_from_identifier(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::process_from_identifier(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::process_from_typename_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::process_proxy_from_identifier(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 impl juiz_core::prelude::CoreWorker
-pub fn juiz_core::prelude::CoreWorker::any_process_proxy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::any_process_proxy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 pub fn juiz_core::prelude::CoreWorker::broker_proxy(&self, &str, &str, bool) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
 pub fn juiz_core::prelude::CoreWorker::broker_proxy_from_manifest(&mut self, &juiz_sdk::value::value::Value, bool) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
-pub fn juiz_core::prelude::CoreWorker::container_process_proxy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::CoreWorker::container_proxy(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::container_process_proxy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::container_proxy(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
 pub fn juiz_core::prelude::CoreWorker::ec_proxy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<dyn juiz_core::ecs::execution_context_control::ExecutionContextControl>>>
-pub fn juiz_core::prelude::CoreWorker::process_proxy(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::CoreWorker::process_proxy(&self, &juiz_sdk::identifier::process::ProcessIdentifier, bool) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 pub fn juiz_core::prelude::CoreWorker::resolve_broker_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<(alloc::string::String, alloc::string::String)>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::cleanup_ecs(&mut self) -> juiz_sdk::result::result::JuizResult<()>
@@ -943,17 +1184,17 @@ pub fn juiz_core::prelude::CoreWorker::connection_profile_list(&self) -> juiz_sd
 pub fn juiz_core::prelude::CoreWorker::create_connection(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreWorker::destroy_connection(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 impl juiz_core::prelude::CoreWorker
-pub fn juiz_core::prelude::CoreWorker::container(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::prelude::CoreWorker::container_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::prelude::CoreWorker::create_composite_container(&mut self, &str, &str, &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::prelude::CoreWorker::create_container(&mut self, &str, &str, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::container(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::container_by_type_and_name(&self, &str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::create_composite_container(&mut self, &str, &str, &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::prelude::CoreWorker::create_container(&mut self, &str, &str, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
 pub fn juiz_core::prelude::CoreWorker::destroy_container(&mut self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::create_pose_listener(&mut self, juiz_sdk::manifests::transformations_manifest::PoseListenerManifest, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::create_topic(&mut self, alloc::string::String) -> juiz_sdk::result::result::JuizResult<juiz_core::topics::TopicPtr>
-pub fn juiz_core::prelude::CoreWorker::process_publish_topic(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr, juiz_sdk::manifests::topic_manifest::TopicManifest) -> juiz_sdk::result::result::JuizResult<()>
-pub fn juiz_core::prelude::CoreWorker::process_subscribe_topic(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &alloc::string::String, juiz_sdk::manifests::topic_manifest::TopicManifest) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::CoreWorker::process_publish_topic(&mut self, juiz_core::prelude::ProcessPtr, juiz_sdk::manifests::topic_manifest::TopicManifest) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::CoreWorker::process_subscribe_topic(&mut self, juiz_core::prelude::ProcessPtr, &alloc::string::String, juiz_sdk::manifests::topic_manifest::TopicManifest) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::prelude::CoreWorker::set_topic_settings(&mut self, std::collections::hash::map::HashMap<alloc::string::String, juiz_core::topics::shared_memory::SharedMemoryConfig>) -> juiz_sdk::result::result::JuizResult<()>
 impl juiz_core::prelude::CoreWorker
 pub fn juiz_core::prelude::CoreWorker::factory_manifests(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::openapi::FactoryManifest>>
@@ -974,6 +1215,18 @@ pub fn juiz_core::prelude::CoreWorker::set_naming_probe(&mut self, alloc::rcs::a
 pub fn juiz_core::prelude::CoreWorker::store(&self) -> &juiz_core::core::core_store::core_store::CoreStore
 pub fn juiz_core::prelude::CoreWorker::store_mut(&mut self) -> &mut juiz_core::core::core_store::core_store::CoreStore
 pub fn juiz_core::prelude::CoreWorker::system_uuid(&self) -> uuid::Uuid
+pub struct juiz_core::prelude::ObjectCore
+impl juiz_core::prelude::ObjectCore
+pub fn juiz_core::prelude::ObjectCore::create<T: alloc::string::ToString, D: alloc::string::ToString>(juiz_core::prelude::JuizObjectClass, T, D) -> juiz_core::prelude::ObjectCore
+pub fn juiz_core::prelude::ObjectCore::create_factory<T: alloc::string::ToString>(juiz_core::prelude::JuizObjectClass, T) -> juiz_core::prelude::ObjectCore
+pub fn juiz_core::prelude::ObjectCore::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::prelude::ObjectCore::new(juiz_sdk::identifier::Identifier, juiz_core::prelude::JuizObjectClass, &str, &str, &str, &str) -> juiz_core::prelude::ObjectCore
+pub fn juiz_core::prelude::ObjectCore::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::ObjectCore::set_identifier(&mut self, juiz_sdk::identifier::Identifier)
+impl core::clone::Clone for juiz_core::prelude::ObjectCore
+pub fn juiz_core::prelude::ObjectCore::clone(&self) -> Self
+impl core::fmt::Debug for juiz_core::prelude::ObjectCore
+pub fn juiz_core::prelude::ObjectCore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct juiz_core::prelude::ProcessFactoryPtr
 impl juiz_core::prelude::ProcessFactoryPtr
 pub fn juiz_core::prelude::ProcessFactoryPtr::identifier(&self) -> &juiz_sdk::identifier::Identifier
@@ -985,27 +1238,40 @@ impl core::clone::Clone for juiz_core::prelude::ProcessFactoryPtr
 pub fn juiz_core::prelude::ProcessFactoryPtr::clone(&self) -> Self
 pub struct juiz_core::prelude::ProcessProxy
 impl juiz_core::prelude::ProcessProxy
-pub fn juiz_core::prelude::ProcessProxy::new(juiz_sdk::object::JuizObjectClass, juiz_sdk::identifier::process::ProcessIdentifier, alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub fn juiz_core::prelude::ProcessProxy::new(juiz_core::prelude::JuizObjectClass, juiz_sdk::identifier::process::ProcessIdentifier, alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 impl core::fmt::Debug for juiz_core::prelude::ProcessProxy
 pub fn juiz_core::prelude::ProcessProxy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl juiz_sdk::processes::process::Process for juiz_core::prelude::ProcessProxy
+impl juiz_core::prelude::Process for juiz_core::prelude::ProcessProxy
 pub fn juiz_core::prelude::ProcessProxy::apply_by(&self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ProcessProxy::call(&self, juiz_sdk::value::capsule_map::RequestMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
 pub fn juiz_core::prelude::ProcessProxy::call_partial(&self, juiz_sdk::value::capsule_map::RequestMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
-pub fn juiz_core::prelude::ProcessProxy::destination_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_sdk::connections::destination_connection::DestinationConnection>>>
+pub fn juiz_core::prelude::ProcessProxy::destination_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_core::prelude::DestinationConnection>>>
+pub fn juiz_core::prelude::ProcessProxy::disconnect(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_sdk::connections::connection_profile::ConnectionProfile>>
 pub fn juiz_core::prelude::ProcessProxy::execute(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
 pub fn juiz_core::prelude::ProcessProxy::get_output(&self) -> juiz_sdk::value::capsule_ptr::ResponsePtr
 pub fn juiz_core::prelude::ProcessProxy::identifier(&self) -> juiz_sdk::identifier::process::ProcessIdentifier
 pub fn juiz_core::prelude::ProcessProxy::invoke<'b>(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
 pub fn juiz_core::prelude::ProcessProxy::is_updated(&self) -> juiz_sdk::result::result::JuizResult<bool>
-pub fn juiz_core::prelude::ProcessProxy::notify_connected_from<'b>(&'b mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::ProcessProxy::notify_connected_from<'b>(&'b mut self, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::ProcessProxy::openapi_spec(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::ProcessProxy::p_apply(&mut self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ProcessProxy::profile(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::ProcessProxy::purge(&mut self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::prelude::ProcessProxy::push_by(&self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
-pub fn juiz_core::prelude::ProcessProxy::source_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_sdk::connections::source_connection::SourceConnection>>>
-pub fn juiz_core::prelude::ProcessProxy::try_connect_to(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::ProcessProxy::source_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_core::prelude::SourceConnection>>>
+pub fn juiz_core::prelude::ProcessProxy::try_connect_to(&mut self, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub struct juiz_core::prelude::ProcessPtr
+impl juiz_core::prelude::ProcessPtr
+pub fn juiz_core::prelude::ProcessPtr::downcast_and_then<T: 'static + juiz_core::prelude::Process, R, F>(&self, F) -> juiz_sdk::result::result::JuizResult<R> where F: core::ops::function::FnOnce(&T) -> R
+pub fn juiz_core::prelude::ProcessPtr::downcast_mut_and_then<T: 'static + juiz_core::prelude::Process, R, F>(&self, F) -> juiz_sdk::result::result::JuizResult<R> where F: core::ops::function::FnOnce(&mut T) -> R
+pub fn juiz_core::prelude::ProcessPtr::identifier(&self) -> juiz_sdk::identifier::process::ProcessIdentifier
+pub fn juiz_core::prelude::ProcessPtr::lock(&self) -> juiz_sdk::result::result::JuizResult<std::sync::poison::rwlock::RwLockReadGuard<'_, dyn juiz_core::prelude::Process>>
+pub fn juiz_core::prelude::ProcessPtr::lock_mut(&self) -> juiz_sdk::result::result::JuizResult<std::sync::poison::rwlock::RwLockWriteGuard<'_, dyn juiz_core::prelude::Process>>
+pub fn juiz_core::prelude::ProcessPtr::new(impl juiz_core::prelude::Process) -> Self
+impl core::clone::Clone for juiz_core::prelude::ProcessPtr
+pub fn juiz_core::prelude::ProcessPtr::clone(&self) -> Self
+impl core::fmt::Debug for juiz_core::prelude::ProcessPtr
+pub fn juiz_core::prelude::ProcessPtr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct juiz_core::prelude::System
 pub juiz_core::prelude::System::tokio_runtime: tokio::runtime::runtime::Runtime
 impl juiz_core::prelude::System
@@ -1055,10 +1321,16 @@ pub fn juiz_core::prelude::System::with_subsystem(self, core::option::Option<jui
 pub fn juiz_core::prelude::System::with_subsystem_check(self, alloc::boxed::Box<juiz_core::SubsystemCheckFunctionType>) -> Self
 pub fn juiz_core::prelude::System::with_working_dir(self, &std::path::Path) -> Self
 pub fn juiz_core::prelude::System::working_dir(&self) -> core::option::Option<std::path::PathBuf>
-impl juiz_sdk::object::JuizObject for juiz_core::prelude::System
+impl juiz_core::prelude::JuizObject for juiz_core::prelude::System
+pub fn juiz_core::prelude::System::broker_name(&self) -> &str
+pub fn juiz_core::prelude::System::broker_type(&self) -> &str
+pub fn juiz_core::prelude::System::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::System::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::prelude::System::name(&self) -> &str
 pub fn juiz_core::prelude::System::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-impl juiz_sdk::object::JuizObjectCoreHolder for juiz_core::prelude::System
-pub fn juiz_core::prelude::System::core(&self) -> &juiz_sdk::object::ObjectCore
+pub fn juiz_core::prelude::System::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::prelude::System
+pub fn juiz_core::prelude::System::core(&self) -> &juiz_core::prelude::ObjectCore
 pub trait juiz_core::prelude::Broker: core::fmt::Debug + 'static
 pub fn juiz_core::prelude::Broker::identifier(&self) -> juiz_sdk::identifier::broker::BrokerIdentifier
 pub fn juiz_core::prelude::Broker::profile(&self) -> juiz_sdk::manifests::broker_profile::BrokerProfile
@@ -1095,11 +1367,11 @@ impl juiz_core::prelude::BrokerBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::broker_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
 pub fn juiz_core::prelude::CoreBroker::broker_profile(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::broker_profile::BrokerProfile>
 pub fn juiz_core::prelude::CoreBroker::broker_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::broker_profile::BrokerProfile>
-pub trait juiz_core::prelude::BrokerFactory: juiz_sdk::object::JuizObject
+pub trait juiz_core::prelude::BrokerFactory: juiz_core::prelude::JuizObject
 pub fn juiz_core::prelude::BrokerFactory::create_broker(&self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::BrokerPtr>
 impl juiz_core::prelude::BrokerFactory for juiz_core::cabi::CabiBrokerFactory
 pub fn juiz_core::cabi::CabiBrokerFactory::create_broker(&self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::BrokerPtr>
-pub trait juiz_core::prelude::BrokerProxy: core::marker::Send + core::marker::Sync + juiz_sdk::object::JuizObject + juiz_core::prelude::SystemBrokerProxy + juiz_core::prelude::ProcessBrokerProxy + juiz_core::prelude::ContainerBrokerProxy + juiz_core::prelude::ContainerProcessBrokerProxy + juiz_core::prelude::ExecutionContextBrokerProxy + juiz_core::prelude::BrokerBrokerProxy + juiz_core::prelude::ConnectionBrokerProxy + juiz_core::brokers::broker_proxy::TopicBrokerProxy + juiz_core::prelude::CompositeBrokerProxy + juiz_core::prelude::TypeBrokerProxy + juiz_core::prelude::TransformationsBrokerProxy
+pub trait juiz_core::prelude::BrokerProxy: core::marker::Send + core::marker::Sync + juiz_core::prelude::JuizObject + juiz_core::prelude::SystemBrokerProxy + juiz_core::prelude::ProcessBrokerProxy + juiz_core::prelude::ContainerBrokerProxy + juiz_core::prelude::ContainerProcessBrokerProxy + juiz_core::prelude::ExecutionContextBrokerProxy + juiz_core::prelude::BrokerBrokerProxy + juiz_core::prelude::ConnectionBrokerProxy + juiz_core::brokers::broker_proxy::TopicBrokerProxy + juiz_core::prelude::CompositeBrokerProxy + juiz_core::prelude::TypeBrokerProxy + juiz_core::prelude::TransformationsBrokerProxy
 pub fn juiz_core::prelude::BrokerProxy::any_process_call(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::BrokerProxy::any_process_call_partial(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::BrokerProxy::any_process_list(&self, bool, core::option::Option<juiz_sdk::value::value::Value>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
@@ -1120,7 +1392,7 @@ pub fn juiz_core::prelude::CoreBroker::any_process_list(&self, bool, core::optio
 pub fn juiz_core::prelude::CoreBroker::any_process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::any_process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::is_in_charge_for_process(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<bool>
-pub trait juiz_core::prelude::BrokerProxyFactory: juiz_sdk::object::JuizObject
+pub trait juiz_core::prelude::BrokerProxyFactory: juiz_core::prelude::JuizObject
 pub fn juiz_core::prelude::BrokerProxyFactory::create_broker_proxy(&self, &juiz_core::prelude::CoreWorker, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<std::sync::poison::rwlock::RwLock<dyn juiz_core::prelude::BrokerProxy>>>
 pub fn juiz_core::prelude::BrokerProxyFactory::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 impl juiz_core::prelude::BrokerProxyFactory for juiz_core::cabi::CabiBrokerProxyFactory
@@ -1147,6 +1419,10 @@ pub fn juiz_core::prelude::CoreBroker::composite_destroy(&mut self, &str) -> jui
 pub fn juiz_core::prelude::CoreBroker::composite_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
 pub fn juiz_core::prelude::CoreBroker::composite_profile(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_manifest::ProcessManifest>
 pub fn juiz_core::prelude::CoreBroker::composite_profile_full(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_manifest::ProcessManifest>
+pub trait juiz_core::prelude::Connection
+pub fn juiz_core::prelude::Connection::connection_type(&self) -> juiz_sdk::connections::connection_type::ConnectionType
+pub fn juiz_core::prelude::Connection::identifier(&self) -> juiz_sdk::identifier::connection::ConnectionIdentifier
+pub fn juiz_core::prelude::Connection::profile(&self) -> juiz_sdk::connections::connection_profile::ConnectionProfile
 pub trait juiz_core::prelude::ConnectionBrokerProxy
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_create(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_destroy(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
@@ -1192,10 +1468,10 @@ pub fn juiz_core::prelude::CoreBroker::container_model_info(&self, &str) -> juiz
 pub fn juiz_core::prelude::CoreBroker::container_profile(&self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
 pub fn juiz_core::prelude::CoreBroker::container_profile_full(&self, &juiz_sdk::identifier::container::ContainerIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
 pub fn juiz_core::prelude::CoreBroker::container_set_model(&self, &str, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub trait juiz_core::prelude::ContainerFactory: juiz_sdk::object::JuizObject + 'static
-pub fn juiz_core::prelude::ContainerFactory::create_container(&self, &mut juiz_core::prelude::CoreWorker, alloc::string::String, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
+pub trait juiz_core::prelude::ContainerFactory: juiz_core::prelude::JuizObject + 'static
+pub fn juiz_core::prelude::ContainerFactory::create_container(&self, &mut juiz_core::prelude::CoreWorker, alloc::string::String, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
 pub fn juiz_core::prelude::ContainerFactory::default_model(&self) -> core::option::Option<juiz_sdk::manifests::model_manifest::ModelManifest>
-pub fn juiz_core::prelude::ContainerFactory::destroy_container(&mut self, juiz_sdk::containers::container_ptr::ContainerPtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
+pub fn juiz_core::prelude::ContainerFactory::destroy_container(&mut self, juiz_core::prelude::ContainerPtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::container_profile::ContainerProfile>
 pub trait juiz_core::prelude::ContainerProcessBrokerProxy
 pub fn juiz_core::prelude::ContainerProcessBrokerProxy::container_process_call(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ContainerProcessBrokerProxy::container_process_call_partial(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
@@ -1229,11 +1505,14 @@ pub fn juiz_core::prelude::CoreBroker::container_process_openapi_spec(&self, &ju
 pub fn juiz_core::prelude::CoreBroker::container_process_p_apply(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::container_process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::container_process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
-pub trait juiz_core::prelude::ContainerProcessFactory: juiz_sdk::object::JuizObject + core::fmt::Debug + 'static
-pub fn juiz_core::prelude::ContainerProcessFactory::body(&self) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<dyn core::ops::function::Fn(juiz_sdk::containers::container_ptr::ContainerPtr, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule::Capsule>>>
-pub fn juiz_core::prelude::ContainerProcessFactory::create_container_process(&self, juiz_sdk::containers::container_ptr::ContainerPtr, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
-pub fn juiz_core::prelude::ContainerProcessFactory::destroy_container_process(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub trait juiz_core::prelude::ContainerProcessFactory: juiz_core::prelude::JuizObject + core::fmt::Debug + 'static
+pub fn juiz_core::prelude::ContainerProcessFactory::body(&self) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<dyn core::ops::function::Fn(juiz_core::prelude::ContainerPtr, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule::Capsule>>>
+pub fn juiz_core::prelude::ContainerProcessFactory::create_container_process(&self, juiz_core::prelude::ContainerPtr, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
+pub fn juiz_core::prelude::ContainerProcessFactory::destroy_container_process(&mut self, juiz_core::prelude::ProcessPtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::ContainerProcessFactory::manifest(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_manifest::ProcessManifest>
+pub trait juiz_core::prelude::DestinationConnection: juiz_core::prelude::Connection
+pub fn juiz_core::prelude::DestinationConnection::execute_destination(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::DestinationConnection::push(&self, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub trait juiz_core::prelude::ExecutionContextBrokerProxy
 pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_create(&mut self, &juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::ExecutionContextBrokerProxy::ec_destroy(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
@@ -1261,6 +1540,104 @@ pub fn juiz_core::prelude::CoreBroker::ec_profile(&self, &juiz_sdk::identifier::
 pub fn juiz_core::prelude::CoreBroker::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub trait juiz_core::prelude::JuizObject: juiz_core::prelude::JuizObjectCoreHolder
+pub fn juiz_core::prelude::JuizObject::broker_name(&self) -> &str
+pub fn juiz_core::prelude::JuizObject::broker_type(&self) -> &str
+pub fn juiz_core::prelude::JuizObject::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::JuizObject::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::prelude::JuizObject::name(&self) -> &str
+pub fn juiz_core::prelude::JuizObject::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::JuizObject::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObject for juiz_core::CRUDBrokerProxyAdapter
+pub fn juiz_core::CRUDBrokerProxyAdapter::broker_name(&self) -> &str
+pub fn juiz_core::CRUDBrokerProxyAdapter::broker_type(&self) -> &str
+pub fn juiz_core::CRUDBrokerProxyAdapter::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::CRUDBrokerProxyAdapter::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::CRUDBrokerProxyAdapter::name(&self) -> &str
+pub fn juiz_core::CRUDBrokerProxyAdapter::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObject for juiz_core::cabi::CabiBrokerFactory
+pub fn juiz_core::cabi::CabiBrokerFactory::broker_name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerFactory::broker_type(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerFactory::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::cabi::CabiBrokerFactory::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::cabi::CabiBrokerFactory::name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerFactory::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::cabi::CabiBrokerFactory::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObject for juiz_core::cabi::CabiBrokerProxyFactory
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::broker_name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::broker_type(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::name(&self) -> &str
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObject for juiz_core::prelude::CoreBroker
+pub fn juiz_core::prelude::CoreBroker::broker_name(&self) -> &str
+pub fn juiz_core::prelude::CoreBroker::broker_type(&self) -> &str
+pub fn juiz_core::prelude::CoreBroker::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::CoreBroker::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::prelude::CoreBroker::name(&self) -> &str
+pub fn juiz_core::prelude::CoreBroker::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::CoreBroker::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObject for juiz_core::prelude::System
+pub fn juiz_core::prelude::System::broker_name(&self) -> &str
+pub fn juiz_core::prelude::System::broker_type(&self) -> &str
+pub fn juiz_core::prelude::System::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::prelude::System::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::prelude::System::name(&self) -> &str
+pub fn juiz_core::prelude::System::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::System::type_name(&self) -> &str
+pub trait juiz_core::prelude::JuizObjectCoreHolder
+pub fn juiz_core::prelude::JuizObjectCoreHolder::core(&self) -> &juiz_core::prelude::ObjectCore
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::CRUDBrokerProxyAdapter
+pub fn juiz_core::CRUDBrokerProxyAdapter::core(&self) -> &juiz_core::prelude::ObjectCore
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::cabi::CabiBrokerFactory
+pub fn juiz_core::cabi::CabiBrokerFactory::core(&self) -> &juiz_core::prelude::ObjectCore
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::cabi::CabiBrokerProxyFactory
+pub fn juiz_core::cabi::CabiBrokerProxyFactory::core(&self) -> &juiz_core::prelude::ObjectCore
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::prelude::CoreBroker
+pub fn juiz_core::prelude::CoreBroker::core(&self) -> &juiz_core::prelude::ObjectCore
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::prelude::System
+pub fn juiz_core::prelude::System::core(&self) -> &juiz_core::prelude::ObjectCore
+pub trait juiz_core::prelude::Process: core::marker::Send + core::marker::Sync + mopa::Any + core::fmt::Debug + 'static
+pub fn juiz_core::prelude::Process::apply_by(&self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::Process::call(&self, juiz_sdk::value::capsule_map::RequestMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::Process::call_partial(&self, juiz_sdk::value::capsule_map::RequestMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::Process::destination_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_core::prelude::DestinationConnection>>>
+pub fn juiz_core::prelude::Process::disconnect(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_sdk::connections::connection_profile::ConnectionProfile>>
+pub fn juiz_core::prelude::Process::execute(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::Process::get_output(&self) -> juiz_sdk::value::capsule_ptr::ResponsePtr
+pub fn juiz_core::prelude::Process::identifier(&self) -> juiz_sdk::identifier::process::ProcessIdentifier
+pub fn juiz_core::prelude::Process::invoke<'b>(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::Process::is_updated(&self) -> juiz_sdk::result::result::JuizResult<bool>
+pub fn juiz_core::prelude::Process::notify_connected_from<'b>(&'b mut self, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::Process::openapi_spec(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::Process::p_apply(&mut self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::Process::profile(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::prelude::Process::purge(&mut self) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::Process::push_by(&self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::Process::source_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_core::prelude::SourceConnection>>>
+pub fn juiz_core::prelude::Process::try_connect_to(&mut self, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+impl juiz_core::prelude::Process for juiz_core::prelude::ProcessProxy
+pub fn juiz_core::prelude::ProcessProxy::apply_by(&self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::ProcessProxy::call(&self, juiz_sdk::value::capsule_map::RequestMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::ProcessProxy::call_partial(&self, juiz_sdk::value::capsule_map::RequestMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::ProcessProxy::destination_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_core::prelude::DestinationConnection>>>
+pub fn juiz_core::prelude::ProcessProxy::disconnect(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<core::option::Option<juiz_sdk::connections::connection_profile::ConnectionProfile>>
+pub fn juiz_core::prelude::ProcessProxy::execute(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::ProcessProxy::get_output(&self) -> juiz_sdk::value::capsule_ptr::ResponsePtr
+pub fn juiz_core::prelude::ProcessProxy::identifier(&self) -> juiz_sdk::identifier::process::ProcessIdentifier
+pub fn juiz_core::prelude::ProcessProxy::invoke<'b>(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::ResponsePtr>
+pub fn juiz_core::prelude::ProcessProxy::is_updated(&self) -> juiz_sdk::result::result::JuizResult<bool>
+pub fn juiz_core::prelude::ProcessProxy::notify_connected_from<'b>(&'b mut self, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::ProcessProxy::openapi_spec(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::prelude::ProcessProxy::p_apply(&mut self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::ProcessProxy::profile(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::prelude::ProcessProxy::purge(&mut self) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::prelude::ProcessProxy::push_by(&self, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::ProcessProxy::source_connections(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<&alloc::boxed::Box<dyn juiz_core::prelude::SourceConnection>>>
+pub fn juiz_core::prelude::ProcessProxy::try_connect_to(&mut self, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub trait juiz_core::prelude::ProcessBrokerProxy
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_call(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_call_partial(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
@@ -1303,10 +1680,14 @@ pub fn juiz_core::prelude::CoreBroker::process_profile(&self, &juiz_sdk::identif
 pub fn juiz_core::prelude::CoreBroker::process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_push_by(&self, &juiz_sdk::identifier::process::ProcessIdentifier, alloc::string::String, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_try_connect_to(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
-pub trait juiz_core::prelude::ProcessFactory: juiz_sdk::object::JuizObject + 'static
-pub fn juiz_core::prelude::ProcessFactory::body(&self) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<juiz_sdk::processes::process::ProcessBodyFunctionTrait>>
-pub fn juiz_core::prelude::ProcessFactory::create_process(&self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::processes::process_ptr::ProcessPtr>
+pub trait juiz_core::prelude::ProcessFactory: juiz_core::prelude::JuizObject + 'static
+pub fn juiz_core::prelude::ProcessFactory::body(&self) -> juiz_sdk::result::result::JuizResult<alloc::rcs::arc::Arc<juiz_core::prelude::ProcessBodyFunctionTrait>>
+pub fn juiz_core::prelude::ProcessFactory::create_process(&self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessPtr>
 pub fn juiz_core::prelude::ProcessFactory::manifest(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_manifest::ProcessManifest>
+pub trait juiz_core::prelude::SourceConnection: juiz_core::prelude::Connection
+pub fn juiz_core::prelude::SourceConnection::invoke_source(&mut self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::SourceConnection::is_source_updated(&self) -> juiz_sdk::result::result::JuizResult<bool>
+pub fn juiz_core::prelude::SourceConnection::pull(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub trait juiz_core::prelude::SystemBrokerProxy
 pub fn juiz_core::prelude::SystemBrokerProxy::system_add_mastersystem(&mut self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::SystemBrokerProxy::system_add_subsystem(&mut self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
@@ -1438,11 +1819,16 @@ pub fn juiz_core::prelude::CoreBroker::type_list(&self) -> juiz_sdk::result::res
 pub fn juiz_core::prelude::CoreBroker::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
 pub fn juiz_core::prelude::composite_container_process_factory_create<F>(&juiz_sdk::manifests::composite_manifest::CompositeManifest, F) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerProcessFactoryPtr> where F: core::ops::function::Fn(&str) -> core::option::Option<juiz_core::prelude::CompositeChildFactory>
 pub fn juiz_core::prelude::composite_process_factory_create<F>(&juiz_sdk::manifests::composite_manifest::CompositeManifest, F) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessFactoryPtr> where F: core::ops::function::Fn(&str) -> core::option::Option<juiz_core::prelude::ProcessFactoryPtr>
-pub fn juiz_core::prelude::connect(juiz_sdk::processes::process_ptr::ProcessPtr, juiz_sdk::processes::process_ptr::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
-pub fn juiz_core::prelude::container_factory_create(juiz_sdk::manifests::container_manifest::ContainerManifest, alloc::rcs::arc::Arc<dyn core::ops::function::Fn(juiz_sdk::manifests::container_manifest::ContainerManifest, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>>) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerFactoryPtr>
-pub fn juiz_core::prelude::container_process_factory_create(juiz_sdk::manifests::process_manifest::ProcessManifest, alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_sdk::containers::container_ptr::ContainerPtr, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule::Capsule> + 'static)>) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerProcessFactoryPtr>
-pub fn juiz_core::prelude::process_factory_create(juiz_sdk::manifests::process_manifest::ProcessManifest, juiz_sdk::processes::process::ProcessBodyFunctionType) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessFactoryPtr>
-pub fn juiz_core::prelude::process_new(juiz_sdk::manifests::process_manifest::ProcessManifest, juiz_sdk::processes::process::ProcessBodyFunctionType) -> juiz_sdk::result::result::JuizResult<impl juiz_sdk::processes::process::Process>
+pub fn juiz_core::prelude::connect(juiz_core::prelude::ProcessPtr, juiz_core::prelude::ProcessPtr, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::container_factory_create(juiz_sdk::manifests::container_manifest::ContainerManifest, alloc::rcs::arc::Arc<dyn core::ops::function::Fn(juiz_sdk::manifests::container_manifest::ContainerManifest, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>>) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerFactoryPtr>
+pub fn juiz_core::prelude::container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerFactoryPtr>
+pub fn juiz_core::prelude::container_process_factory_create(juiz_sdk::manifests::process_manifest::ProcessManifest, alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(juiz_core::prelude::ContainerPtr, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule::Capsule> + 'static)>) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerProcessFactoryPtr>
+pub fn juiz_core::prelude::container_process_factory_from_struct(juiz_sdk::factory::ContainerProcessFactoryStruct) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerProcessFactoryPtr>
+pub fn juiz_core::prelude::container_stack_factory<T: 'static>(juiz_sdk::manifests::container_manifest::ContainerManifest, impl core::ops::function::Fn(juiz_sdk::manifests::container_manifest::ContainerManifest, juiz_core::prelude::ContainerPtr) -> juiz_sdk::result::result::JuizResult<alloc::boxed::Box<T>> + 'static) -> juiz_core::prelude::ContainerStackFactoryStruct
+pub fn juiz_core::prelude::process_factory_create(juiz_sdk::manifests::process_manifest::ProcessManifest, juiz_core::prelude::ProcessBodyFunctionType) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ProcessFactoryPtr>
+pub fn juiz_core::prelude::process_new(juiz_sdk::manifests::process_manifest::ProcessManifest, juiz_core::prelude::ProcessBodyFunctionType) -> juiz_sdk::result::result::JuizResult<impl juiz_core::prelude::Process>
+pub type juiz_core::prelude::ProcessBodyFunctionTrait = dyn core::ops::function::Fn(juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule::Capsule>
+pub type juiz_core::prelude::ProcessBodyFunctionType = fn(juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule::Capsule>
 pub mod juiz_core::telemetry
 pub enum juiz_core::telemetry::BrokerMethod
 pub juiz_core::telemetry::BrokerMethod::Create
@@ -1807,7 +2193,7 @@ pub fn juiz_core::transformations::FrameState::fmt(&self, &mut core::fmt::Format
 impl core::marker::Copy for juiz_core::transformations::FrameState
 pub struct juiz_core::transformations::Transformations
 impl juiz_core::transformations::Transformations
-pub fn juiz_core::transformations::Transformations::add_container(&self, &juiz_sdk::containers::container_ptr::ContainerPtr, core::option::Option<juiz_sdk::manifests::transformations_manifest::AnchorManifest>) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::transformations::Transformations::add_container(&self, &juiz_core::prelude::ContainerPtr, core::option::Option<juiz_sdk::manifests::transformations_manifest::AnchorManifest>) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::Transformations::anchor_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<alloc::string::String>>
 pub fn juiz_core::transformations::Transformations::clear(&self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::transformations::Transformations::create_transforms(&self, &[juiz_sdk::manifests::transformations_manifest::TransformManifest], &str) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::value::value::Value>>
@@ -1853,8 +2239,8 @@ pub trait juiz_core::transformations::PoseStateFetcher: core::marker::Send + cor
 pub fn juiz_core::transformations::PoseStateFetcher::fetch(&self, &juiz_sdk::identifier::container::ContainerIdentifier, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 impl<F> juiz_core::transformations::PoseStateFetcher for F where F: core::ops::function::Fn(&juiz_sdk::identifier::container::ContainerIdentifier, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value> + core::marker::Send + core::marker::Sync
 pub fn F::fetch(&self, &juiz_sdk::identifier::container::ContainerIdentifier, &juiz_core::transformations::api_types::PoseStateQuery) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
-pub fn juiz_core::transformations::anchor_container_new(&str, &str, juiz_sdk::manifests::transformations_manifest::AnchorManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
-pub fn juiz_core::transformations::frame_container_new(&str, &str) -> juiz_sdk::result::result::JuizResult<juiz_sdk::containers::container_ptr::ContainerPtr>
+pub fn juiz_core::transformations::anchor_container_new(&str, &str, juiz_sdk::manifests::transformations_manifest::AnchorManifest) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
+pub fn juiz_core::transformations::frame_container_new(&str, &str) -> juiz_sdk::result::result::JuizResult<juiz_core::prelude::ContainerPtr>
 pub type juiz_core::transformations::AnchorContainer = juiz_sdk::containers::container_impl::ContainerImpl<juiz_core::transformations::AnchorState>
 pub type juiz_core::transformations::FrameContainer = juiz_sdk::containers::container_impl::ContainerImpl<juiz_core::transformations::FrameState>
 pub type juiz_core::transformations::TransformationsPtr = alloc::rcs::arc::Arc<juiz_core::transformations::Transformations>
@@ -1999,6 +2385,16 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile(&self, &juiz_sdk::identifie
 pub fn juiz_core::CRUDBrokerProxyAdapter::ec_profile_full(&self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::CRUDBrokerProxyAdapter::ec_start(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::CRUDBrokerProxyAdapter::ec_stop(&mut self, &juiz_sdk::identifier::Identifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+impl juiz_core::prelude::JuizObject for juiz_core::CRUDBrokerProxyAdapter
+pub fn juiz_core::CRUDBrokerProxyAdapter::broker_name(&self) -> &str
+pub fn juiz_core::CRUDBrokerProxyAdapter::broker_type(&self) -> &str
+pub fn juiz_core::CRUDBrokerProxyAdapter::class_name(&self) -> &juiz_core::prelude::JuizObjectClass
+pub fn juiz_core::CRUDBrokerProxyAdapter::identifier(&self) -> juiz_sdk::identifier::Identifier
+pub fn juiz_core::CRUDBrokerProxyAdapter::name(&self) -> &str
+pub fn juiz_core::CRUDBrokerProxyAdapter::profile_full(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
+pub fn juiz_core::CRUDBrokerProxyAdapter::type_name(&self) -> &str
+impl juiz_core::prelude::JuizObjectCoreHolder for juiz_core::CRUDBrokerProxyAdapter
+pub fn juiz_core::CRUDBrokerProxyAdapter::core(&self) -> &juiz_core::prelude::ObjectCore
 impl juiz_core::prelude::ProcessBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_call(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_call_partial(&self, &juiz_sdk::identifier::process::ProcessIdentifier, juiz_sdk::value::capsule_map::CapsuleMap) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
@@ -2056,9 +2452,6 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::transformations_tree(&self, &str) -> j
 impl juiz_core::prelude::TypeBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::type_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::TypeEntry>>
 pub fn juiz_core::CRUDBrokerProxyAdapter::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
-impl juiz_sdk::object::JuizObject for juiz_core::CRUDBrokerProxyAdapter
-impl juiz_sdk::object::JuizObjectCoreHolder for juiz_core::CRUDBrokerProxyAdapter
-pub fn juiz_core::CRUDBrokerProxyAdapter::core(&self) -> &juiz_sdk::object::ObjectCore
 pub struct juiz_core::CRUDBrokerRunner<F, Fut> where F: core::ops::function::Fn(juiz_sdk::value::value::Value, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<juiz_core::CRUDBroker>>) -> Fut + core::marker::Send + core::marker::Sync + core::marker::Copy + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
 impl<F, Fut> juiz_core::CRUDBrokerRunner<F, Fut> where F: core::ops::function::Fn(juiz_sdk::value::value::Value, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<juiz_core::CRUDBroker>>) -> Fut + core::marker::Send + core::marker::Sync + core::marker::Copy + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
 pub fn juiz_core::CRUDBrokerRunner<F, Fut>::new(&'static str, &'static str, juiz_core::prelude::CoreBrokerPtr, F, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<Self>
@@ -2073,7 +2466,7 @@ pub fn juiz_core::CRUDBrokerRunner<F, Fut>::wait_until_started(&mut self, core::
 pub struct juiz_core::ExecutionContextCore
 pub juiz_core::ExecutionContextCore::state: core::sync::atomic::AtomicI64
 impl juiz_core::ExecutionContextCore
-pub fn juiz_core::ExecutionContextCore::bind(&mut self, juiz_sdk::processes::process_ptr::ProcessPtr) -> juiz_sdk::result::result::JuizResult<()>
+pub fn juiz_core::ExecutionContextCore::bind(&mut self, juiz_core::prelude::ProcessPtr) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::ExecutionContextCore::get_state(&self) -> juiz_core::ExecutionContextState
 pub fn juiz_core::ExecutionContextCore::new() -> alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<juiz_core::ExecutionContextCore>>
 pub fn juiz_core::ExecutionContextCore::profile(&self) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>

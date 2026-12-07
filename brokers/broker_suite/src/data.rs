@@ -80,7 +80,7 @@ pub fn setup_data_processes(system: &System) -> JuizResult<(ProcessPtr, ProcessP
     let worker = cb.worker_mut();
     let factories: Vec<(
         ProcessManifest,
-        juiz_sdk::processes::ProcessBodyFunctionType,
+        juiz_core::prelude::ProcessBodyFunctionType,
     )> = vec![
         (
             ProcessManifest::new("image_make")

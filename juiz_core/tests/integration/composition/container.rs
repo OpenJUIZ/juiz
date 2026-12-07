@@ -93,7 +93,7 @@ fn register_factories(worker: &mut CoreWorker) -> JuizResult<()> {
         let type_name = manifest.type_name.clone();
         store
             .containers
-            .register_factory(&type_name, container_factory_create(manifest, constructor)?)?;
+            .register_factory(&type_name, container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
     }
     let container_processes = vec![
         container_process_factory(
@@ -114,7 +114,7 @@ fn register_factories(worker: &mut CoreWorker) -> JuizResult<()> {
         let type_name = manifest.type_name.clone();
         store.container_processes.register_factory(
             &type_name,
-            container_process_factory_create(manifest, function)?,
+            container_process_factory_from_struct(juiz_sdk::factory::ContainerProcessFactoryStruct(manifest, function))?,
         )?;
     }
     for (manifest, function) in [

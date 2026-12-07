@@ -4,6 +4,7 @@ mod apply;
 mod call_partial;
 mod conf_container_connection;
 mod conf_keys;
+mod container_ptr;
 mod deprecated_names;
 mod connection;
 mod ec_bind;

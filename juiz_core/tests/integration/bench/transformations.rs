@@ -51,7 +51,7 @@ fn transformations_bench_1000_nodes() -> JuizResult<()> {
         worker
             .store_mut()
             .containers
-            .register_factory("part", container_factory_create(manifest, constructor)?)?;
+            .register_factory("part", container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
         worker.create_container("static_anchor", "map", Vec::<(&str, Value)>::new().into())?;
         let mut transforms = Vec::new();
         for i in 0..NODES {

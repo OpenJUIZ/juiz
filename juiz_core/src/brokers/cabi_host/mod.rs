@@ -5,7 +5,9 @@
 //! フレームの中身の処理だけを書けばよい。juiz_core の C ABI のブローカーはこれの上に作る (§6)。
 //!
 //! フレームの形はここでは扱わない (バイト列のまま)。[`EchoHandler`] は受け取った要求をそのまま応答に返すので、
-//! juiz_core なしでプラグインのサーバーとクライアントをつないで確かめられる (ループバック、§8)。
+//! System を立てずにプラグインのサーバーとクライアントをつないで確かめられる (ループバック、§8)。
+//!
+//! 0.11 までは juiz_sdk::broker_cabi::host にあった。ホストだけが使うので juiz_core に移した (issue #753)。
 
 use std::any::Any;
 use std::collections::HashSet;
@@ -14,9 +16,10 @@ use std::io::{self, Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::*;
+use juiz_sdk::broker_cabi::*;
+use juiz_sdk::cabi::{JuizBytes, JuizBytesSink};
 use crate::prelude::*;
-use anyhow::anyhow;
+use juiz_sdk::anyhow::{self, anyhow};
 
 /// このホストが読めるブローカーの ABI の版 (§9.2)
 pub const SUPPORTED_BROKER_ABI_VERSIONS: &[u32] = &[1];
@@ -707,7 +710,7 @@ extern "C" fn source_write_to(ctx: *mut c_void, writer: *const JuizFrameWriter) 
     let r = catch_unwind(AssertUnwindSafe(|| (ctx.write)(&mut w)));
     let r = match r {
         Ok(r) => r,
-        Err(p) => Err(super::panic_message(p.as_ref())),
+        Err(p) => Err(panic_message(p.as_ref())),
     };
     match r {
         Ok(()) if w.written == ctx.len => JUIZ_OK,
@@ -764,7 +767,7 @@ extern "C" fn receiver_receive(ctx: *mut c_void, reader: *const JuizFrameReader)
     let result = catch_unwind(AssertUnwindSafe(|| (ctx.receive)(&mut r)));
     let result = match result {
         Ok(x) => x,
-        Err(p) => Err(super::panic_message(p.as_ref())),
+        Err(p) => Err(panic_message(p.as_ref())),
     };
     match result {
         Ok(()) => JUIZ_OK,
@@ -835,7 +838,7 @@ extern "C" fn host_handle(
     match r {
         Ok(code) => code,
         Err(p) => {
-            let m = super::panic_message(p.as_ref());
+            let m = panic_message(p.as_ref());
             let _ = catch_unwind(|| log::error!("broker plugin host: handling a request {m}"));
             JUIZ_BROKER_ERROR
         }
@@ -1055,7 +1058,7 @@ extern "C" fn host_deliver(ctx: *mut c_void, sample: *const JuizTopicSample) -> 
     match catch_unwind(AssertUnwindSafe(|| f(sample.encoding, value, desc))) {
         Ok(code) => code,
         Err(p) => {
-            let m = super::panic_message(p.as_ref());
+            let m = panic_message(p.as_ref());
             let _ = catch_unwind(|| log::error!("broker plugin host: delivering a topic value {m}"));
             JUIZ_BROKER_HOST_REFUSED
         }
@@ -1241,11 +1244,11 @@ impl ServiceClientHandle {
         let call = self.inner.fns().call;
         let h = guard.0;
         let (code, out, error) =
-            super::service::collect_two(|out, err| guard_call(|| call(h, JuizBytes::from_slice(args), out, err)));
+            collect_two(|out, err| guard_call(|| call(h, JuizBytes::from_slice(args), out, err)));
         if code < 0 {
             return Err(CallFailure { code, message: message_of(code, error) });
         }
-        Ok(out.unwrap_or_else(|| super::service::NIL.to_vec()))
+        Ok(out.unwrap_or_else(|| NIL.to_vec()))
     }
 
     /// service_close を呼ぶ。処理中の呼び出しが戻るまで待つ。2 回目からは何もしない
@@ -1322,7 +1325,7 @@ extern "C" fn host_service_call(ctx: *mut c_void, args: JuizBytes, out: *const J
             JUIZ_BROKER_HOST_REFUSED
         }
         Err(p) => {
-            let m = super::panic_message(p.as_ref());
+            let m = panic_message(p.as_ref());
             let _ = catch_unwind(|| log::error!("broker plugin host: calling an exported process {m}"));
             write(error, m.as_bytes());
             JUIZ_BROKER_HOST_REFUSED
@@ -1543,3 +1546,48 @@ impl ServerHandler for EchoHandler {
         }
     }
 }
+
+// ---- juiz_sdk::broker_cabi の中の小さな道具の写し (中は crate 内だけなので、ホストに移すときに写した) ----
+
+/// MessagePack の nil (戻り値を書かなかったとき、§17.3)
+const NIL: &[u8] = &[0xc0];
+
+/// 2 つの sink (out と error) を用意して f を呼ぶ
+fn collect_two<R>(
+    f: impl FnOnce(*const JuizBytesSink, *const JuizBytesSink) -> R,
+) -> (R, Option<Vec<u8>>, Option<Vec<u8>>) {
+    extern "C" fn write(ctx: *mut c_void, bytes: JuizBytes) {
+        // SAFETY: ctx は下の Option<Vec<u8>> を指し、f の間だけ呼ばれる
+        let slot = unsafe { &mut *(ctx as *mut Option<Vec<u8>>) };
+        // SAFETY: 書き手は bytes を呼び出しの間有効に保つ
+        if let Some(b) = unsafe { bytes.as_slice() } {
+            *slot = Some(b.to_vec());
+        }
+    }
+    let mut out: Option<Vec<u8>> = None;
+    let mut error: Option<Vec<u8>> = None;
+    let out_sink = JuizBytesSink { ctx: &mut out as *mut Option<Vec<u8>> as *mut c_void, write: Some(write) };
+    let err_sink = JuizBytesSink { ctx: &mut error as *mut Option<Vec<u8>> as *mut c_void, write: Some(write) };
+    let r = f(&out_sink, &err_sink);
+    (r, out, error)
+}
+
+fn panic_message(payload: &(dyn Any + Send)) -> String {
+    let m = if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_owned()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "<non-string panic payload>".to_owned()
+    };
+    format!("panicked: {m}")
+}
+
+/// sink に 1 回書く。sink か write が null なら何もしない
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod topic_tests;
+#[cfg(test)]
+mod service_tests;

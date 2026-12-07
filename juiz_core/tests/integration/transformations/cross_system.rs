@@ -111,7 +111,7 @@ impl Sys {
         worker
             .store_mut()
             .containers
-            .register_factory("part", container_factory_create(manifest, constructor)?)?;
+            .register_factory("part", container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
         let s = Self {
             worker,
             broker: broker.to_owned(),

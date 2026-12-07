@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use juiz_sdk::broker_cabi::host::{RunningServer, TopicPublisherHandle, TopicSubscriberHandle};
+use crate::brokers::cabi_host::{RunningServer, TopicPublisherHandle, TopicSubscriberHandle};
 use juiz_sdk::broker_cabi::{TopicInfo, JUIZ_BROKER_HOST_REFUSED, JUIZ_OK, TOPIC_ENCODING_BODY, TOPIC_ENCODING_MSGPACK};
 use juiz_sdk::frame::{capsule_from_body_bytes, BodyDesc, SharedBody};
 use juiz_sdk::identifier::split_namespace;

@@ -1,25 +1,18 @@
 use std::fmt::{Debug, Display};
 
-use crate::{
-    manifests::ContainerProfile, prelude::*, processes::ProcessPtr,
-    transformations::ContainerPoseHandle,
-};
+use std::sync::{Arc, RwLock};
+
+use crate::{manifests::ContainerProfile, prelude::*, transformations::ContainerPoseHandle};
 use mopa::mopafy;
 
+/// Container の中身 (利用者の状態を持つもの) のトレイト。実装はふつう [`super::ContainerImpl`]。
+///
+/// 0.12.0 から、Container に登録された ContainerProcess の一覧はここではなく、ホスト (juiz_core) の
+/// `ContainerPtr` が持つ (issue #753)。ここには Container 自身のことだけを置く。
 pub trait Container: Display + Debug + mopa::Any {
     fn identifier(&self) -> ContainerIdentifier;
 
     fn profile(&self) -> JuizResult<ContainerProfile>;
-
-    fn process(&self, name_or_id: &String) -> Option<ProcessPtr>;
-
-    fn processes(&self) -> Vec<ProcessPtr>;
-
-    fn register_process(&mut self, p: ProcessPtr) -> JuizResult<ProcessPtr>;
-
-    fn purge_process(&mut self, name_or_id: &String) -> JuizResult<()>;
-
-    fn clear(&mut self) -> JuizResult<()>;
 
     /// ContainerPose の口 (PoseState と Transformations 登録所への口、docs/spec/transformations.md §9.1)。
     /// 利用者の状態とは別のロックで、clone しても同じものを指す。`ContainerPtr` は作られたときにこれを受け取る
@@ -34,7 +27,6 @@ pub trait Container: Display + Debug + mopa::Any {
     /// ```compile_fail,E0050
     /// use juiz_sdk::containers::{Container, ContainerImpl, ContainerTypeInfo};
     /// use juiz_sdk::manifests::{ContainerIdentifier, ContainerProfile};
-    /// use juiz_sdk::processes::ProcessPtr;
     /// use juiz_sdk::result::JuizResult;
     /// use juiz_sdk::transformations::ContainerPoseHandle;
     ///
@@ -46,11 +38,6 @@ pub trait Container: Display + Debug + mopa::Any {
     /// impl Container for Fake {
     ///     fn identifier(&self) -> ContainerIdentifier { self.0.clone() }
     ///     fn profile(&self) -> JuizResult<ContainerProfile> { unimplemented!() }
-    ///     fn process(&self, _: &String) -> Option<ProcessPtr> { None }
-    ///     fn processes(&self) -> Vec<ProcessPtr> { vec![] }
-    ///     fn register_process(&mut self, p: ProcessPtr) -> JuizResult<ProcessPtr> { Ok(p) }
-    ///     fn purge_process(&mut self, _: &String) -> JuizResult<()> { Ok(()) }
-    ///     fn clear(&mut self) -> JuizResult<()> { Ok(()) }
     ///     fn pose_handle(&self) -> ContainerPoseHandle { self.1.clone() }
     ///     fn container_type_info(&self) -> ContainerTypeInfo {
     ///         ContainerTypeInfo::of::<ContainerImpl<String>>()
@@ -96,3 +83,12 @@ impl ContainerTypeInfo {
 }
 
 mopafy!(Container);
+
+/// 共有される Container の中身。Rust ABI のファクトリ ([`crate::factory::ContainerFactoryStruct`]) が作り、
+/// ホストは juiz_core の `ContainerPtr` に包んで持つ (issue #753)
+pub type SharedContainer = Arc<RwLock<dyn Container>>;
+
+/// Container を [`SharedContainer`] にする
+pub fn share_container(container: impl Container) -> SharedContainer {
+    Arc::new(RwLock::new(container))
+}

@@ -127,7 +127,7 @@ fn shm_source(args: CapsuleMap) -> JuizResult<Capsule> {
 
 fn register(
     worker: &mut CoreWorker,
-    factories: Vec<(ProcessManifest, juiz_sdk::processes::ProcessBodyFunctionType)>,
+    factories: Vec<(ProcessManifest, juiz_core::prelude::ProcessBodyFunctionType)>,
 ) -> JuizResult<()> {
     for (manifest, function) in factories {
         let type_name = manifest.type_name.clone();

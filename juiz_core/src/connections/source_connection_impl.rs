@@ -6,7 +6,7 @@ use std::clone::Clone;
 
 use juiz_sdk::{
     identifier::ConnectionIdentifier,
-    connections::{Connection, ConnectionManifest, ConnectionProfile},
+    connections::{ConnectionManifest, ConnectionProfile},
 };
 
 #[derive(Debug, Clone)]

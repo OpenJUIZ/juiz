@@ -741,13 +741,12 @@ pub fn transformations_api(b: &RemoteBroker) -> JuizResult<()> {
         {
             let mut cb = system.core_broker().lock_mut()?;
             let w = cb.worker_mut();
-            let juiz_sdk::factory::ContainerFactoryStruct(m, constructor) =
+            let part = juiz_core::prelude::container_factory_from_struct(
                 juiz_sdk::factory::container_factory(ContainerManifest::new("part"), |_| {
                     Ok(Box::new(Part {}))
-                });
-            w.store_mut()
-                .containers
-                .register_factory("part", container_factory_create(m, constructor)?)?;
+                }),
+            )?;
+            w.store_mut().containers.register_factory("part", part)?;
             for n in ["base0", "camera0"] {
                 w.create_container("part", n, Vec::<(&str, Value)>::new().into())?;
             }

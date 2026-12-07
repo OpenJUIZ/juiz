@@ -587,7 +587,7 @@ fn transform_over_star_ipc() -> JuizResult<()> {
             cb.worker_mut()
                 .store_mut()
                 .containers
-                .register_factory("part", container_factory_create(manifest, constructor)?)?;
+                .register_factory("part", container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
             cb.worker_mut().create_container(
                 "part",
                 "base0",
@@ -670,7 +670,7 @@ fn restarted_app_recreates_its_transform_ipc() -> JuizResult<()> {
             cb.worker_mut()
                 .store_mut()
                 .containers
-                .register_factory("part", container_factory_create(manifest, constructor)?)?;
+                .register_factory("part", container_factory_from_struct(juiz_sdk::factory::ContainerFactoryStruct(manifest, constructor))?)?;
             cb.worker_mut().create_container(
                 "part",
                 "base0",

@@ -1,6 +1,6 @@
 use crate::prelude::*;
 
-use super::connection::Connection;
+use super::Connection;
 
 pub trait SourceConnection: Connection {
     fn is_source_updated(&self) -> JuizResult<bool>;

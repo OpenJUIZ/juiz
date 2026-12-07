@@ -8,9 +8,7 @@ use std::sync::Arc;
 use crate::connections::{ConnectionFactory, ConnectionFactoryImpl};
 use crate::prelude::*;
 
-use juiz_sdk::connections::{
-    ConnectionManifest, ConnectionProfile, DestinationConnection, SourceConnection,
-};
+use juiz_sdk::connections::{ConnectionManifest, ConnectionProfile};
 use juiz_sdk::utils::{check_manifest_before_call, fill_default_arguments};
 
 use super::inlet::Inlet;
