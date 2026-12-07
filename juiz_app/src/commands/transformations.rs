@@ -31,7 +31,7 @@ use juiz_sdk::anyhow::anyhow;
 use juiz_sdk::geometry::{Pose, PoseStamped, Quaternion, Vector3};
 use juiz_sdk::manifests::TransformManifest;
 
-use crate::composite::server_proxy;
+use super::{lines_text, with_server_proxy};
 use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
@@ -132,67 +132,37 @@ pub(crate) enum AnchorSubCommands {
     },
 }
 
-pub(crate) fn run_with_proxy(
-    manifest: Value,
-    working_dir: &Path,
-    args: &Args,
-    f: impl FnOnce(&mut dyn BrokerProxy) -> JuizResult<()>,
-) -> JuizResult<()> {
-    let server = args.server.clone();
-    let mut f = Some(f);
-    System::new(manifest)?
-        .with_working_dir(working_dir)
-        .with_http_broker(args.with_http_broker)
-        .setup()?
-        .run_and_do_once(|system| {
-            let proxy = server_proxy(system, &server)?;
-            let mut proxy = juiz_write(&proxy)?;
-            (f.take().unwrap())(&mut *proxy)
-        })
-}
-
-pub(crate) fn print_error(r: JuizResult<()>) -> JuizResult<()> {
-    if let Err(e) = r {
-        println!("Error: {e:#}");
-    }
-    Ok(())
-}
-
-/// `juiz container pose`
+/// `juiz container pose`。`--set` があれば書いてから、その Pose を表示する
 pub(crate) fn on_container_pose(
     manifest: Value,
     working_dir: &Path,
-    args: Args,
-    identifier: String,
-    reference: String,
+    args: &Args,
+    identifier: &str,
+    reference: &str,
     set: Option<String>,
 ) -> JuizResult<()> {
-    print_error(run_with_proxy(manifest, working_dir, &args, |proxy| {
-        let p = match set {
-            None => proxy.container_pose(&identifier, &reference)?,
-            Some(json) => {
-                let pose = parse_pose(&json)?;
-                proxy.container_set_pose(&identifier, &reference, &pose)?
-            }
-        };
-        print_pose_stamped(&p);
-        Ok(())
-    }))
+    let pose = set.as_deref().map(parse_pose).transpose()?;
+    let p = with_server_proxy(manifest, working_dir, args, |proxy| match pose {
+        None => proxy.container_pose(identifier, reference),
+        Some(pose) => proxy.container_set_pose(identifier, reference, &pose),
+    })?;
+    print!("{}", format_pose_stamped(&p)?);
+    Ok(())
 }
 
 /// `juiz container pose-state`
 pub(crate) fn on_container_pose_state(
     manifest: Value,
     working_dir: &Path,
-    args: Args,
-    identifier: String,
+    args: &Args,
+    identifier: &str,
 ) -> JuizResult<()> {
-    print_error(run_with_proxy(manifest, working_dir, &args, |proxy| {
-        let query = juiz_core::transformations::api_types::PoseStateQuery::new(&identifier);
-        let v = proxy.container_pose_state(&query)?;
-        println!("{}", serde_json::to_string_pretty(&v)?);
-        Ok(())
-    }))
+    let v = with_server_proxy(manifest, working_dir, args, |proxy| {
+        let query = juiz_core::transformations::api_types::PoseStateQuery::new(identifier);
+        proxy.container_pose_state(&query)
+    })?;
+    println!("{}", serde_json::to_string_pretty(&v)?);
+    Ok(())
 }
 
 pub(crate) fn on_transform(
@@ -201,72 +171,64 @@ pub(crate) fn on_transform(
     subcommand: TransformSubCommands,
     args: Args,
 ) -> JuizResult<()> {
-    print_error(run_with_proxy(
-        manifest,
-        working_dir,
-        &args,
-        |proxy| match subcommand {
-            TransformSubCommands::List { long } => {
-                let ids = proxy.transform_list()?;
-                if !long {
-                    println!("{}", serde_json::to_string(&ids)?);
-                    return Ok(());
-                }
-                for id in ids.iter() {
-                    let p = proxy.transform_profile(id)?;
-                    println!("{}", transform_line(&p));
-                }
-                Ok(())
-            }
-            TransformSubCommands::Info { target } => {
+    let m = manifest;
+    let wd = working_dir;
+    match subcommand {
+        TransformSubCommands::List { long } => {
+            let (ids, profiles) = with_server_proxy(m, wd, &args, |proxy| transform_list(proxy, long))?;
+            print!("{}", format_transform_list(&ids, &profiles, long)?);
+        }
+        TransformSubCommands::Info { target } => {
+            let p = with_server_proxy(m, wd, &args, |proxy| {
                 let id = find_transform(proxy, &target)?;
-                let p = proxy.transform_profile(&id)?;
-                println!("{}", serde_json::to_string_pretty(&p)?);
-                Ok(())
+                proxy.transform_profile(&id)
+            })?;
+            println!("{}", serde_json::to_string_pretty(&p)?);
+        }
+        TransformSubCommands::Create {
+            source,
+            destination,
+            translation,
+            rotation,
+            rate,
+            timeout,
+            writers,
+        } => {
+            let mut tm = TransformManifest::new(&source, &destination);
+            tm.rate = rate;
+            tm.timeout = timeout;
+            tm.writers = writers;
+            if let Some(t) = translation {
+                tm = tm.translation(parse_vector3(&t)?);
             }
-            TransformSubCommands::Create {
-                source,
-                destination,
-                translation,
-                rotation,
-                rate,
-                timeout,
-                writers,
-            } => {
-                let mut m = TransformManifest::new(&source, &destination);
-                m.rate = rate;
-                m.timeout = timeout;
-                m.writers = writers;
-                if let Some(t) = translation {
-                    m = m.translation(parse_vector3(&t)?);
-                }
-                if let Some(r) = rotation {
-                    m = m.rotation(parse_quaternion(&r)?);
-                }
-                let p = proxy.transform_create(&m)?;
-                println!("created: {}", transform_line(&p));
-                Ok(())
+            if let Some(r) = rotation {
+                tm = tm.rotation(parse_quaternion(&r)?);
             }
-            TransformSubCommands::Update {
-                target,
-                translation,
-                rotation,
-            } => {
+            let p = with_server_proxy(m, wd, &args, |proxy| proxy.transform_create(&tm))?;
+            println!("created: {}", transform_line(&p));
+        }
+        TransformSubCommands::Update {
+            target,
+            translation,
+            rotation,
+        } => {
+            let translation = translation.map(|t| parse_vector3(&t)).transpose()?;
+            let rotation = rotation.map(|r| parse_quaternion(&r)).transpose()?;
+            let p = with_server_proxy(m, wd, &args, |proxy| {
                 let id = find_transform(proxy, &target)?;
-                let translation = translation.map(|t| parse_vector3(&t)).transpose()?;
-                let rotation = rotation.map(|r| parse_quaternion(&r)).transpose()?;
-                let p = proxy.transform_update(&id, translation, rotation)?;
-                println!("updated: {}", transform_line(&p));
-                Ok(())
-            }
-            TransformSubCommands::Delete { target } => {
+                proxy.transform_update(&id, translation, rotation)
+            })?;
+            println!("updated: {}", transform_line(&p));
+        }
+        TransformSubCommands::Delete { target } => {
+            let p = with_server_proxy(m, wd, &args, |proxy| {
                 let id = find_transform(proxy, &target)?;
-                let p = proxy.transform_destroy(&id)?;
-                println!("deleted: {}", p["identifier"].as_str().unwrap_or_default());
-                Ok(())
-            }
-        },
-    ))
+                proxy.transform_destroy(&id)
+            })?;
+            println!("deleted: {}", p["identifier"].as_str().unwrap_or_default());
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn on_anchor(
@@ -275,33 +237,47 @@ pub(crate) fn on_anchor(
     subcommand: AnchorSubCommands,
     args: Args,
 ) -> JuizResult<()> {
-    print_error(run_with_proxy(
-        manifest,
-        working_dir,
-        &args,
-        |proxy| match subcommand {
-            AnchorSubCommands::List {} => {
-                println!("{}", serde_json::to_string(&proxy.anchor_list()?)?);
-                Ok(())
+    match subcommand {
+        AnchorSubCommands::List {} => {
+            let names = with_server_proxy(manifest, working_dir, &args, |proxy| proxy.anchor_list())?;
+            println!("{}", serde_json::to_string(&names)?);
+        }
+        AnchorSubCommands::Update { anchor } => {
+            let v = with_server_proxy(manifest, working_dir, &args, |proxy| proxy.anchor_update(&anchor))?;
+            println!("updated: {}", v["identifier"].as_str().unwrap_or_default());
+        }
+        AnchorSubCommands::Tree { anchor, json } => {
+            let tree =
+                with_server_proxy(manifest, working_dir, &args, |proxy| proxy.transformations_tree(&anchor))?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&tree)?);
+            } else {
+                print!("{}", lines_text(tree_lines(&tree)));
             }
-            AnchorSubCommands::Update { anchor } => {
-                let v = proxy.anchor_update(&anchor)?;
-                println!("updated: {}", v["identifier"].as_str().unwrap_or_default());
-                Ok(())
-            }
-            AnchorSubCommands::Tree { anchor, json } => {
-                let tree = proxy.transformations_tree(&anchor)?;
-                if json {
-                    println!("{}", serde_json::to_string_pretty(&tree)?);
-                } else {
-                    for line in tree_lines(&tree) {
-                        println!("{line}");
-                    }
-                }
-                Ok(())
-            }
-        },
-    ))
+        }
+    }
+    Ok(())
+}
+
+/// Transform の ID の一覧と、`long` なら各 Transform の profile
+fn transform_list(proxy: &mut dyn BrokerProxy, long: bool) -> JuizResult<(Vec<String>, Vec<Value>)> {
+    let ids = proxy.transform_list()?;
+    let mut profiles = Vec::new();
+    if long {
+        for id in ids.iter() {
+            profiles.push(proxy.transform_profile(id)?);
+        }
+    }
+    Ok((ids, profiles))
+}
+
+/// `transform list` の表示。既定は ID の JSON の配列、`long` は 1 行に 1 つ [`transform_line`]
+fn format_transform_list(ids: &[String], profiles: &[Value], long: bool) -> JuizResult<String> {
+    if long {
+        Ok(lines_text(profiles.iter().map(transform_line)))
+    } else {
+        Ok(format!("{}\n", serde_json::to_string(ids)?))
+    }
 }
 
 fn invalid(message: String) -> juiz_sdk::anyhow::Error {
@@ -355,9 +331,9 @@ fn fmt_quaternion(v: &Value) -> String {
     format!("({}, {}, {}, {})", n("x"), n("y"), n("z"), n("w"))
 }
 
-fn print_pose_stamped(p: &PoseStamped) {
-    let v = serde_json::to_value(p).unwrap_or_default();
-    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+/// PoseStamped を整形した JSON にする (改行付き)
+fn format_pose_stamped(p: &PoseStamped) -> JuizResult<String> {
+    Ok(format!("{}\n", serde_json::to_string_pretty(&serde_json::to_value(p)?)?))
 }
 
 /// `<始点> -> <終点>  translation (x, y, z)  rotation (x, y, z, w)`。

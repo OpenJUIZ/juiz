@@ -5,7 +5,7 @@
 //!
 //! プラグイン (example_container) は scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
+use crate::common::{path_str, plugin_dir_str, run, run_err, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
 
 const PORT: u16 = 8072;
@@ -62,6 +62,14 @@ impl Client {
         let out = run(&all);
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// 失敗したことを確かめて標準エラーを返す
+    fn run_err(&self, args: &[&str]) -> String {
+        let server = host();
+        let mut all = vec!["-f", path_str(&self.conf), "-s", &server];
+        all.extend_from_slice(args);
+        run_err(&all)
     }
 }
 
@@ -150,15 +158,15 @@ fn transformations_subcommands() {
     assert_eq!(out.trim(), format!("deleted: {tid}"));
 
     // 木の規則を破る Transform・見つからない Transform はエラーを表示する
-    let out = client.run(&["transform", "create", "c1", "map"]);
-    assert!(out.contains("Error"), "{out}");
-    let out = client.run(&["transform", "delete", "c1", "c2"]);
+    let out = client.run_err(&["transform", "create", "c1", "map"]);
+    assert!(out.contains("error: "), "{out}");
+    let out = client.run_err(&["transform", "delete", "c1", "c2"]);
     assert!(
-        out.contains("Error") && out.contains("is not found"),
+        out.contains("error: ") && out.contains("is not found"),
         "{out}"
     );
-    let out = client.run(&["transform", "create", "c1", "c2", "--translation", "1,2"]);
-    assert!(out.contains("Error"), "{out}");
+    let out = client.run_err(&["transform", "create", "c1", "c2", "--translation", "1,2"]);
+    assert!(out.contains("error: "), "{out}");
 
     // Anchor
     let anchors = client.run(&["anchor", "list"]);

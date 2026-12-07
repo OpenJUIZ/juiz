@@ -6,7 +6,7 @@
 //!
 //! プラグイン (example_container) は scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, try_wait_until, Daemon, STARTUP};
+use crate::common::{path_str, plugin_dir_str, run, run_err, temp_dir, try_wait_until, Daemon, STARTUP};
 use std::path::{Path, PathBuf};
 
 const PORT: u16 = 8089;
@@ -83,6 +83,11 @@ fn container_model_subcommands() {
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
+    let client_err = |server: &str, args: &[&str]| -> String {
+        let mut all = vec!["-f", path_str(&client_conf), "-s", server];
+        all.extend_from_slice(args);
+        run_err(&all)
+    };
     robot.wait_until("juiz to start", || {
         let out = run(&[
             "-f",
@@ -148,11 +153,11 @@ fn container_model_subcommands() {
         assert_eq!(std::fs::read(&file).unwrap(), glb);
         // モデルが無ければエラーを表示し、ファイルは作らない
         let missing = out_dir.join("plain.glb");
-        let out = client(
+        let out = client_err(
             &server,
             &["container", "model", "plain0", "-o", path_str(&missing)],
         );
-        assert!(out.contains("Error"), "{server}: {out}");
+        assert!(out.contains("error: "), "{server}: {out}");
         assert!(!missing.exists());
 
         // list --long の Container の行の下に形式と大きさ (§7)
@@ -201,12 +206,8 @@ fn container_model_subcommands() {
     );
     let bad = dir.join("bad.glb");
     std::fs::write(&bad, b"not a glb").unwrap();
-    let out = run(&["model", "check", path_str(&bad)]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).starts_with("error: "),
-        "{out:?}"
-    );
+    let err = run_err(&["model", "check", path_str(&bad)]);
+    assert!(err.starts_with("error: "), "{err}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -362,6 +363,11 @@ fn import_urdf_and_set_model() {
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
+    let client_err = |args: &[&str]| -> String {
+        let mut all = vec!["-f", path_str(&client_conf), "-s", server.as_str()];
+        all.extend_from_slice(args);
+        run_err(&all)
+    };
     let table = robot.wait_for("juiz to start", || {
         let out = run(&["-f", path_str(&client_conf), "-s", &server, "container", "list", "--long"]);
         let s = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -382,9 +388,9 @@ fn import_urdf_and_set_model() {
     let out = client(&["container", "set-model", "head", "--clear"]);
     assert_eq!(out.trim(), "null");
     assert_eq!(client(&["container", "model", "head"]).trim(), "null");
-    // 形式に合わない中身はエラー (終了コードは 0、他の container のコマンドと同じ)
-    let out = client(&["container", "set-model", "head", path_str(&urdf), "--format", "glb"]);
-    assert!(out.contains("Error"), "{out}");
+    // 形式に合わない中身はエラー (終了コード 1、標準エラー)
+    let out = client_err(&["container", "set-model", "head", path_str(&urdf), "--format", "glb"]);
+    assert!(out.contains("error: "), "{out}");
 
     assert!(robot.stop() || cfg!(not(unix)), "{}", robot.log_text());
     let _ = std::fs::remove_dir_all(&dir);

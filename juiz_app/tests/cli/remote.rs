@@ -6,7 +6,7 @@
 //! プラグイン (increment_process, talker, listener, example_container とその ContainerProcess, timer_ec) は
 //! scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, Daemon};
+use crate::common::{expect_error, path_str, plugin_dir_str, run, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
@@ -69,6 +69,11 @@ impl Client {
         let out = self.run_raw(args);
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// 失敗したことを確かめて標準エラーを返す
+    fn run_err(&self, args: &[&str]) -> String {
+        expect_error(args, self.run_raw(args))
     }
 
     fn run_raw(&self, args: &[&str]) -> Output {
@@ -143,10 +148,10 @@ fn process(client: &Client, h: &str, inc0: &str) {
 
     // 無い Process はエラーを表示する
     let missing = format!("{h}/process/zz::increment_process");
-    let out = client.run(&["process", "info", &missing]);
-    assert!(out.contains("Error"), "{out}");
-    let out = client.run(&["process", "call", &missing, "{}"]);
-    assert!(out.contains("Error"), "{out}");
+    let out = client.run_err(&["process", "info", &missing]);
+    assert!(out.contains("error: "), "{out}");
+    let out = client.run_err(&["process", "call", &missing, "{}"]);
+    assert!(out.contains("error: "), "{out}");
 }
 
 fn container(client: &Client, h: &str) {
@@ -167,20 +172,20 @@ fn container(client: &Client, h: &str) {
         info.contains("c0inc::example_container_increment"),
         "{info}"
     );
-    let out = client.run(&[
+    let out = client.run_err(&[
         "container",
         "info",
         &format!("{h}/container/zz::example_container"),
     ]);
-    assert!(out.contains("Error"), "{out}");
+    assert!(out.contains("error: "), "{out}");
 
     // コマンド側のローカルにない core:// の Container は消せない
-    let out = client.run(&[
+    let out = client.run_err(&[
         "container",
         "destroy",
         "core://core/container/c0::example_container",
     ]);
-    assert!(out.contains("Error"), "{out}");
+    assert!(out.contains("error: "), "{out}");
 
     let out = client.run(&["container", "destroy", &c0]);
     assert!(out.contains("destroyed: "), "{out}");
@@ -219,18 +224,13 @@ fn container_process(client: &Client, h: &str) {
     ]);
     assert!(out.contains("Value(6)"), "{out}");
 
-    // 無い ContainerProcess はエラー (container-process は process と違い、終了コードも 1 になる)
+    // 無い ContainerProcess はエラー (終了コード 1、標準エラー)
     let missing = format!("{h}/container_process/zz::example_container_get:c0");
     for args in [
         vec!["container-process", "info", &missing],
         vec!["container-process", "call", &missing, "{}"],
     ] {
-        let out = client.run_raw(&args);
-        assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
-        assert!(
-            String::from_utf8_lossy(&out.stdout).contains("Error"),
-            "{out:?}"
-        );
+        client.run_err(&args);
     }
 }
 
@@ -254,8 +254,8 @@ fn connection(client: &Client, h: &str) {
     assert!(!out.contains("Error"), "{out}");
     assert!(connection_ids(client).is_empty());
     // 消した接続をもう一度消すとエラーを表示する
-    let out = client.run(&["connection", "delete", &ids[0]]);
-    assert!(out.contains("Error"), "{out}");
+    let out = client.run_err(&["connection", "delete", &ids[0]]);
+    assert!(out.contains("error: "), "{out}");
 
     // create と同じ <src> <arg> <dst> でも消せる
     client.run(&["connection", "create", &talker, "arg1", &listener]);
@@ -265,7 +265,7 @@ fn connection(client: &Client, h: &str) {
     assert!(connection_ids(client).is_empty());
 
     // 種類の誤りはエラーを表示する
-    let out = client.run(&[
+    let out = client.run_err(&[
         "connection",
         "create",
         "-t",
@@ -274,13 +274,13 @@ fn connection(client: &Client, h: &str) {
         "arg1",
         &listener,
     ]);
-    assert!(out.contains("Error"), "{out}");
+    assert!(out.contains("error: "), "{out}");
 
     // ID として読めない引数はエラーを表示する
-    let out = client.run(&["connection", "delete", "no_such_connection"]);
-    assert!(out.contains("Error"), "{out}");
-    let out = client.run(&["connection", "delete", &talker, "arg1"]);
-    assert!(out.contains("Error"), "{out}");
+    let out = client.run_err(&["connection", "delete", "no_such_connection"]);
+    assert!(out.contains("error: "), "{out}");
+    let out = client.run_err(&["connection", "delete", &talker, "arg1"]);
+    assert!(out.contains("error: "), "{out}");
 }
 
 fn connection_ids(client: &Client) -> Vec<String> {
@@ -311,16 +311,16 @@ fn execution_context(client: &Client, h: &str) {
     assert!(!out.contains("Error"), "{out}");
 
     // 無い EC はエラーを表示する
-    let out = client.run(&[
+    let out = client.run_err(&[
         "ec",
         "stop",
         "core://core/execution_context/zz::TimerEC",
         "-f",
         &conf,
     ]);
-    assert!(out.contains("Error"), "{out}");
-    let out = client.run(&["ec", "start", "no_such_identifier", "-f", &conf]);
-    assert!(out.contains("Error"), "{out}");
+    assert!(out.contains("error: "), "{out}");
+    let out = client.run_err(&["ec", "start", "no_such_identifier", "-f", &conf]);
+    assert!(out.contains("error: "), "{out}");
 }
 
 fn composite(client: &Client, dir: &Path) {

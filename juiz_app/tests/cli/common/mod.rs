@@ -160,6 +160,22 @@ pub fn run(args: &[&str]) -> Output {
     juiz().args(args).output().unwrap()
 }
 
+/// juiz が失敗したことを確かめて、標準エラーを返す (issue #752)。
+///
+/// 失敗したときは終了コードが 1 で、エラーは標準エラーに `error: …` と書き、標準出力には書かない
+pub fn expect_error(args: &[&str], out: Output) -> String {
+    assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(stderr.contains("error: "), "{args:?}: {out:?}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("rror"), "{args:?}: {out:?}");
+    stderr
+}
+
+/// juiz を実行し、失敗したことを確かめて標準エラーを返す ([`expect_error`])
+pub fn run_err(args: &[&str]) -> String {
+    expect_error(args, run(args))
+}
+
 /// juiz を実行し、成功したことを確かめて標準出力を返す
 pub fn run_ok(args: &[&str]) -> String {
     let out = run(args);

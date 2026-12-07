@@ -1,3 +1,4 @@
+//! `juiz connection` (接続の作成・削除・一覧)
 //
 // juiz connect http://localhost:8001/rust_talker0 http://localhost:8000/rust_listener0/arg1 --type push
 
@@ -8,6 +9,7 @@ use juiz_core::log;
 use juiz_core::prelude::*;
 use juiz_sdk::identifier::ConnectionIdentifier;
 
+use super::{lines_text, server_proxy, with_server_system, with_system};
 use crate::Args;
 
 #[derive(Debug, Subcommand, Clone)]
@@ -65,21 +67,7 @@ pub(crate) fn on_connection(
     subcommand: ConnectionSubCommands,
     args: Args,
 ) -> JuizResult<()> {
-    match on_connection_inner(manifest, working_dir, subcommand, args) {
-        Ok(_) => return Ok(()),
-        Err(e) => println!("Error: {e:?}"),
-    };
-    Ok(())
-}
-
-pub(crate) fn on_connection_inner(
-    manifest: Value,
-    working_dir: &Path,
-    subcommand: ConnectionSubCommands,
-    args: Args,
-) -> JuizResult<()> {
     let server = args.server.clone();
-    let recursive = true; // args.recursive;
     match subcommand {
         ConnectionSubCommands::Create {
             connection_type,
@@ -89,43 +77,26 @@ pub(crate) fn on_connection_inner(
             case,
         } => {
             log::trace!("connection connect command is selected. args={args:?}");
-            System::new(manifest)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .with_broker_proxy(Some(server.clone()))?
-                .run_and_do_once(|system| {
-                    on_connection_create(
-                        system,
-                        source,
-                        arg_name,
-                        destination,
-                        connection_type,
-                        case.clone(),
-                    )
-                })
+            with_server_system(manifest, working_dir, &args, |system| {
+                connection_create(system, source, arg_name, destination, connection_type, case)
+            })?;
         }
         ConnectionSubCommands::Delete { connection } => {
             log::trace!("connection delete command is selected. args={args:?}");
             let id = connection_identifier_from_args(connection)?;
-            System::new(manifest)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .run_and_do_once(|system| on_connection_delete(system, server, id))
+            with_system(manifest, working_dir, &args, |system| connection_delete(system, &server, &id))?;
         }
         ConnectionSubCommands::List { long } => {
             log::trace!("connection list command is selected. args={args:?}");
-            System::new(manifest)?
-                .with_working_dir(working_dir)
-                .with_http_broker(args.with_http_broker)
-                .setup()?
-                .run_and_do_once(|system| on_connection_list(system, server, recursive, long))
+            let ids = with_system(manifest, working_dir, &args, |system| connection_list(system, &server))?;
+            print!("{}", format_connection_list(&ids, long)?);
         }
     }
+    Ok(())
 }
 
-fn on_connection_create(
+/// 接続を作る
+fn connection_create(
     system: &mut System,
     source_id: String,
     arg_name: String,
@@ -174,56 +145,74 @@ fn connection_identifier_from_args(args: Vec<String>) -> JuizResult<ConnectionId
     }
 }
 
-/// -s のサーバーのブローカーの proxy
-fn server_broker_proxy(
-    system: &mut System,
-    server: String,
-) -> JuizResult<std::sync::Arc<std::sync::RwLock<dyn BrokerProxy>>> {
-    let id_struct = IdentifierStruct::new_broker_id(server.clone())?;
-    system.create_broker_proxy(&serde_json::json!({
-        "identifier": server,
-        "type_name": id_struct.broker_type_name,
-        "name": id_struct.broker_name,
-    }))
-}
-
-fn on_connection_delete(
-    system: &mut System,
-    server: String,
-    id: ConnectionIdentifier,
-) -> JuizResult<()> {
+/// `-s` のサーバーの接続を消す
+fn connection_delete(system: &mut System, server: &str, id: &ConnectionIdentifier) -> JuizResult<()> {
     log::info!("Connection delete {id}");
-    let proxy = server_broker_proxy(system, server)?;
-    juiz_write(&proxy)?.connection_destroy(&id)?;
+    let proxy = server_proxy(system, server)?;
+    juiz_write(&proxy)?.connection_destroy(id)?;
     Ok(())
 }
 
-fn on_connection_list(
-    system: &mut System,
-    server: String,
-    _recursive: bool,
-    long: bool,
-) -> JuizResult<()> {
+/// `-s` のサーバーの接続の一覧。同じ接続は接続元と接続先の両方から返ってくるので 1 つにまとめる
+fn connection_list(system: &mut System, server: &str) -> JuizResult<Vec<ConnectionIdentifier>> {
     log::info!("Connection list");
-    let proxy = server_broker_proxy(system, server)?;
+    let proxy = server_proxy(system, server)?;
     let con_list = juiz_borrow(&proxy)?.connection_list(true)?;
-    // 同じ接続は接続元と接続先の両方から返ってくるので 1 つにまとめる
     let mut ids: Vec<ConnectionIdentifier> = Vec::new();
     for id in con_list.into_iter() {
         if !ids.iter().any(|i| i.is_same_connection(&id)) {
             ids.push(id);
         }
     }
+    Ok(ids)
+}
+
+/// `list` の表示。既定は ID の JSON の配列 (delete に渡せる)、`long` は 1 行に 1 つ `<src>  -(<arg>)->  <dst>`
+fn format_connection_list(ids: &[ConnectionIdentifier], long: bool) -> JuizResult<String> {
     if long {
-        for id in ids.iter() {
-            println!(
-                "{}  -({})->  {}",
-                id.source_identifier, id.arg_name, id.destination_identifier
-            );
-        }
-    } else {
-        let strs: Vec<String> = ids.into_iter().map(|id| id.into()).collect();
-        println!("{}", serde_json::to_string(&strs)?);
+        return Ok(lines_text(ids.iter().map(|id| {
+            format!("{}  -({})->  {}", id.source_identifier, id.arg_name, id.destination_identifier)
+        })));
     }
-    Ok(())
+    let strs: Vec<String> = ids.iter().cloned().map(|id| id.into()).collect();
+    Ok(format!("{}\n", serde_json::to_string(&strs)?))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids() -> Vec<ConnectionIdentifier> {
+        vec![connection_identifier_from_args(vec![
+            "core://core/process/a0::a".to_owned(),
+            "arg1".to_owned(),
+            "core://core/process/b0::b".to_owned(),
+        ])
+        .unwrap()]
+    }
+
+    #[test]
+    fn identifier_from_args() {
+        let id = &ids()[0];
+        assert_eq!(id.arg_name, "arg1");
+        // 1 個なら connection://…、2 個はエラー
+        let s: String = id.clone().into();
+        assert!(connection_identifier_from_args(vec![s]).is_ok());
+        assert!(connection_identifier_from_args(vec!["a".to_owned(), "b".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn format_list_short_and_long() {
+        let short = format_connection_list(&ids(), false).unwrap();
+        assert!(short.starts_with("[\"connection://"), "{short}");
+        assert!(short.ends_with("]\n"), "{short}");
+        let long = format_connection_list(&ids(), true).unwrap();
+        assert_eq!(long.lines().count(), 1, "{long}");
+        assert!(long.contains("core://core/process/a0::a"), "{long}");
+        assert!(long.contains("  -(arg1)->  "), "{long}");
+        assert!(long.ends_with("core://core/process/b0::b\n"), "{long}");
+        assert_eq!(format_connection_list(&[], true).unwrap(), "");
+        assert_eq!(format_connection_list(&[], false).unwrap(), "[]\n");
+    }
 }

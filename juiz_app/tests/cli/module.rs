@@ -7,7 +7,7 @@
 //! プラグイン (increment_process, example_container とその ContainerProcess, native_pose_component, cpp_component) は
 //! scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_file, run, run_ok, temp_dir, Daemon};
+use crate::common::{expect_error, path_str, plugin_file, run, run_ok, temp_dir, Daemon};
 use std::path::{Path, PathBuf};
 
 /// -d の HTTP ブローカーが使うポート (既定の 8000 は使わない)
@@ -239,11 +239,7 @@ fn missing_module_is_error() {
     let conf = write_conf(&dir);
     let missing = dir.join("no_such_plugin.so");
     let out = run(&["-f", path_str(&conf), "--process", path_str(&missing), "-1"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).contains("Error"),
-        "{out:?}"
-    );
+    expect_error(&[], out);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

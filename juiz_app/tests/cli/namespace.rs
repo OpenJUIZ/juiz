@@ -161,7 +161,7 @@ fn invalid_namespace_option_is_error() {
         .arg(&robot)
         .args(["--namespace", "robot1:x"])
         .assert()
-        .failure()
-        .stdout(predicate::str::contains("robot1:x"));
+        .code(1)
+        .stderr(predicate::str::contains("error: ").and(predicate::str::contains("robot1:x")));
     let _ = std::fs::remove_dir_all(&dir);
 }

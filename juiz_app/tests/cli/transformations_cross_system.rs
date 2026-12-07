@@ -16,7 +16,7 @@
 //! map から見た base0 は (1, 0.1, 0.3))。
 //! プラグイン (example_container, tcp_test_broker) は scripts/test.sh で ../target/debug にビルドされている前提。
 
-use crate::common::{path_str, plugin_dir_str, run, temp_dir, wait_ok, Daemon};
+use crate::common::{path_str, plugin_dir_str, run, run_err, temp_dir, wait_ok, Daemon};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -112,6 +112,14 @@ impl Client {
         let out = run(&all);
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// 失敗したことを確かめて標準エラーを返す
+    fn output_err(&self, port: u16, args: &[&str]) -> String {
+        let server = host(port);
+        let mut all = vec!["-f", path_str(&self.conf), "-s", &server];
+        all.extend_from_slice(args);
+        run_err(&all)
     }
 
     /// 出力が `ok` を満たすまで (最長 30 秒) 繰り返す
@@ -269,16 +277,16 @@ fn transforms_across_processes() {
     let list = client.output(S2_HTTP, &["transform", "list"]);
     assert!(!list.contains("c2::example_container"), "{list}");
     // 両端とも別 System は作れない
-    let out = client.output(S1_HTTP, &["transform", "create", &s2_base0, &s2_c2]);
-    assert!(out.contains("Error") && out.contains("Cross-System Transform error"), "{out}");
+    let out = client.output_err(S1_HTTP, &["transform", "create", &s2_base0, &s2_c2]);
+    assert!(out.contains("error: ") && out.contains("Cross-System Transform error"), "{out}");
 
     // 親を止めると、timeout (2 秒) の後に写しが消える (§19.6)。Transform は残る
     assert!(s1.stop() || cfg!(not(unix)), "{}", s1.log_text());
     client.wait_for(S2_HTTP, &["transform", "list", "--long"], |o| o.contains("(remote: lost)"));
-    let out = client.output(S2_HTTP, &read_base0);
+    let out = client.output_err(S2_HTTP, &read_base0);
     // 止まるときに S1 が S2 に「外して」と頼めば remove_subsystem の理由になる (§19.6)
     assert!(
-        out.contains("Error") && (out.contains("not reachable") || out.contains("was removed")),
+        out.contains("error: ") && (out.contains("not reachable") || out.contains("was removed")),
         "{out}"
     );
 
