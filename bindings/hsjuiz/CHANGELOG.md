@@ -3,6 +3,10 @@
 hsjuiz の版は juiz(crates.io の juiz_app、PyPI の pyjuiz / juiz-cli)と同じ番号にそろえています。
 使う libjuiz_sdk も同じ版にしてください。
 
+## 0.11.0
+
+- hsjuiz の API は 0.10.1 から変えていない(juiz 本体のリファクタリング #742 の Step 0〜9 の公開に版をそろえた。C ABI は変えていない)。
+
 ## 0.10.1
 
 - hsjuiz の API は 0.10.0 から変えていない(Python の Process の中の span を juiz の span の子にする OpenTelemetry Step 8 #718 の公開に版をそろえた)。
