@@ -3,9 +3,7 @@
 //! 登録所をまたぐ仕事 (Container を消すときに ContainerProcess・Transformations・3D モデルを片付けるなど) と、
 //! ほかの System にあるものへの Proxy ([`proxies`])・プラグインの読み込み ([`plugins`])・
 //! Pose 通知 ([`pose_listener`]) をここで受け持つ。公開メソッドの名前は Step 8 (#751) で CONTRIBUTING の規則にそろえた。
-//! 0.10 までの名前は [`deprecated`] に 0.11 の間だけ残す。
 
-mod deprecated;
 mod plugins;
 mod pose_listener;
 mod proxies;

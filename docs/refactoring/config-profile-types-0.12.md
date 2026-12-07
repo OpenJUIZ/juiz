@@ -42,7 +42,7 @@ juiz 本体のリファクタリング(issue #742)の Step 11(#754)で、System 
 | `ec_get_state(id) -> Value` | `ec_get_state(id) -> ExecutionContextState` |
 | `ec_start(id) -> Value`・`ec_stop(id) -> Value` | `-> ()`(ワイヤの応答は今までどおり `{}`) |
 
-`CoreWorker::create_ec` も `&ExecutionContextManifest` を受け取ります(deprecated の `create_ec_ref` は今までどおり `Value`)。
+`CoreWorker::create_ec` も `&ExecutionContextManifest` を受け取ります(0.11 の deprecated の `create_ec_ref` は 0.12.0 で消しました)。
 
 ## 3. Transformations の API
 

@@ -325,7 +325,7 @@ impl ContainerProcessBrokerProxy for CRUDBrokerProxyAdapter {
             .into_iter()
             .collect();
         let v = self.send_read(&api::CONTAINER_PROCESS_LIST, param)?;
-        log::debug!("CRUDBrokerProxyHolder::container_process_list() = {v:?}");
+        log::debug!("CRUDBrokerProxyAdapter::container_process_list() = {v:?}");
         let array_value = v
             .extract_value()?
             .as_array()
@@ -477,7 +477,7 @@ impl ContainerBrokerProxy for CRUDBrokerProxyAdapter {
         recursive: bool,
         _caller_broker_profile: Option<Value>,
     ) -> JuizResult<Vec<ContainerIdentifier>> {
-        log::trace!("CRUDBrokerProxyHolder::container_list({recursive}) called");
+        log::trace!("CRUDBrokerProxyAdapter::container_list({recursive}) called");
         // 通ってきた System も送る (issue #559)
         let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
             .into_iter()
@@ -485,7 +485,7 @@ impl ContainerBrokerProxy for CRUDBrokerProxyAdapter {
         let vs = self
             .send_read(&api::CONTAINER_LIST, param)?
             .extract_value()?;
-        log::debug!("CRUDBrokerProxyHolder::container_list() returns '{vs:?}'");
+        log::debug!("CRUDBrokerProxyAdapter::container_list() returns '{vs:?}'");
         Ok(vs
             .as_array()
             .ok_or(JuizError::InvalidArgumentError {
@@ -576,7 +576,7 @@ impl ProcessBrokerProxy for CRUDBrokerProxyAdapter {
         _caller_broker_profile: Option<Value>,
     ) -> JuizResult<Vec<ProcessIdentifier>> {
         log::trace!(
-            "CRUDBrokerProxyHolder({})::process_list(recursive={recursive})が呼ばれました。",
+            "CRUDBrokerProxyAdapter({})::process_list(recursive={recursive})が呼ばれました。",
             self.name()
         );
         // 通ってきた System も送る (issue #559)
@@ -844,7 +844,7 @@ impl BrokerBrokerProxy for CRUDBrokerProxyAdapter {
 
 impl ExecutionContextBrokerProxy for CRUDBrokerProxyAdapter {
     fn ec_list(&self, recursive: bool) -> JuizResult<Vec<Identifier>> {
-        log::trace!("CRUDBrokerProxyHolder::ec_list() called");
+        log::trace!("CRUDBrokerProxyAdapter::ec_list() called");
         // 通ってきた System も送る (issue #559)
         let param: HashMap<String, String> = crate::brokers::walk::list_params(recursive)
             .into_iter()

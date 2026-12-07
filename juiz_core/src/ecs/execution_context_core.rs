@@ -53,12 +53,6 @@ impl ExecutionContextCore {
         ExecutionContextState::from(self.state.load(std::sync::atomic::Ordering::SeqCst))
     }
 
-    /// 古い名前。[`Self::state`] を使う (リファクタリング Step 8、issue #751)
-    #[deprecated(since = "0.11.0", note = "use state")]
-    pub fn get_state(&self) -> ExecutionContextState {
-        self.state()
-    }
-
     ///
     /// 実行コンテキストの周期処理のコア部分。この中でターゲットプロセスすべてのexecuteを呼ぶ。
     /// 周期の予定を持たない EC (main_loop_ec・one_shot_ec) が使う

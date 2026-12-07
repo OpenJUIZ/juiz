@@ -76,7 +76,7 @@ where
 {
     fn start(&mut self) -> JuizResult<()> {
         let type_name = self.identifier().type_name;
-        log::trace!("CRUDBrokerHolder::start(type_name={type_name}) called");
+        log::trace!("CRUDBrokerRunner::start(type_name={type_name}) called");
 
         let crud = self.crud_broker.clone();
 
@@ -85,7 +85,7 @@ where
         self.thread_handle = Some(self.tokio_runtime.spawn(async move {
             on_start(manifest, crud).await;
         }));
-        log::trace!("CRUDBrokerHolder::start(type_name={type_name}) exit");
+        log::trace!("CRUDBrokerRunner::start(type_name={type_name}) exit");
         Ok(())
     }
 
@@ -118,19 +118,19 @@ where
 
     fn stop(&mut self) -> JuizResult<()> {
         let type_name = self.identifier().type_name.clone();
-        log::trace!("CRUDBrokerHolder::stop(type_name={type_name}) called");
+        log::trace!("CRUDBrokerRunner::stop(type_name={type_name}) called");
         self.thread_handle.take().unwrap().abort();
-        log::trace!("CRUDBrokerHolder::stop(type_name={type_name}) exit");
+        log::trace!("CRUDBrokerRunner::stop(type_name={type_name}) exit");
         Ok(())
     }
 
     fn identifier(&self) -> BrokerIdentifier {
-        log::trace!("CRUDBrokerHolder::identifier() called");
+        log::trace!("CRUDBrokerRunner::identifier() called");
         self.crud_broker.lock().unwrap().identifier()
     }
 
     fn profile(&self) -> BrokerProfile {
-        log::trace!("CRUDBrokerHolder::profile() called");
+        log::trace!("CRUDBrokerRunner::profile() called");
         self.crud_broker.lock().unwrap().profile()
     }
 }

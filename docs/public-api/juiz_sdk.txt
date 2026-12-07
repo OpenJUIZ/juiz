@@ -460,8 +460,6 @@ pub type juiz_sdk::cabi::JuizRustContainerCallFn = fn(*mut core::ffi::c_void, *c
 pub type juiz_sdk::cabi::JuizRustCreateFn = fn(juiz_sdk::cabi::JuizBytes, *const juiz_sdk::cabi::JuizFrameIn, *mut *mut core::ffi::c_void, *const juiz_sdk::cabi::JuizBytesSink) -> i64
 pub type juiz_sdk::cabi::JuizRustDestroyFn = fn(*mut core::ffi::c_void)
 pub type juiz_sdk::cabi::JuizRustManifestFn = fn(*const juiz_sdk::cabi::JuizBytesSink) -> i64
-pub mod juiz_sdk::connection_identifier
-pub type juiz_sdk::connection_identifier::ConnectionIdentifier = juiz_sdk::identifier::ConnectionIdentifier
 pub mod juiz_sdk::connections
 pub enum juiz_sdk::connections::ConnectionType
 pub juiz_sdk::connections::ConnectionType::Apply
@@ -3969,8 +3967,6 @@ pub type juiz_sdk::prelude::NativeTypeTag = juiz_sdk::types::TypeTag
 pub type juiz_sdk::prelude::RequestMap = juiz_sdk::value::CapsuleMap
 pub type juiz_sdk::prelude::ResponsePtr = juiz_sdk::value::CapsulePtr
 pub type juiz_sdk::prelude::Value = serde_json::value::Value
-pub mod juiz_sdk::process_identifier
-pub type juiz_sdk::process_identifier::ProcessIdentifier = juiz_sdk::identifier::ProcessIdentifier
 pub mod juiz_sdk::result
 #[repr(C)] pub enum juiz_sdk::result::JuizError
 pub juiz_sdk::result::JuizError::ArcUnwrapError
@@ -4292,9 +4288,6 @@ impl core::marker::StructuralPartialEq for juiz_sdk::prelude::JuizError
 impl<T> core::convert::From<std::sync::poison::PoisonError<T>> for juiz_sdk::prelude::JuizError
 pub fn juiz_sdk::prelude::JuizError::from(std::sync::poison::PoisonError<T>) -> Self
 pub type juiz_sdk::result::JuizResult<T> = anyhow::Result<T>
-pub mod juiz_sdk::topic_identifier
-pub fn juiz_sdk::topic_identifier::resolve_topic_name(&str, &str) -> juiz_sdk::prelude::JuizResult<alloc::string::String>
-pub type juiz_sdk::topic_identifier::TopicIdentifier = juiz_sdk::identifier::TopicIdentifier
 pub mod juiz_sdk::transformations
 pub mod juiz_sdk::transformations::port
 #[repr(C)] pub struct juiz_sdk::transformations::port::JuizPose
