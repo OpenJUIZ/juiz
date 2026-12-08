@@ -1640,9 +1640,9 @@ dependencies = [
 
 [[package]]
 name = "juiz_opm"
-version = "0.2.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8457ce41fd1c8282e7aaf281c761ec5957263d3f7dd160db3cdcc55c68b36bc1"
+checksum = "e930234d6dbb3028e7ce921278cb857a21db6c6afb9780951e0e3ccaff9b3499"
 dependencies = [
  "opm_graph",
  "opm_model",
@@ -2152,9 +2152,9 @@ dependencies = [
 
 [[package]]
 name = "opm_graph"
-version = "0.2.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57d99452af3939c34d8245208c3b6e6a881cfd8dc0eeac5c4bd9791ae77baf6d"
+checksum = "e6925a74db6921e5299ad443433eaa62827bd2148efddaf2df3f63d39b3ec2ec"
 dependencies = [
  "flate2",
  "opm_model",
@@ -2163,18 +2163,18 @@ dependencies = [
 
 [[package]]
 name = "opm_model"
-version = "0.2.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8cc8361913c43a265920305103989b88a6e3c0b6c12a1c907414b59dfd8f546f"
+checksum = "aca70840c50a8087888396abfd025105928a6c3cdba6e7fe284830a6c9ce1b40"
 dependencies = [
  "roxmltree 0.21.2",
 ]
 
 [[package]]
 name = "opm_opl"
-version = "0.2.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e38131c6b0d81d9ecb26061fd459dfd396dc14194575cfa57c48ff57f592a07"
+checksum = "e9777e843fdc617459418bdb919e4098ba6f2dde931228ff7866686c80bb85ec"
 dependencies = [
  "opm_model",
 ]
