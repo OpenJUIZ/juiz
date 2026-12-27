@@ -1,8 +1,8 @@
 # 引き継ぎ: webui に miralume を入れ、見た目を選べるようにする
 
-webui の照準(選んだ要素を囲む輪)とメニューを、共通の部品 [miralume](https://github.com/architecttree/miralume)([npm](https://www.npmjs.com/package/miralume)、MIT OR Apache-2.0)に置き換える作業の引き継ぎです。試作はできていて、動くことも確かめました。**実装はこのリポジトリにまだ入っていません。** この文書は、juiz 側で実装するときの出発点です。
+webui の照準(選んだ要素を囲む輪)とメニューを、共通の部品 [miralume](https://github.com/architecttree/miralume)([npm](https://www.npmjs.com/package/miralume)、[マニュアル](https://architecttree.github.io/miralume/)、MIT OR Apache-2.0)に置き換える作業の引き継ぎです。試作はできていて、動くことも確かめました。**実装はこのリポジトリにまだ入っていません。** この文書は、juiz 側で実装するときの出発点です。
 
-2026-12-26 時点。試作は main の 8273b9d(0.12.0)、miralume 0.1.0 が元です。
+2026-12-27 時点。試作は main の 8273b9d(0.12.0)、miralume 0.2.0 が元です。
 
 ## 1. 決まっていること
 
@@ -21,21 +21,28 @@ ysuga さんの判断です。
 
 ## 2. 始め方
 
-試作のパッチ `juiz-miralume-0.1.0.patch` があります(リポジトリには入れていません。ysuga さんが持っているので、juiz のプロジェクトに添付してもらってください)。同梱フォントの作り直しを含む、試作のすべてです。
+試作のパッチ `juiz-miralume-0.2.0.patch` があります(リポジトリには入れていません。ysuga さんが持っているので、juiz のプロジェクトに添付してもらってください)。同梱フォントの作り直しを含む、試作のすべてです。
 
 ```sh
 git switch -c <ブランチ> 8273b9d
-git apply --3way juiz-miralume-0.1.0.patch
+git apply --3way juiz-miralume-0.2.0.patch
 cd webui && npm ci && npm run dev
 ```
 
 その後で最新の main を取り込みます。パッチが無いときは、§3〜§5 から作り直せます。
 
 ```sh
-cd webui && npm install --save-exact miralume@0.1.0
+cd webui && npm install --save-exact miralume@0.2.0
 ```
 
-miralume が依存するのは react と react-dom(19)だけです。React Flow には依存しないので、juiz の `@xyflow/react` 12 のまま使えます。
+miralume の本体は素の JavaScript で、React(19)用の部品がそれを包んでいます。juiz では React 用を使います。
+
+```ts
+import { Sight, HudSheet, useLeaveGhost, type SightGeometry, type SightMenu } from "miralume/react";
+import "miralume/styles.css";
+```
+
+読み込み元は `miralume` ではなく **`miralume/react`** です。`miralume` は素の JavaScript 用で、同じ名前の `Sight` でも React の部品ではありません(0.1.0 では `miralume` が React 用でした)。React Flow には依存しないので、juiz の `@xyflow/react` 12 のまま使えます。
 
 ## 3. 変えるもの
 
@@ -47,7 +54,7 @@ miralume が依存するのは react と react-dom(19)だけです。React Flow 
 | `src/look.ts`(新規) | 見た目(`future` / `classic`)と基調の色。`<html>` の `data-theme` と `data-accent`、`--user-accent` を切り替える |
 | `src/settings.ts` | `look`(既定 `future`)と `accent`(`#rrggbb` か null)を足す。形の違う値は既定に戻す |
 | `src/components/SettingsDialog.tsx`, `src/App.tsx` | 設定の「見た目」と「基調の色」。選ぶとその場で当て、「取消」で戻す |
-| `src/diagram/sight.tsx`(新規) | 選んだ要素の照準。miralume の `Sight` に、場所・メニュー・引数と出力の弧を渡す |
+| `src/diagram/sight.tsx`(新規) | 選んだ要素の照準。miralume (`miralume/react`)の `Sight` に、場所・メニュー・引数と出力の弧を渡す |
 | `src/diagram/nodes.tsx` | 元の照準 `Reticle`・`ReticleMenu` を消す。`src/diagram/motion.ts` も消す |
 | `src/components/DiagramPane.tsx` | `ReactFlow` の子に照準を 1 つ置く。つなぐ先を選ぶ状態を足す。背景を見た目で変える |
 | `src/components/DialogFrame.tsx`(新規) | ダイアログを miralume の `HudSheet` に入れる。閉じる動きは `useLeaveGhost` |
@@ -112,16 +119,16 @@ miralume の色は CSS の変数です: `--bg` `--surface` `--text` `--muted` `-
 - **基調の色**: 選んだときだけ `:root[data-theme][data-accent]` で `--accent`・`--neon` を変え、枠・格子・文字も `color-mix` で同じ色みに寄せる。miralume の指定より詳細度を高くする必要がある。
 - **暗い色**: 背景との明るさの比が 4.5 になるまで白を混ぜる。
 - **容器の色**: 「近未来」では基調の色と紛れるので、水色(`#3ee6ff`)でなく青(`#4d9bff`)にした。「明朝」は水色のまま。
-- **下から出るメニュー**: 携帯の幅では `<body>` の直下に出る。`:root` に `--neon` があればページの色を引き継ぐ(miralume 0.1.0 の約束)。
+- **下から出るメニュー**: 携帯の幅では `<body>` の直下に出る。`:root` に `--neon` があればページの色を引き継ぐ。そのため `:root` では上の 9 つの変数を**すべて**決める。
 
 ## 6. 確かめたこと
 
-試作のパッチと、npm の miralume 0.1.0 で確かめました。
+試作のパッチと、npm の miralume 0.2.0 で確かめました。
 
 - `npm ci` の後の `gen:api`(差分なし)・`check:fonts`・`lint`・`typecheck`・`test`(22 件)・`build` がすべて通る。
 - pip の juiz-cli 0.12.0 につなぎ、画面から接続の作成(押込)・呼びだし・切断・処理の削除ができる。
 - 模擬データで、2 つの見た目と色の変更、設定の取消・保存・読み直し、携帯の幅でのメニューが動く。
-- 3D 表示が 2 つの見た目で開く(Anchor の無い系だけ)。
+- 3D 表示が 2 つの見た目で開く(Anchor の無い系だけ。miralume 0.2.0 にする前に確かめた。3D は miralume を使わない)。
 
 まだ確かめていないこと:
 
