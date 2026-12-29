@@ -116,7 +116,8 @@ jobs:
           sdk_root="$RUNNER_TEMP/sdk"
           mkdir -p "$sdk_root"
           case "$archive" in
-            *.zip) unzip -q "$archive" -d "$sdk_root" ;;
+            # Windows のランナーの Git Bash には unzip が無いので 7z を使う
+            *.zip) 7z x -y -o"$(cygpath -w "$sdk_root")" "$archive" > /dev/null ;;
             *) tar -C "$sdk_root" -xzf "$archive" ;;
           esac
           echo "SDK_DIR=$(ls -d "$sdk_root"/juiz_sdk-*)" >> "$GITHUB_ENV"
