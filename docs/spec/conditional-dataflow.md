@@ -95,13 +95,22 @@ apply は下流の **読み出しロック** で行わなければならない�
 - 受け手の側の inlet には Apply の `SourceConnection` が入る。`collect_value` は Pull だけを pull するので、受け手は何もしない(今の push の受け手と同じ)。
 - 古い相手との組み合わせは §7.2。
 
-片端が別の System にある接続(push・apply)の作り方と外し方(#775):
+片端が別の System にある接続(push・apply・pull)の作り方と外し方(#775):
 
 - 接続を作る System は、自分の端を `core` の ID のまま、`ConnectionManifest` の `requester_system` に自分の UUID を入れて相手に送る。受けた System は、その UUID の System(マスターシステム・サブシステム)へのブローカーの ID に直してから接続を作る。つながっていない System からならエラーにする。`requester_system` は juiz が付けるもので、profile には出さない。
 - 手元の側を先につなぐ。相手の側で失敗したら手元の側を外し、片側だけの接続を残さない。
 - `connection/destroy` は、手元の側を外してから、param `requester_system` を付けて相手の側にも回す。相手に届かないときと、相手がつながっている System でないとき(別々の juiz を `juiz connection create` でつないだ接続など)は、手元の側だけを外して成功とする。
 - 相手への問い合わせは CoreBroker のロックを外して行う。push は読み出しロックで受ける(System の間を行って戻る push で止まらないように)。
-- pull は §4.6 のとおりまだ動かないので、作るときにエラーにする。
+
+### 3.5 ブローカー越しの pull(#775)
+
+- 上流が別の System にあるとき、下流の `ProcessProxy` はブローカー API を 2 つ使う。どちらも ContainerProcess の ID も受ける。
+  - `process/is_updated`: 上流の `is_updated`。下流の memo を使ってよいかと、`run_on: updated` の判定(§5.2)に使う。
+  - `process/pull`: 上流を `invoke` して値を返す。上流の出力側の接続には送らない(§3.1 の `invoke` と同じ)。
+- 受ける System は、CoreBroker のロックを外してから上流を呼ぶ。上流の実行が長いときや、上流がさらに別の System から pull するとき(主系 → 副系 → 主系など)に、ほかの要求を止めないため。
+- 上流の System に届かないときは、System の中の pull の失敗と同じに、ログに ERROR を出して前に集めた値(無ければ既定値)で動く。`run_on: updated` では新しい入力があるとは数えない。
+- `case` は System の中と同じく下流の側で当てはめる(§10.2)。
+- pull で輪を作ってはならない(System の中と同じ)。
 
 ## 4. 値なし(Step 2)
 
@@ -173,7 +182,7 @@ Process が invoke で引数を集めたとき(`collect_values`、push_by の `c
 - 値なしは、null の `Capsule` に印を付けて表す。印は `Capsule` の `option` のキー `juiz.none`(値 `"true"`)とする。null 以外に印を付けてはならない。
 - 受け手が「値なしか」を判定するときは、印を見る。印のない null は普通の null(void・型なしの Process の結果、§4.1)。
 - 本体関数に渡す引数(省略可能な引数に null として届くとき)からは印を外す。言語の側には印は見えない。
-- ブローカー越しの pull(相手の `invoke`)では、応答に印を載せて運ばなければならない。ただし Step 2 の時点で、ブローカー越しの pull はまだ無い(`ProcessProxy` の `invoke`・`is_updated` が未実装。別の System の Process から pull する接続は、受け側の実行が毎回失敗するので、#775 から作るときにエラーにする)。印の運び方は、ブローカー越しの pull を作るときにブローカーの種類(http、ipc、C ABI のブローカー)ごとに決め、この節と broker-plugin-abi.md を直す(Step 2 の実装で決めた)。印を運ばない相手からは、null がそのまま届く(今と同じ動き)。
+- ブローカー越しの pull(`process/pull`、§3.5)の応答では、値なしを `{"juiz.none": true}` という中身で表し、受けた側で印の付いた null に戻す(#775 で決めた)。`Capsule` の `option` はブローカーの種類によっては運ばれないので、どの種類でも同じになるように中身で運ぶ。印のない null はそのまま null で届く。
 - ブローカー越しの push・apply の受け手が省略可能かどうか(§4.2)は、送り手が相手の profile(`process/profile`)を取って決める。新しいブローカー API は足さない。
 - HTTP などで Process を `invoke`・`execute` した応答(要求応答で、接続ではない)は、値なしなら null になる。
 - push・apply の送り手は値なしを送らないので、push・apply では印はブローカーを越えない(受け手が省略可能な引数のときに送る null にも印は付けない)。
@@ -257,7 +266,7 @@ Pull 以外の接続(push・apply)の上流の `is_updated` は数えない(Step
 |---|---|
 | 送り手が新しく、受け手が古い | 受け手の inlet は Apply を `Unknown` として記録するだけ(Pull 以外は何もしない)。送り手は相手の `process_p_apply` を呼ぶので、apply は動く。ただし古い受け手は `p_apply` を書き込みロックで受けるので、System をまたいで apply の輪を作ると止まることがある(§3.2) |
 | 送り手が古い | 古い送り手は `apply` を `Unknown` と読み、黙って何も送らない。古い版は直せない |
-| 値なしの印(§4.6) | 印を運ばない古い相手からの pull では、null がそのまま届く(今と同じ) |
+| 系をまたぐ pull(§3.5) | 両方の System が `process/is_updated`・`process/pull` を持つ版でなければ使えない。古い相手とは接続を作れない(#775) |
 
 - apply・値なし・`run_on` を使う System の**最低版**(Step 4 で出す版、0.6.0 の予定)を、公式サイトのガイドに書く(Step 4)。それ以上の手当てはしない。
 
@@ -393,7 +402,7 @@ Process は「どの種類の結果か」を値で返すだけで、どこを動
 | Step | 実装すること | テスト |
 |---|---|---|
 | 1 apply(#645) | §3 全部、§7.1 | apply で下流が実行されないこと、updated が立ち次の execute で使われること、pull の下流の memo が無効になること、apply の輪と自分自身への apply で止まらないこと、ブローカー越し(http・ipc)、`Unknown` の作成がエラーになること、管理画面の線とメニュー |
-| 2 値なし(#646) | §4 全部、§6 の `last_output_none`、接続時の型検査の変更(§4.7) | push・apply・pull の 3 種類 × 受け手の引数が `U` / `U?` の 6 通り、void・型なしの Process の null が今のまま流れること、短絡の伝わり、memo と `get_output`、updated フラグが戻ること。Rust(`juiz_core/tests/integration/core/none_value.rs`)と Python(`datatype/python_none.rs`)で。ブローカー越しの pull はまだ無いので印の運び方は後(§4.6) |
+| 2 値なし(#646) | §4 全部、§6 の `last_output_none`、接続時の型検査の変更(§4.7) | push・apply・pull の 3 種類 × 受け手の引数が `U` / `U?` の 6 通り、void・型なしの Process の null が今のまま流れること、短絡の伝わり、memo と `get_output`、updated フラグが戻ること。Rust(`juiz_core/tests/integration/core/none_value.rs`)と Python(`datatype/python_none.rs`)で。ブローカー越しの pull は #775 で足した(§3.5。`core/cross_system_connection.rs`) |
 | 3 `run_on`(#647) | §5 全部、§6 の表示 | 新しい入力がない周期に何もしないこと(本体を呼ばない・push しない)、apply・`p_apply` で届いた周期だけ動くこと、push_by・invoke・call は `run_on` に関係ないこと、短絡との組み合わせ(§5.4) |
 | 4 サンプルとサイト(#648) | §9 の例(まず Rust と Python。C++・Haskell・Zig は §8 の確認)、公式サイトのガイド節、最低版(§7.2)。リリースはここ | サンプルの CI |
 | 5.0 仕様書(#699) | この文書の §10 と datatype.md の §3.5・§4・§7.2・§9.2・§11.1 | — |

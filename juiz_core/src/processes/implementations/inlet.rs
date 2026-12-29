@@ -97,8 +97,15 @@ impl Inlet {
             if sc.connection_type() == ConnectionType::Apply {
                 continue;
             }
-            if sc.is_source_updated()? {
-                return Ok(true);
+            match sc.is_source_updated() {
+                Ok(false) => {}
+                Ok(true) => return Ok(true),
+                // 上流のある System が止まっているときなど。集め直して、pull の失敗と同じに前の値で動く
+                // (docs/spec/conditional-dataflow.md §3.5)
+                Err(e) => {
+                    log::error!("Connection({}) の上流が新しいか確かめられません。{e}", sc.identifier());
+                    return Ok(true);
+                }
             }
         }
         Ok(false)
@@ -113,8 +120,16 @@ impl Inlet {
             return Ok(true);
         }
         for sc in self.source_connections.iter() {
-            if sc.connection_type() == ConnectionType::Pull && sc.is_source_updated()? {
-                return Ok(true);
+            if sc.connection_type() != ConnectionType::Pull {
+                continue;
+            }
+            match sc.is_source_updated() {
+                Ok(false) => {}
+                Ok(true) => return Ok(true),
+                // 新しい入力は取れないので、数えない (docs/spec/conditional-dataflow.md §3.5)
+                Err(e) => {
+                    log::error!("Connection({}) の上流が新しいか確かめられません。{e}", sc.identifier());
+                }
             }
         }
         Ok(false)

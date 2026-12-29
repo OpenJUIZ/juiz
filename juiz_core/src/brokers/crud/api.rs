@@ -198,6 +198,13 @@ crud_api! {
         params: [], args: ["*"], returns: "ConnectionProfile" };
     PROCESS_PUSH_BY = Update "process" / "push_by" {
         params: ["identifier"], args: ["arg_name", "value"], returns: "CapsulePtr" };
+    /// 別の System の下流が pull する前に、出力が新しくなるかを尋ねる。ContainerProcess の ID も受ける
+    PROCESS_IS_UPDATED = Read "process" / "is_updated" {
+        params: ["identifier"], args: [], returns: "bool" };
+    /// 別の System の下流が pull する。Process を invoke するが、出力側の接続には送らない。ContainerProcess の ID も受ける
+    PROCESS_PULL = Update "process" / "pull" {
+        params: ["identifier"], args: [],
+        returns: "CapsulePtr (出力)。値なしなら {\"juiz.none\": true}" };
     PROCESS_DESTROY = Delete "process" / "destroy" {
         params: ["identifier"], args: [], returns: "ProcessProfile" };
 

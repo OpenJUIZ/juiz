@@ -2338,6 +2338,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/process/is_updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 別の System の下流が pull する前に、出力が新しくなるかを尋ねる。ContainerProcess の ID も受ける */
+        get: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description bool */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/process/list": {
         parameters: {
             query?: never;
@@ -2557,6 +2593,47 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/process/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 別の System の下流が pull する。Process を invoke するが、出力側の接続には送らない。ContainerProcess の ID も受ける */
+        patch: {
+            parameters: {
+                query?: {
+                    identifier?: string | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description {} */
+            requestBody: {
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            responses: {
+                /** @description CapsulePtr (出力)。値なしなら {"juiz.none": true} */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/api/process/push_by": {

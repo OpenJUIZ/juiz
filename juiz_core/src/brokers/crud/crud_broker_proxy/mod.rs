@@ -611,6 +611,28 @@ impl ProcessBrokerProxy for CRUDBrokerProxyAdapter {
         )
     }
 
+    fn process_is_updated(&self, id: &ProcessIdentifier) -> JuizResult<bool> {
+        self.send_read(
+            &api::PROCESS_IS_UPDATED,
+            param(&[("identifier", id.to_string().as_str())]),
+        )?
+        .lock_as_value(|v| v.as_bool())?
+        .ok_or_else(|| {
+            anyhow!(JuizError::InvalidValueError {
+                message: "process/is_updated must return bool".to_owned()
+            })
+        })
+    }
+
+    fn process_pull(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
+        self.send_update(
+            &api::PROCESS_PULL,
+            CapsuleMap::new(),
+            param(&[("identifier", id.to_string().as_str())]),
+        )
+        .map(super::none_mark::decode)
+    }
+
     fn process_try_connect_to(
         &mut self,
         connection_manifest: &ConnectionManifest,

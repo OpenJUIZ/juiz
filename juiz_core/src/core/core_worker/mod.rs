@@ -642,10 +642,7 @@ impl CoreWorker {
         Ok((source, destination, manifest))
     }
 
-    /// 片端だけが別の System にある接続なら、相手がこちらの端を見つけられるように自分の UUID を付ける (issue #775)。
-    ///
-    /// 系をまたぐ pull はまだ動かない (docs/spec/conditional-dataflow.md §4.6)。つなぐと受け側の実行が
-    /// 毎回失敗するので、エラーにする
+    /// 片端だけが別の System にある接続なら、相手がこちらの端を見つけられるように自分の UUID を付ける (issue #775)
     pub(crate) fn cross_system_manifest(
         &self,
         connection_manifest: &ConnectionManifest,
@@ -658,14 +655,6 @@ impl CoreWorker {
             &manifest.source_process_id,
             &manifest.destination_process_id,
         ) {
-            if manifest.connection_type == ConnectionType::Pull {
-                return Err(anyhow!(JuizError::InvalidArgumentError {
-                    message: format!(
-                        "pull connection between Systems is not supported ({} -> {}). Use push or apply",
-                        manifest.source_process_id, manifest.destination_process_id
-                    )
-                }));
-            }
             manifest.requester_system = Some(self.system_uuid.to_string());
         }
         Ok(manifest)

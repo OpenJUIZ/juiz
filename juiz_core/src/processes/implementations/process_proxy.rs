@@ -71,15 +71,16 @@ impl Process for ProcessProxy {
     }
 
     fn is_updated(&self) -> JuizResult<bool> {
-        Err(unsupported_by_proxy("ProcessProxy::is_updated"))
+        juiz_borrow(&self.broker_proxy)?.process_is_updated(&self.identifier())
     }
 
     fn profile(&self) -> JuizResult<ProcessProfile> {
         juiz_borrow(&self.broker_proxy)?.any_process_profile(&self.identifier())
     }
 
+    /// 相手の System の Process を invoke する (系をまたぐ pull、docs/spec/conditional-dataflow.md §3.5)
     fn invoke<'b>(&self) -> JuizResult<ResponsePtr> {
-        Err(unsupported_by_proxy("ProcessProxy::invoke"))
+        juiz_borrow(&self.broker_proxy)?.process_pull(&self.identifier())
     }
 
     fn execute(&self) -> JuizResult<ResponsePtr> {

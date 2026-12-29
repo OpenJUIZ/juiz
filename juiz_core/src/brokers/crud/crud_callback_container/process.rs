@@ -5,6 +5,7 @@ use juiz_sdk::{
 };
 use std::str::FromStr;
 
+use super::super::none_mark;
 use super::{api, rewrite_to_accessed_broker, CallbackTable, NamespaceFilter};
 use crate::core::process_profile_value;
 
@@ -41,6 +42,21 @@ pub(super) fn register_read(t: &mut CallbackTable) {
             })
         })?;
         Ok(jvalue!(cb.lock()?.is_in_charge_for_process(id)?).into())
+    });
+    t.on(&api::PROCESS_IS_UPDATED, |cb, args| {
+        let id: ProcessIdentifier = args
+            .get_param("identifier")
+            .ok_or_else(|| {
+                anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
+                    key_name: "identifier".to_owned()
+                })
+            })?
+            .as_str()
+            .try_into()?;
+        // 上流をさらに別の System までたどることがあるので、CoreBroker のロックを外してから尋ねる (issue #775)
+        let p = cb.lock()?.connected_process(&id)?;
+        let updated = p.lock()?.is_updated()?;
+        Ok(jvalue!(updated).into())
     });
     t.on(&api::PROCESS_LIST, |cb, args| {
         let accessed_broker_id = args.get_param("accessed_broker_id");
@@ -214,6 +230,23 @@ pub(super) fn register_update(t: &mut CallbackTable) {
             .to_owned();
         // 系をまたいで行って戻る push でも止まらないように、読み出しロックで受ける (issue #775)
         Ok(cb.lock()?.process_push_by(&id, arg_name, value)?)
+    });
+    t.on(&api::PROCESS_PULL, |cb, args| {
+        log::debug!("[UPDATE] process/pull called");
+        let id: ProcessIdentifier = args
+            .get_param("identifier")
+            .ok_or_else(|| {
+                anyhow!(JuizError::CRUDBrokerCanNotParameterFunctionError {
+                    key_name: "identifier".to_owned()
+                })
+            })?
+            .as_str()
+            .try_into()?;
+        // 上流の実行は長いことも、こちらへ戻る pull を含むこともあるので、CoreBroker のロックを外してから呼ぶ
+        // (issue #775)
+        let p = cb.lock()?.connected_process(&id)?;
+        let output = p.lock()?.invoke()?;
+        Ok(none_mark::encode(output))
     });
 }
 

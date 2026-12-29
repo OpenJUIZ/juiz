@@ -8,6 +8,7 @@ use juiz_sdk::{
 };
 use uuid::Uuid;
 
+use crate::brokers::unsupported_by_proxy;
 use crate::prelude::*;
 use crate::types::TypeEntry;
 use crate::transformations::api_types::{AnchorUpdated, PoseListenerProfile, TransformProfile, TransformTreeNode};
@@ -196,6 +197,20 @@ pub trait ProcessBrokerProxy {
         arg_name: String,
         value: CapsulePtr,
     ) -> JuizResult<CapsulePtr>;
+
+    /// 別の System の下流が pull する前に、値が新しくなっているかを尋ねる
+    /// (docs/spec/conditional-dataflow.md §3.5)。ContainerProcess の ID も受ける
+    fn process_is_updated(&self, id: &ProcessIdentifier) -> JuizResult<bool> {
+        let _ = id;
+        Err(unsupported_by_proxy("process_is_updated"))
+    }
+
+    /// 別の System の下流が pull する。相手の Process を invoke し、値なしなら値なしの印を付けて返す
+    /// (docs/spec/conditional-dataflow.md §3.5・§4.6)。ContainerProcess の ID も受ける
+    fn process_pull(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
+        let _ = id;
+        Err(unsupported_by_proxy("process_pull"))
+    }
 
     fn process_try_connect_to(
         &mut self,

@@ -180,22 +180,115 @@ fn failed_connection_leaves_nothing_on_either_side() -> JuizResult<()> {
     })
 }
 
-/// 系をまたぐ pull はまだ動かないので、つながずに理由の分かるエラーにする
+/// `name` を実行した結果
+fn execute(s: &System, name: &str) -> JuizResult<CapsulePtr> {
+    juiz_borrow(&s.http_proxy()?)?.process_execute(&core_id(name).try_into()?)
+}
+
+fn p_apply(s: &System, name: &str, value: Value) -> JuizResult<()> {
+    let proxy = s.http_proxy()?;
+    juiz_write(&proxy)?.process_p_apply(
+        &core_id(name).try_into()?,
+        "arg1",
+        value.into(),
+    )?;
+    Ok(())
+}
+
+fn int_of(v: CapsulePtr) -> JuizResult<i64> {
+    v.lock_as_value(|v| v.as_i64().expect("not an integer"))
+}
+
+/// 下流の系で実行すると、上流の系の Process の値を取ってくる
 #[test]
-fn pull_between_systems_is_rejected() -> JuizResult<()> {
+fn pull_flows_in_both_directions() -> JuizResult<()> {
     run_two_systems(|main, sub| {
         let b = sub_id(main, "b")?;
-        for (src, dst) in [(core_id("a"), b.clone()), (b.clone(), core_id("a"))] {
-            let e = create(main, &manifest(ConnectionType::Pull, &src, "arg1", &dst)?)
-                .expect_err("pull must be rejected");
-            assert!(
-                format!("{e:#}").contains("pull connection between Systems is not supported"),
-                "{e:#}"
-            );
+        // (接続の両端, 上流の系と名前, 下流の系と名前)
+        for (src, dst, up, up_name, down, down_name) in [
+            (core_id("a"), b.clone(), main, "a", sub, "b"),
+            (b.clone(), core_id("a"), sub, "b", main, "a"),
+        ] {
+            let c = create(main, &manifest(ConnectionType::Pull, &src, "arg1", &dst)?)?;
+            assert_eq!(connections(main)?.len(), 1);
+            assert_eq!(connections(sub)?.len(), 1);
+            for value in [10, 20] {
+                p_apply(up, up_name, jvalue!(value))?;
+                assert_eq!(int_of(execute(down, down_name)?)?, value + 2);
+            }
+            destroy(main, c)?;
             assert_no_connections(main, sub)?;
         }
         Ok(())
     })
+}
+
+/// 主系 → 副系 → 主系 と pull が続いても止まらない
+#[test]
+fn pull_goes_through_sub_and_back_to_main() -> JuizResult<()> {
+    run_two_systems(|main, _sub| {
+        let b = sub_id(main, "b")?;
+        create(main, &manifest(ConnectionType::Pull, &core_id("a"), "arg1", &b)?)?;
+        create(main, &manifest(ConnectionType::Pull, &b, "arg1", &core_id("c"))?)?;
+        p_apply(main, "a", jvalue!(1))?;
+        assert_eq!(int_of(execute(main, "c")?)?, 4);
+        Ok(())
+    })
+}
+
+/// arg1 が負なら値なし
+fn maybe(args: CapsuleMap) -> JuizResult<Capsule> {
+    let v = args.get_int("arg1")?;
+    Ok(if v < 0 { Value::Null } else { jvalue!(v) }.into())
+}
+
+/// 上流が値なしなら、系をまたいでも下流は短絡する。上流の系が止まったら前の値で動く
+#[test]
+fn pull_carries_none_and_survives_stopped_peer() -> JuizResult<()> {
+    use juiz_sdk::types::{DataType, TypeSchema};
+    crate::common::logger::init();
+    let optional = TypeSchema::from_data_type(&DataType::optional(DataType::Long)).unwrap();
+    make_system("main")
+        .process("inc", "a")
+        .build()?
+        .run_and_do_once(|main| {
+            make_system("sub")
+                .conf("mastersystem", main.mastersystem_conf()?)
+                .process_fn(
+                    ProcessManifest::new("maybe")
+                        .add_int_arg("arg1", "", 0)
+                        .set_output_schema(Some(optional.clone()))?,
+                    maybe,
+                )
+                .process("maybe", "m")
+                .build()?
+                .run_and_do_once(|sub| {
+                    let m = format!("http://{}/process/m::maybe", sub.http_address()?);
+                    create(main, &manifest(ConnectionType::Pull, &m, "arg1", &core_id("a"))?)?;
+                    let a = main
+                        .core_broker()
+                        .lock()?
+                        .worker()
+                        .store()
+                        .processes
+                        .get_by_id(&core_id("a").try_into()?)?;
+                    let upstream = |v: i64| -> JuizResult<()> {
+                        let id = "core://core/process/m::maybe".try_into()?;
+                        juiz_write(&sub.http_proxy()?)?.process_p_apply(&id, "arg1", jvalue!(v).into())?;
+                        Ok(())
+                    };
+                    upstream(5)?;
+                    assert_eq!(int_of(a.lock()?.execute()?)?, 6);
+                    upstream(-1)?;
+                    assert!(a.lock()?.execute()?.is_none_marked());
+                    upstream(7)?;
+                    assert_eq!(int_of(a.lock()?.execute()?)?, 8);
+                    Ok(())
+                })?;
+            // 副系は止まっている。エラーにせず、前に集めた値で動く
+            assert_eq!(int_of(execute(main, "a")?)?, 8);
+            Ok(())
+        })
 }
 
 /// 副系に同じ名前の Process があっても、外すのは指定した接続だけ
@@ -224,7 +317,7 @@ fn destroy_keeps_connection_to_process_with_same_name() -> JuizResult<()> {
     })
 }
 
-/// conf の `connections` に相手の系の ID を書いた接続と、ContainerProcess への push・apply
+/// conf の `connections` に相手の系の ID を書いた接続と、ContainerProcess との push・apply・pull
 #[test]
 fn conf_connection_and_container_process_receive_values() -> JuizResult<()> {
     crate::common::logger::init();
@@ -284,6 +377,20 @@ fn conf_connection_and_container_process_receive_values() -> JuizResult<()> {
                         "core://core",
                         &format!("http://{}", sub.http_address()?),
                     );
+                    // 副系の ContainerProcess ← 主系の pull
+                    let c = create(
+                        main,
+                        &manifest(ConnectionType::Pull, &c0inc, "arg1", &core_id("a"))?,
+                    )?;
+                    let c0inc_id = core_c0inc.try_into()?;
+                    juiz_write(&sub.http_proxy()?)?
+                        .container_process_p_apply(&c0inc_id, "arg1", jvalue!(3).into())?;
+                    let expected =
+                        int_of(sub.core_broker().lock()?.container_process_execute(&c0inc_id)?)? + 1;
+                    juiz_write(&sub.http_proxy()?)?
+                        .container_process_p_apply(&c0inc_id, "arg1", jvalue!(3).into())?;
+                    assert!(int_of(execute(main, "a")?)? >= expected);
+                    destroy(main, c)?;
                     for (kind, value) in [(ConnectionType::Push, 1), (ConnectionType::Apply, 2)] {
                         let c = create(main, &manifest(kind, &core_id("a"), "arg1", &c0inc)?)?;
                         execute_with(main, "a", value)?;
