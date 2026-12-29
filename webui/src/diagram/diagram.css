@@ -298,85 +298,80 @@
   box-shadow: 0 0 10px var(--kind);
 }
 
-/* ---- 照準の輪 ---- */
+/* ---- 元の見た目の照準(look.ts の classic): 種類の色で、目盛り付きの輪を描く ---- */
 
-.reticle {
-  position: absolute;
-  overflow: visible;
-  pointer-events: none;
+.sight-scope {
+  display: contents;
+}
+
+[data-theme="classic"] .sight-scope {
+  --neon: var(--kind);
+}
+
+.sight-scope-process,
+.sight-scope-containerProcess {
+  --kind: var(--kind-process);
+}
+
+.sight-scope-container {
+  --kind: var(--kind-container);
+}
+
+.sight-scope-ec {
+  --kind: var(--kind-ec);
+}
+
+.sight-scope-topic {
+  --kind: var(--kind-topic);
+}
+
+/* miralume の輪の代わりに .dial を描く */
+[data-theme="classic"] .sight-ring {
+  display: none;
+}
+
+.dial {
   color: var(--kind);
   filter: drop-shadow(0 0 3px var(--kind));
 }
 
-.reticle-ring,
-.reticle-inner,
-.reticle-arc,
-.reticle-leader {
+.dial-ring,
+.dial-inner,
+.dial-arc,
+.dial-tick {
   fill: none;
   stroke: currentColor;
 }
 
-.reticle-ring {
+.dial-ring {
   stroke-width: 1.2;
+  animation: dial-draw 360ms cubic-bezier(0.3, 0.6, 0.3, 1) both;
 }
 
-.reticle-inner {
+.dial-inner {
   stroke-width: 0.8;
   stroke-dasharray: 2 5;
   opacity: 0.7;
+  animation: sight-ports-in 220ms ease-out 520ms both;
 }
 
-.reticle-tick {
-  stroke: currentColor;
+/* 目盛りの animation-delay は sight.tsx で 1 本ずつ与える */
+.dial-tick {
   stroke-width: 1;
+  animation: sight-ports-in 120ms ease-out both;
 }
 
-.reticle-arc {
+.dial-arc {
   stroke-width: 3;
   opacity: 0.85;
+  animation: dial-draw 300ms cubic-bezier(0.3, 0.6, 0.3, 1) 60ms both;
 }
 
-.reticle-spin {
-  animation: reticle-spin 12s linear infinite;
+.dial-spin {
+  animation: dial-spin 12s linear infinite;
 }
 
-@keyframes reticle-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/*
- * 開くとき: まず輪と回る弧が反時計回りに描かれて広がる(0〜360ms)。そのあと引き出し線が伸びて名前が出て、
- * 目盛りが付け根から反時計回りに 1 本ずつ現れ、内側の点線の輪と引数の弧が出る。
- * 目盛りの出し始めは nodes.tsx の TICKS_DELAY_MS と合わせる。
- * 閉じるとき: 広がりながら消える。長さは motion.ts の RETICLE_CLOSE_MS と合わせる。
- * 動かすのは opacity・transform・stroke-dashoffset だけで、要素の大きさは変えない(線の描画に響かないように。#546)
- */
-.reticle.closing {
-  animation: reticle-close 200ms ease-in both;
-}
-
-@keyframes reticle-close {
-  from {
-    opacity: 1;
-    transform: none;
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.3) rotate(15deg);
-  }
-}
-
-.reticle-ring {
-  animation: reticle-ring-draw 360ms cubic-bezier(0.3, 0.6, 0.3, 1) both;
-}
-
-.reticle-arc {
-  animation: reticle-ring-draw 300ms cubic-bezier(0.3, 0.6, 0.3, 1) 60ms both;
-}
-
-@keyframes reticle-ring-draw {
+@keyframes dial-draw {
   from {
     stroke-dashoffset: var(--draw-length);
   }
@@ -385,97 +380,79 @@
   }
 }
 
-.reticle-leader {
-  animation: reticle-leader-draw 200ms ease-out 360ms both;
-}
-
-@keyframes reticle-leader-draw {
-  from {
-    stroke-dashoffset: var(--leader-length);
-  }
+@keyframes dial-spin {
   to {
-    stroke-dashoffset: 0;
+    transform: rotate(360deg);
   }
 }
 
-/* 目盛りの animation-delay は nodes.tsx で 1 本ずつ与える */
-.reticle-tick {
-  animation: reticle-fade-in 120ms ease-out both;
+@media (prefers-reduced-motion: reduce) {
+  .dial-ring,
+  .dial-inner,
+  .dial-tick,
+  .dial-arc,
+  .dial-spin {
+    animation: none;
+  }
 }
 
-.reticle-caption {
-  animation: reticle-fade-in 180ms ease-out 480ms both;
+/* ---- 照準に重ねる引数・出力の弧(sight.tsx) ---- */
+
+.sight-ports {
+  color: var(--kind-process);
+  animation: sight-ports-in 220ms ease-out 440ms both;
 }
 
-.reticle-inner,
-.reticle-ports {
-  animation: reticle-fade-in 220ms ease-out 520ms both;
+/* 左右のメニューを開いている間は、重なる名前を引っ込める */
+.sight-ports.menu-open text {
+  opacity: 0.12;
 }
 
-/* to を書かず、各要素の元の不透明度まで上げる */
-@keyframes reticle-fade-in {
+@keyframes sight-ports-in {
   from {
     opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reticle-spin,
-  .reticle.closing,
-  .reticle-ring,
-  .reticle-arc,
-  .reticle-leader,
-  .reticle-tick,
-  .reticle-caption,
-  .reticle-inner,
-  .reticle-ports {
+  .sight-ports {
     animation: none;
   }
 }
 
-.reticle-leader {
-  stroke-width: 1;
-}
-
-.reticle-caption {
-  fill: currentColor;
-  font-size: 13px;
-  font-weight: bold;
-}
-
-.reticle-port path {
+.sight-port path {
   fill: none;
   stroke: currentColor;
   stroke-width: 9;
   opacity: 0.25;
 }
 
-.reticle-port.connected path {
+.sight-port.connected path {
   opacity: 1;
 }
 
 /* 拘束中(p_apply で値を与えた未接続の引数)は白で塗り、接続ありの種類色と分ける */
-.reticle-port.bound path {
+.sight-port.bound path {
   stroke: var(--text);
   opacity: 0.9;
 }
 
 /* 直近の実行が値なしの出力は薄く、破線で描く(#646) */
-.reticle-port.output.none path {
+.sight-port.output.none path {
   opacity: 0.35;
   stroke-dasharray: 3 3;
 }
 
-.reticle-port.output.none text {
+.sight-port.output.none text {
   fill: var(--text-dim);
 }
 
-.reticle-port text {
+.sight-port text {
   fill: var(--text);
   font-size: 12px;
 }
 
-.reticle-port-value {
+.sight-port-value {
   fill: var(--text);
   font-family: var(--font-mono);
   font-weight: normal;
@@ -483,7 +460,7 @@
   pointer-events: auto;
 }
 
-.reticle-port-type {
+.sight-port-type {
   fill: var(--text-dim);
   font-family: var(--font-mono);
   font-weight: normal;
@@ -739,66 +716,6 @@
   }
 }
 
-/* ---- 照準の輪のメニュー(名前の下のボタン) ---- */
-
-.reticle-menu {
-  position: absolute;
-  z-index: 1;
-  display: flex;
-  gap: 4px;
-  pointer-events: auto;
-  white-space: nowrap;
-}
-
-.reticle-menu-button {
-  padding: 1px 8px;
-  border: 1px solid var(--kind);
-  background: rgba(0, 0, 0, 0.75);
-  color: var(--kind);
-  font-size: 12px;
-  cursor: pointer;
-  /* animation-delay は nodes.tsx で 1 つずつ与える(輪が開ききってから左から順に) */
-  animation: reticle-menu-in 160ms ease-out both;
-}
-
-.reticle-menu-button:hover,
-.reticle-menu-button:focus-visible {
-  color: #000;
-  background: var(--kind);
-  box-shadow: 0 0 8px var(--kind);
-}
-
-.reticle-menu-button.danger {
-  border-color: var(--error);
-  color: var(--error);
-}
-
-.reticle-menu-button.danger:hover,
-.reticle-menu-button.danger:focus-visible,
-.reticle-menu-button.confirming {
-  color: #000;
-  background: var(--error);
-  box-shadow: 0 0 8px var(--error);
-}
-
-@keyframes reticle-menu-in {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-}
-
-.reticle-menu.closing {
-  animation: reticle-fade-out 120ms ease-in both;
-  pointer-events: none;
-}
-
-@keyframes reticle-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* ---- 照準の輪が出ている間、ほかの要素と線をやや暗くする ---- */
 
 .react-flow__node,
@@ -812,11 +729,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reticle-menu-button,
-  .reticle-menu.closing,
   .react-flow__node,
   .react-flow__edge {
-    animation: none;
     transition: none;
   }
 }
@@ -831,7 +745,7 @@
   color: var(--error);
   font-size: 12px;
   cursor: pointer;
-  animation: reticle-fade-in 160ms ease-out both;
+  animation: sight-ports-in 160ms ease-out both;
 }
 
 .dedge-disconnect:hover,
@@ -860,4 +774,14 @@
 .react-flow__node:focus-visible .dnode {
   outline: 1px dashed var(--kind);
   outline-offset: 4px;
+}
+
+/* つなぐ先を選んでいる間は、つなげる処理だけを明るくする */
+.diagram-picking .react-flow__node:not(.pickable),
+.diagram-picking .react-flow__edge {
+  opacity: 0.25;
+}
+
+.diagram-picking .react-flow__node.pickable {
+  cursor: crosshair;
 }

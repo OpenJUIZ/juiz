@@ -10,6 +10,8 @@ export interface ConnectRequest {
   /** メニューを出す位置(図の枠からの座標) */
   x: number;
   y: number;
+  /** はじめに選んでおく接続の種類。無ければ押込 */
+  connectionType?: ConnectionKind;
 }
 
 interface Props {
@@ -26,7 +28,7 @@ function outputTypeName(p: ProcessElement): string | null {
 
 export function ConnectMenu({ request, busy, onConnect, onClose }: Props) {
   const { source, destination, x, y } = request;
-  const [connectionType, setConnectionType] = useState<ConnectionKind>("push");
+  const [connectionType, setConnectionType] = useState<ConnectionKind>(request.connectionType ?? "push");
   // 戻り値がレコードの union なら、送る結果の種類(接続の case)を選べる。undefined はすべて送る
   const [caseName, setCaseName] = useState<string | undefined>(undefined);
   const branches = unionRecordNames(source.profile.output_schema?.avro);

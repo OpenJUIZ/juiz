@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { CenterPane } from "./components/CenterPane.tsx";
 import { PropertyPane } from "./components/PropertyPane.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
@@ -8,6 +8,7 @@ import { TreePane } from "./components/TreePane.tsx";
 import { CreateDialog } from "./components/CreateDialog.tsx";
 import type { FactoryInfo } from "./factories.ts";
 import { categoryKey, type Model } from "./model.ts";
+import { LookContext, applyAppearance, type Appearance } from "./look.ts";
 import { loadSettings, pollIntervalMs, saveSettings, type Settings } from "./settings.ts";
 import type { TermKey } from "./terms.ts";
 import { useSystemModel } from "./useSystemModel.ts";
@@ -39,6 +40,14 @@ function ancestorKeys(model: Model, key: string): string[] {
 export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 設定で選んでいる途中の見た目。保存するまでは試しに当てるだけ
+  const [preview, setPreview] = useState<Appearance | null>(null);
+  const { look, accent } = preview ?? settings;
+  useLayoutEffect(() => applyAppearance({ look, accent }), [look, accent]);
+  const closeSettings = () => {
+    setPreview(null);
+    setSettingsOpen(false);
+  };
   // この計算機で動いている系の一覧(#618)
   const [namesOpen, setNamesOpen] = useState(false);
   // 生成器の「＋」で開く、作るダイアログ
@@ -102,71 +111,76 @@ export default function App() {
   const overlayOpen = (overlayTree && panes.tree) || (overlayProps && panes.props);
 
   return (
-    <div className={appClass}>
-      <TopBar
-        settings={settings}
-        error={error}
-        updatedAt={updatedAt}
-        onRefresh={refresh}
-        treeOpen={panes.tree}
-        propsOpen={panes.props}
-        onTogglePane={togglePane}
-      />
-      <TreePane
-        model={model}
-        error={error}
-        selectedKey={selectedKey}
-        collapsed={collapsed}
-        onSelect={(key) => {
-          select(key);
-          // 引き出したツリーから選んだら、ツリーを閉じて図と性質欄を見せる
-          if (overlayTree) setPanes((p) => ({ ...p, tree: false, props: true }));
-        }}
-        onToggle={toggle}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenNames={() => setNamesOpen(true)}
-        onCreate={setCreating}
-      />
-      <CenterPane
-        model={model}
-        serverUrl={settings.serverUrl}
-        selectedKey={selectedKey}
-        onSelect={(key) => (key ? select(key) : setSelectedKey(null))}
-        onChanged={refresh}
-      />
-      {overlayOpen && <div className="pane-backdrop" onClick={closeOverlays} aria-hidden="true" />}
-      <PropertyPane model={model} selectedKey={selectedKey} onSelect={select} serverUrl={settings.serverUrl} />
-      {creating && model && (
-        <CreateDialog
-          key={`${creating.kind}|${creating.typeName}`}
-          model={model}
-          factory={creating}
-          serverUrl={settings.serverUrl}
-          onDone={() => {
-            setCreating(null);
-            refresh();
-          }}
-          onClose={() => setCreating(null)}
-        />
-      )}
-      {namesOpen && (
-        <NamesDialog
-          serverUrl={settings.serverUrl}
-          currentUuid={model?.root.uuid ?? null}
-          onClose={() => setNamesOpen(false)}
-        />
-      )}
-      {settingsOpen && (
-        <SettingsDialog
+    <LookContext value={look}>
+      <div className={appClass}>
+        <TopBar
           settings={settings}
-          onSave={(s) => {
-            saveSettings(s);
-            setSettings(s);
-            setSettingsOpen(false);
-          }}
-          onClose={() => setSettingsOpen(false)}
+          error={error}
+          updatedAt={updatedAt}
+          onRefresh={refresh}
+          treeOpen={panes.tree}
+          propsOpen={panes.props}
+          onTogglePane={togglePane}
         />
-      )}
-    </div>
+        <TreePane
+          model={model}
+          error={error}
+          selectedKey={selectedKey}
+          collapsed={collapsed}
+          onSelect={(key) => {
+            select(key);
+            // 引き出したツリーから選んだら、ツリーを閉じて図と性質欄を見せる
+            if (overlayTree) setPanes((p) => ({ ...p, tree: false, props: true }));
+          }}
+          onToggle={toggle}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenNames={() => setNamesOpen(true)}
+          onCreate={setCreating}
+        />
+        <CenterPane
+          appearanceKey={`${look}|${accent}`}
+          model={model}
+          serverUrl={settings.serverUrl}
+          selectedKey={selectedKey}
+          onSelect={(key) => (key ? select(key) : setSelectedKey(null))}
+          onChanged={refresh}
+          onOpenDetails={panes.props ? undefined : () => togglePane("props")}
+        />
+        {overlayOpen && <div className="pane-backdrop" onClick={closeOverlays} aria-hidden="true" />}
+        <PropertyPane model={model} selectedKey={selectedKey} onSelect={select} serverUrl={settings.serverUrl} />
+        {creating && model && (
+          <CreateDialog
+            key={`${creating.kind}|${creating.typeName}`}
+            model={model}
+            factory={creating}
+            serverUrl={settings.serverUrl}
+            onDone={() => {
+              setCreating(null);
+              refresh();
+            }}
+            onClose={() => setCreating(null)}
+          />
+        )}
+        {namesOpen && (
+          <NamesDialog
+            serverUrl={settings.serverUrl}
+            currentUuid={model?.root.uuid ?? null}
+            onClose={() => setNamesOpen(false)}
+          />
+        )}
+        {settingsOpen && (
+          <SettingsDialog
+            settings={settings}
+            onPreview={setPreview}
+            onSave={(s) => {
+              saveSettings(s);
+              setSettings(s);
+              closeSettings();
+            }}
+            onClose={closeSettings}
+          />
+        )}
+      </div>
+    </LookContext>
   );
 }

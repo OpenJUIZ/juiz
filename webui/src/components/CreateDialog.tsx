@@ -6,6 +6,7 @@ import type { Model } from "../model.ts";
 import { TERMS } from "../terms.ts";
 import { argInitial, argType } from "../args.ts";
 import { ValueEditor } from "./CallForm.tsx";
+import { DialogFrame } from "./DialogFrame.tsx";
 
 interface Props {
   model: Model;
@@ -82,7 +83,7 @@ export function CreateDialog({ model, factory, serverUrl, onDone, onClose }: Pro
   };
 
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <DialogFrame onClose={onClose}>
       <form
         className="dialog create-dialog"
         role="dialog"
@@ -152,6 +153,6 @@ export function CreateDialog({ model, factory, serverUrl, onDone, onClose }: Pro
           </button>
         </div>
       </form>
-    </div>
+    </DialogFrame>
   );
 }

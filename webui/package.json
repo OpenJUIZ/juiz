@@ -20,6 +20,7 @@
   "dependencies": {
     "@xyflow/react": "12.12.0",
     "elkjs": "0.12.0",
+    "miralume": "0.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "three": "0.187.0"

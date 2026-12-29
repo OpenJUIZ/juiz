@@ -3,7 +3,7 @@
 ブラウザで juiz の系(System)を確認する画面です。親 issue は [#110](https://github.com/OpenJUIZ/juiz/issues/110)。
 今は左のツリーと右の性質欄([#114](https://github.com/OpenJUIZ/juiz/issues/114))までできています。中央の図は [#115](https://github.com/OpenJUIZ/juiz/issues/115) で作ります。
 
-TypeScript + React + Vite で作り、図は React Flow(`@xyflow/react`)、自動配置は elkjs、3D 表示は three.js を使います。
+TypeScript + React + Vite で作り、図は React Flow(`@xyflow/react`)、照準とメニューは [miralume](https://github.com/architecttree/miralume)、自動配置は elkjs、3D 表示は three.js を使います。
 
 ## 必要なもの
 
@@ -123,6 +123,10 @@ juiz に接続できないときは、上部の状態が「未接続」になり
 |---|---|
 | 接続先 | 空なら画面と同じ場所。別の場所の juiz を指すと、juiz 側に CORS の設定が要ります([#112](https://github.com/OpenJUIZ/juiz/issues/112)) |
 | 更新間隔(秒) | 自動更新の間隔。0 以下で自動更新なし(上部の「更新」ボタンだけ)。最短 0.5 秒 |
+| 見た目 | 「近未来」(既定。紺の背景と方眼、ゴシック体)か「明朝」(黒の背景と湾曲した格子、明朝体、目盛り付きの照準)。操作とメニューは同じ |
+| 基調の色 | 見出し・枠・格子など、画面の基調の色。用意した色のほか、好きな色も選べる(暗い色は読める明るさに直す)。種類ごとの色と、実行中・エラーの色は変わらない |
+
+「見た目」と「基調の色」は選ぶとその場で画面に出て、「保存」で残ります(「取消」で元に戻る)。
 
 ## 中央の図
 
@@ -131,7 +135,7 @@ juiz に接続できないときは、上部の状態が「未接続」になり
 | 要素 | 図 |
 |---|---|
 | 処理 | 緑の楕円 |
-| 容器 | 水色の長方形。容器処理(緑の楕円)は容器の外に置き、容器から水色の線で結ぶ(処理側の端が白丸) |
+| 容器 | 青(見た目が「明朝」のときは水色)の長方形。容器処理(緑の楕円)は容器の外に置き、容器から同じ色の線で結ぶ(処理側の端が白丸) |
 | 実行文脈 | 黄色の長方形。停止中 / 実行中の枠のうち今の状態が光り、「実行中」の枠から対象の処理へ黄色の矢印 |
 | 話題 | マゼンタの長方形。処理 → 話題が赤の矢印(発行)、話題 → 処理がマゼンタの矢印(購読) |
 | 接続 | 処理 → 処理の矢印。押込は実線、引込は破線。矢印の先に引数名 |
@@ -139,13 +143,14 @@ juiz に接続できないときは、上部の状態が「未接続」になり
 - 配置は elkjs で左から右へ自動で決めます。要素の顔ぶれや線が変わったときだけ配置し直します。
 - 要素はドラッグで動かせ、位置はブラウザの localStorage に接続先ごとに保存されます。図の右上の「自動配置」で保存した位置を消して自動配置に戻し、「全体」で全体が見える倍率にします。
 - 要素や接続の線をクリックすると選ばれ、ツリーと性質欄にも同じものが出ます。選んだ要素には照準の輪が重なり、処理なら輪の左に引数ごと、右に出力の弧が出ます(つながっているものが光る)。
+- 照準の左のボタンから呼びだし・部分拘束・削除、右のボタンから接続を選びます。接続は、種類(押込・引込・拘束)、つなぐ先の処理、引数の順に選びます。処理の右端から線を引いてもつなげます。
 - 副系(別プロセスの juiz)があるときは、系ごとに破線の枠で囲み、別の系どうしの接続は枠をまたぐ矢印で描きます([#116](https://github.com/OpenJUIZ/juiz/issues/116))。枠は中の要素を囲む大きさになり、見出しを押すとその系が選ばれます。
 
 ## 3D 表示
 
 中央の左上で「系の図」と「3D」を切り替えます([#384](https://github.com/OpenJUIZ/juiz/issues/384)、仕様は [container-model.md](../docs/spec/container-model.md) §12)。
 
-- 右上で選んだ Anchor の木の Container を、Anchor から見た位置に置きます。位置は 5 Hz で取り直します(「一時停止」で止まる)。Transform は親子を結ぶ水色の線です。
+- 右上で選んだ Anchor の木の Container を、Anchor から見た位置に置きます。位置は 5 Hz で取り直します(「一時停止」で止まる)。Transform は親子を結ぶ、容器の色の線です。
 - conf の `model:` で 3D モデル(.glb・.gltf・.stl・SDF の部分集合)を持つ Container はモデルを、持たない Container は座標軸(x 赤・y 緑・z 青)を出します。
 - 名前の札かモデルを押すと、その Container が選ばれ、性質欄に詳細が出ます。ドラッグで回転、右ドラッグで平行移動、ホイールで指した所へ寄ります。「全体」で全体が見える位置に戻ります。
 - 表示しない形式・要素、読めないモデル、外接箱が 100 m を超えるモデル(`scale` の書き忘れの見当)は右上に注意を出します。
@@ -158,7 +163,7 @@ juiz に接続できないときは、上部の状態が「未接続」になり
 | `npm run lint` | ESLint |
 | `npm run typecheck` | 型検査 |
 | `npm run build` | 型検査とビルド |
-| `npm test` | 3D 表示の位置の計算のテスト(`tests/`、node の test runner) |
+| `npm test` | 3D 表示の位置や、見た目の色の計算などのテスト(`tests/`、node の test runner) |
 | `npm run gen:api` | `src/api/openapi.json` から API の型 `src/api/openapi.gen.ts` を作る |
 | `npm run check:fonts` | 画面の字がすべて同梱フォントに入っているか確かめる |
 | `npm run fonts:chars` | 同梱フォントに入れる字の一覧 `src/assets/fonts/subset-chars.txt` を作り直す |
@@ -168,7 +173,7 @@ CI(`.github/workflows/webui.yml`)は lint・型検査・テスト・ビルドと
 
 ### 同梱フォント
 
-漢字・かなは [Zen Old Mincho](https://github.com/googlefonts/zen-oldmincho)(SIL Open Font License 1.1)を、画面で使う字だけに絞った woff2 にして同梱しています([#111](https://github.com/OpenJUIZ/juiz/issues/111))。図と見出しは Black、性質欄などの小さい文字は Regular です。外部 CDN は使いません。
+漢字・かなは [Zen Old Mincho](https://github.com/googlefonts/zen-oldmincho)(SIL Open Font License 1.1)を、画面で使う字だけに絞った woff2 にして同梱しています([#111](https://github.com/OpenJUIZ/juiz/issues/111))。見た目が「明朝」のときに使い、「近未来」では読み込みません。図と見出しは Black、性質欄などの小さい文字は Regular です。外部 CDN は使いません。
 
 画面に新しい字(漢字など)を足して `npm run check:fonts` が落ちたら、字の一覧と woff2 を作り直します。元の ttf は [google/fonts の ofl/zenoldmincho](https://github.com/google/fonts/tree/main/ofl/zenoldmincho) から取ります(1 本 5MB あるのでリポジトリには入れません)。
 
@@ -193,14 +198,15 @@ scripts/subset-fonts.sh <ZenOldMincho-Regular.ttf と ZenOldMincho-Black.ttf を
 | `src/labels.ts`, `src/marks.ts` | 値の表示用の言葉(実行中・押込など)と、種類ごとのマーク |
 | `src/terms.ts` | 画面の用語。漢字を正とし、英語名を小さく並記する |
 | `src/settings.ts` | 設定と localStorage への保存 |
-| `src/styles/theme.css` | 配色。種類ごとの色(処理は緑、容器は水色、実行文脈は黄、話題はマゼンタ) |
+| `src/look.ts` | 見た目と基調の色。`<html>` の `data-theme` と CSS の変数で切り替える |
+| `src/styles/theme.css` | 見た目ごとの配色。種類ごとの色(処理は緑、容器は青か水色、実行文脈は黄、話題はマゼンタ) |
 | `src/styles/fonts.css` | 書体。同梱フォントの `@font-face` と、見出しの太さ `--font-weight-heading` |
 | `src/assets/fonts/` | 同梱フォント(画面の字だけに絞った woff2)と字の一覧 `subset-chars.txt` |
 | `public/fonts/ZenOldMincho-OFL.txt` | 同梱フォントのライセンス。ビルドした画面の `fonts/` に入る |
 | `src/components/` | 上部の帯、ツリー、図、性質欄(呼び出すフォーム `CallForm.tsx`、位置姿勢と変換の `PoseSections.tsx`、共通の部品 `props-parts.tsx` を含む)、設定の画面部品 |
 | `src/components/CenterPane.tsx`, `ModelView.tsx` | 中央の表示の切り替えと 3D 表示(`ModelView` は動的 import) |
 | `src/three/` | 3D 表示の中身。位置の計算 `placement.ts`、SDF の読み取り `sdf.ts`、モデルの取り出しと使い回し `loaders.ts`、three.js の場面 `scene.ts` |
-| `src/diagram/` | 中央の図の中身。モデルから図の要素と線を作る `graph.ts`、自動配置 `layout.ts`、位置の保存 `positions.ts`、要素・線・湾曲グリッドの部品と `diagram.css` |
+| `src/diagram/` | 中央の図の中身。モデルから図の要素と線を作る `graph.ts`、自動配置 `layout.ts`、位置の保存 `positions.ts`、要素・線・湾曲グリッドの部品、選んだ要素の照準 `sight.tsx`(miralume に juiz の操作を渡す)と `diagram.css` |
 
 ## ライセンス
 

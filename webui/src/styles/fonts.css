@@ -25,8 +25,12 @@
 }
 
 :root {
-  --font-ui: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --font-ui: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
   --font-weight-heading: 900;
 }
 
+/* 元の見た目(look.ts)では明朝体にする。ほかの見た目では同梱の書体は読み込まれない */
+:root[data-theme="classic"] {
+  --font-ui: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+}

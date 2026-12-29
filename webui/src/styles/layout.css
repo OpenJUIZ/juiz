@@ -550,9 +550,93 @@ button.elem-link:hover {
 .dialog {
   min-width: 360px;
   padding: 16px 20px;
+}
+
+[data-theme="classic"] .dialog {
   border: 1px solid var(--accent);
   background: var(--bg-pane);
-  box-shadow: 0 0 12px rgba(62, 230, 255, 0.35);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* 元の見た目のダイアログは四角い枠だけ。miralume の角を切った枠は出さない */
+[data-theme="classic"] .dialog-backdrop > .hud-sheet::before,
+[data-theme="classic"] .dialog-backdrop > .hud-sheet > svg {
+  display: none;
+}
+
+.dialog fieldset {
+  margin: 0 0 12px;
+  padding: 0;
+  border: none;
+}
+
+.dialog legend {
+  padding: 0 0 4px;
+}
+
+.look-choice,
+.accent-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.dialog .look-choice label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.dialog .look-choice input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.accent-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--bg-pane);
+  border-radius: 50%;
+}
+
+.accent-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--text);
+}
+
+.accent-choice input[type="color"] {
+  width: 38px;
+  height: 28px;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.accent-choice .hint {
+  flex-basis: 100%;
+}
+
+.dialog .danger {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-backdrop {
+    animation: dialog-in 200ms ease-out;
+  }
+
+  .dialog-backdrop.leaving {
+    animation: dialog-in 160ms ease-in reverse both;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .dialog h2 {

@@ -1,4 +1,6 @@
 import {
+  Background,
+  BackgroundVariant,
   MarkerType,
   Panel,
   ReactFlow,
@@ -8,19 +10,22 @@ import {
   type IsValidConnection,
   type NodeChange,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CurvedGrid } from "../diagram/CurvedGrid.tsx";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { JuizEdgeView, type JuizEdge } from "../diagram/edges.tsx";
 import { buildGraph, frameMinWidth, TOOL_HANDLE, type DiagramEdgeKind, type DiagramGraph } from "../diagram/graph.ts";
 import { EMPTY_FRAME_HEIGHT, GROUP_PADDING, layoutGraph, type XY } from "../diagram/layout.ts";
-import { RETICLE_CLOSE_MS, prefersReducedMotion } from "../diagram/motion.ts";
 import { JuizNodeView, SystemFrameView, type JuizNode, type SystemFrameNode } from "../diagram/nodes.tsx";
+import { NodeSight } from "../diagram/sight.tsx";
 import { loadPositions, savePositions, type SavedPositions } from "../diagram/positions.ts";
+import { CurvedGrid } from "../diagram/CurvedGrid.tsx";
+import { LookContext } from "../look.ts";
 import "../diagram/diagram.css";
 import { JuizClient, type ConnectionKind } from "../api/client.ts";
 import type { Model, ProcessElement } from "../model.ts";
 import { ConnectMenu, type ConnectRequest } from "./ConnectMenu.tsx";
 import { ProcessDialog } from "./ProcessDialog.tsx";
+import { RemoveDialog } from "./RemoveDialog.tsx";
+import { useLayoutMode } from "../useLayoutMode.ts";
 import { DiagramActionsContext, type DiagramActions } from "../diagram/actions.ts";
 
 interface Props {
@@ -31,6 +36,8 @@ interface Props {
   onSelect: (key: string | null) => void;
   /** 接続を作った・外した後に、系の様子を取り直す */
   onChanged: () => void;
+  /** 性質欄を開く。もう出ているときは無い */
+  onOpenDetails?: () => void;
 }
 
 const nodeTypes = { juiz: JuizNodeView, systemFrame: SystemFrameView };
@@ -71,8 +78,9 @@ function pointerOf(event: MouseEvent | TouchEvent): { x: number; y: number } {
   return t ? { x: t.clientX, y: t.clientY } : { x: (event as MouseEvent).clientX, y: (event as MouseEvent).clientY };
 }
 
-function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) {
+function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged, onOpenDetails }: Props) {
   const { fitView } = useReactFlow();
+  const look = useContext(LookContext);
   const graph = useMemo(() => buildGraph(model?.root ?? null), [model]);
 
   // 要素と線の顔ぶれが変わったときだけ配置し直す。ポーリングのたびに配置が動かないようにする
@@ -106,18 +114,19 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
   }));
   if (saved.serverUrl !== serverUrl) setSaved({ serverUrl, positions: loadPositions(serverUrl) });
 
-  // 選択が外れた要素。照準の輪が閉じるアニメーションの間は、他の要素の下に隠れないよう前に出しておく
-  const [lastSelected, setLastSelected] = useState(selectedKey);
-  const [closingKey, setClosingKey] = useState<string | null>(null);
-  if (lastSelected !== selectedKey) {
-    setLastSelected(selectedKey);
-    setClosingKey(prefersReducedMotion() ? null : lastSelected);
-  }
-  useEffect(() => {
-    if (!closingKey) return;
-    const id = window.setTimeout(() => setClosingKey(null), RETICLE_CLOSE_MS);
-    return () => window.clearTimeout(id);
-  }, [closingKey]);
+  // 照準の右のメニューで接続の種類を選んだ後、つなぐ先を選んでいる間の元の要素と種類
+  const [picking, setPicking] = useState<{ source: string; type: ConnectionKind } | null>(null);
+  if (picking && picking.source !== selectedKey) setPicking(null);
+  const targetIds = useMemo(
+    () =>
+      new Set(
+        graph.nodes
+          .filter((n) => n.id !== selectedKey && (asProcess(model, n.id)?.profile.arguments ?? []).length > 0)
+          .map((n) => n.id),
+      ),
+    [graph, model, selectedKey],
+  );
+  const pickable = picking ? targetIds : null;
 
   const nodes = useMemo<DiagramFlowNode[]>(() => {
     const elementNodes: JuizNode[] = graph.nodes.map((n) => ({
@@ -132,10 +141,10 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
       // 動かした後に線が消えたままになる(#546)。大きさは決めているので、そのまま measured にする
       measured: { width: n.width, height: n.height },
       selected: n.id === selectedKey,
-      // 照準の輪が他の要素の下に隠れないようにする
-      zIndex: n.id === selectedKey ? 10 : n.id === closingKey ? 9 : 0,
+      zIndex: n.id === selectedKey ? 10 : 0,
       // 配置が済むまでは出さない(左上に重なって見えるのを避ける)
       hidden: !saved.positions[n.id] && !auto?.positions[n.id],
+      className: pickable?.has(n.id) ? "pickable" : undefined,
     }));
     // 系の枠は、中の要素の今の位置を囲む。要素を枠の外へ動かせば枠が広がる
     const byId = new Map(elementNodes.map((n) => [n.id, n]));
@@ -179,7 +188,7 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
       ];
     });
     return [...frames, ...elementNodes];
-  }, [graph, saved, auto, selectedKey, closingKey]);
+  }, [graph, saved, auto, selectedKey, pickable]);
 
   // 照準の輪を出している要素(図の要素を選んでいるとき)。ほかを暗くする
   const focusKey = selectedKey && graph.nodes.some((n) => n.id === selectedKey) ? selectedKey : null;
@@ -272,6 +281,20 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
     [model],
   );
 
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPicking(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picking]);
+  const pickTarget = (id: string, at: { x: number; y: number }) => {
+    const source = asProcess(model, picking?.source);
+    const destination = asProcess(model, id);
+    if (!picking || !source || !destination || !targetIds.has(id)) return;
+    setConnectRequest({ source, destination, x: at.x, y: at.y, connectionType: picking.type });
+    setPicking(null);
+  };
+
   const createConnection = useCallback(
     (argName: string, connectionType: ConnectionKind, caseName?: string) => {
       if (!connectRequest) return;
@@ -322,31 +345,37 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedConnectionKey, disconnect]);
 
-  // ---- 照準の輪のメニュー(呼びだし・部分拘束・削除) ----
+  // ---- 照準のメニュー(呼びだし・部分拘束・削除) ----
   const [dialog, setDialog] = useState<{ key: string; mode: "call" | "p_apply" } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const actions = useMemo<DiagramActions>(
     () => ({
       call: (key) => setDialog({ key, mode: "call" }),
       partialApply: (key) => setDialog({ key, mode: "p_apply" }),
-      remove: (key) => {
-        const e = model?.elements.get(key);
-        if (!e || (e.kind !== "process" && e.kind !== "containerProcess" && e.kind !== "container")) return;
-        const kind = e.kind === "containerProcess" ? "container_process" : e.kind;
-        new JuizClient(serverUrl)
-          .destroy(kind, e.identifier)
-          .then(() => {
-            setNotice({ error: false, text: `${e.fullName} を削除しました` });
-            onSelect(null);
-            onChanged();
-          })
-          .catch((err: unknown) => setNotice({ error: true, text: `削除できませんでした: ${(err as Error).message}` }));
-      },
+      remove: setRemoving,
       disconnect,
     }),
-    [model, serverUrl, onSelect, onChanged, disconnect],
+    [disconnect],
   );
+  const remove = (key: string) => {
+    const e = model?.elements.get(key);
+    if (!e || (e.kind !== "process" && e.kind !== "containerProcess" && e.kind !== "container")) return;
+    const kind = e.kind === "containerProcess" ? "container_process" : e.kind;
+    new JuizClient(serverUrl)
+      .destroy(kind, e.identifier)
+      .then(() => {
+        setNotice({ error: false, text: `${e.fullName} を削除しました` });
+        onSelect(null);
+        onChanged();
+      })
+      .catch((err: unknown) => setNotice({ error: true, text: `削除できませんでした: ${(err as Error).message}` }));
+  };
   const dialogElement = asProcess(model, dialog?.key);
   const closeDialog = useCallback(() => setDialog(null), []);
+
+  const focused = focusKey ? graph.nodes.find((n) => n.id === focusKey) : undefined;
+  const focusedDescription = asProcess(model, focusKey)?.profile.description;
+  const narrow = useLayoutMode() === "narrow";
 
   const resetLayout = useCallback(() => {
     savePositions(serverUrl, {});
@@ -357,18 +386,18 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
   return (
     <DiagramActionsContext.Provider value={actions}>
       <ReactFlow<DiagramFlowNode, JuizEdge>
-        className={focusKey ? "diagram-focus" : undefined}
+        className={picking ? "diagram-picking" : focusKey ? "diagram-focus" : undefined}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
-        onNodeClick={(_, n) => onSelect(n.id)}
+        onNodeClick={(e, n) => (picking ? pickTarget(n.id, { x: e.clientX, y: e.clientY }) : onSelect(n.id))}
         onEdgeClick={(_, e) => {
           const key = graph.edges.find((g) => g.id === e.id)?.selectKey;
           if (key) onSelect(key);
         }}
-        onPaneClick={() => onSelect(null)}
+        onPaneClick={() => (picking ? setPicking(null) : onSelect(null))}
         nodesConnectable
         isValidConnection={isValidConnection}
         onConnectEnd={onConnectEnd}
@@ -380,8 +409,38 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
         colorMode="dark"
         proOptions={{ hideAttribution: true }}
       >
-        <CurvedGrid />
-        <div className="diagram-vignette" />
+        {look === "classic" ? (
+          <>
+            <CurvedGrid />
+            <div className="diagram-vignette" />
+          </>
+        ) : (
+          <>
+            <Background id="minor" variant={BackgroundVariant.Lines} gap={20} color="var(--grid-minor)" />
+            <Background id="major" variant={BackgroundVariant.Lines} gap={100} color="var(--grid-major)" bgColor="transparent" />
+          </>
+        )}
+        {focused && !picking && !connectRequest && (
+          <NodeSight
+            nodeId={focused.id}
+            data={focused.data}
+            description={typeof focusedDescription === "string" ? focusedDescription : focusedDescription?.text}
+            actions={actions}
+            targets={targetIds.size}
+            onConnect={(type) => setPicking({ source: focused.id, type })}
+            onOpenDetails={onOpenDetails}
+            narrow={narrow}
+            look={look}
+          />
+        )}
+        {picking && (
+          <Panel position="top-center" className="diagram-notice">
+            <span role="status">つなぐ先の処理を選んでください</span>{" "}
+            <button type="button" onClick={() => setPicking(null)}>
+              やめる
+            </button>
+          </Panel>
+        )}
         <Panel position="top-right" className="diagram-tools">
           <button type="button" onClick={resetLayout} title="手で動かした位置を消して自動配置に戻す">
             自動配置
@@ -401,6 +460,16 @@ function Diagram({ model, serverUrl, selectedKey, onSelect, onChanged }: Props) 
       </ReactFlow>
       {connectRequest && (
         <ConnectMenu request={connectRequest} busy={busy} onConnect={createConnection} onClose={closeConnectMenu} />
+      )}
+      {removing && (
+        <RemoveDialog
+          name={model?.elements.get(removing)?.name ?? ""}
+          onRemove={() => {
+            remove(removing);
+            setRemoving(null);
+          }}
+          onClose={() => setRemoving(null)}
+        />
       )}
       {dialog && dialogElement && (
         <ProcessDialog

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { ProcessElement } from "../model.ts";
 import { TERMS } from "../terms.ts";
 import { CallForm } from "./CallForm.tsx";
+import { DialogFrame } from "./DialogFrame.tsx";
 
 interface Props {
   element: ProcessElement;
@@ -23,7 +24,7 @@ export function ProcessDialog({ element, mode, serverUrl, onDone, onClose }: Pro
   }, [onClose]);
 
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <DialogFrame onClose={onClose}>
       <div
         className="dialog process-dialog"
         role="dialog"
@@ -48,6 +49,6 @@ export function ProcessDialog({ element, mode, serverUrl, onDone, onClose }: Pro
           </button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }
