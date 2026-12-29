@@ -2,9 +2,8 @@
 //!
 //! チュートリアル第 6 章と同じく、listener の juiz と talker の juiz を別々に起動し、
 //! talker → listener の push 接続を作ってから、talker 側の juiz に `-s` で delete を送る。
-//! HTTP の BrokerProxy は接続 ID の両端を core:// に書き換えて送るので、talker 側には
-//! listener も core://core/process/listener0::listener として届く。それを探して
-//! ERROR を出さないことを確かめる。
+//! 2 つの juiz は互いにつながっていない (サブシステムでない) ので、talker 側は手元の側だけを外す。
+//! 無い Process を探したり listener 側に回したりして ERROR を出さないことを確かめる。
 //!
 //! プラグイン (talker, listener) は scripts/test.sh で ../target/debug にビルドされている前提。
 
@@ -50,7 +49,11 @@ fn run_err_with(conf: &str, args: &[&str]) -> String {
 }
 
 fn wait_for(conf: &str, server: &str, id: &str, daemon: &Daemon) {
-    daemon.wait_until(id, || run_ok_with(conf, &["-s", server, "process", "list"]).contains(id));
+    // 立ち上がるまではつながらずに失敗するので、成功したことは確かめない
+    daemon.wait_until(id, || {
+        let out = run(&["-f", conf, "-s", server, "process", "list"]);
+        String::from_utf8_lossy(&out.stdout).contains(id)
+    });
 }
 
 #[test]

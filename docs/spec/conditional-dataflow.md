@@ -99,7 +99,7 @@ apply は下流の **読み出しロック** で行わなければならない�
 
 - 接続を作る System は、自分の端を `core` の ID のまま、`ConnectionManifest` の `requester_system` に自分の UUID を入れて相手に送る。受けた System は、その UUID の System(マスターシステム・サブシステム)へのブローカーの ID に直してから接続を作る。つながっていない System からならエラーにする。`requester_system` は juiz が付けるもので、profile には出さない。
 - 手元の側を先につなぐ。相手の側で失敗したら手元の側を外し、片側だけの接続を残さない。
-- `connection/destroy` は、手元の側を外してから、param `requester_system` を付けて相手の側にも回す。相手に届かないときは手元の側だけを外して成功とする。
+- `connection/destroy` は、手元の側を外してから、param `requester_system` を付けて相手の側にも回す。相手に届かないときと、相手がつながっている System でないとき(別々の juiz を `juiz connection create` でつないだ接続など)は、手元の側だけを外して成功とする。
 - 相手への問い合わせは CoreBroker のロックを外して行う。push は読み出しロックで受ける(System の間を行って戻る push で止まらないように)。
 - pull は §4.6 のとおりまだ動かないので、作るときにエラーにする。
 

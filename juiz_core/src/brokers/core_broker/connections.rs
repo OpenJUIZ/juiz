@@ -35,6 +35,17 @@ struct PeerConnection {
     /// この System での ID
     id: ConnectionIdentifier,
     my_uuid: String,
+    /// つながっている System の UUID
+    connected: Vec<Uuid>,
+}
+
+impl PeerConnection {
+    /// 相手が、つながっている System か。別の juiz コマンドがつないだ接続 (チュートリアル第 6 章) のように
+    /// つながっていない相手は、回してもこちらの端を見つけられない
+    fn is_connected(&self) -> JuizResult<bool> {
+        let uuid = juiz_borrow(&self.broker_proxy)?.system_uuid()?;
+        Ok(self.connected.contains(&parse_uuid_value(&uuid)?))
+    }
 }
 
 /// 相手の System の側を外す。どちらかの側で外せれば成功とする
@@ -45,6 +56,17 @@ fn finish_destroy(
     let Some(peer) = peer else {
         return removed;
     };
+    match peer.is_connected() {
+        Ok(true) => {}
+        Ok(false) => {
+            log::debug!("接続 ({}) の相手とはつながっていないので、手元の側だけを外します。", peer.id);
+            return removed;
+        }
+        Err(e) => {
+            log::warn!("相手の System に届かないので、接続 ({}) は手元の側だけを外します。{e}", peer.id);
+            return removed;
+        }
+    }
     let result = juiz_write(&peer.broker_proxy)?
         .connection_destroy_from_system(&peer.id, Some(&peer.my_uuid));
     match (removed, result) {
@@ -128,6 +150,10 @@ impl CoreBroker {
         if !is_cross_system(&id.source_identifier, &id.destination_identifier) {
             return Ok((removed, None));
         }
+        let connected: Vec<Uuid> = self.connected_systems().map(|s| *s.uuid()).collect();
+        if connected.is_empty() {
+            return Ok((removed, None));
+        }
         let remote = if id.source_identifier.broker_type_name == "core" {
             &id.destination_identifier
         } else {
@@ -151,6 +177,7 @@ impl CoreBroker {
                 broker_proxy,
                 id,
                 my_uuid,
+                connected,
             }),
         ))
     }
