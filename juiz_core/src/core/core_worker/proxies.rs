@@ -272,6 +272,15 @@ impl CoreWorker {
     ) -> JuizResult<ProcessPtr> {
         log::trace!("CoreBroker::any_process_proxy({identifier_ref}) called");
         let mut identifier = identifier_ref.clone();
+        // 別の System の ContainerProcess は、Process の Proxy にすると push・apply が相手に届かない (issue #775)
+        if identifier.broker_type_name != "core" && identifier.class_name == "container_process" {
+            self.broker_proxy(
+                &identifier.broker_type_name,
+                &identifier.broker_name,
+                create_when_not_found,
+            )?;
+            return self.container_process_proxy(&identifier);
+        }
         identifier.class_name = "process".to_owned();
         let p = self.process_proxy(&identifier, create_when_not_found);
         if p.is_ok() {

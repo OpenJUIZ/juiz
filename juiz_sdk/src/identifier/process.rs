@@ -142,6 +142,12 @@ impl ProcessIdentifier {
                 .get("container_name")
                 .and_then(|v| v.as_str())
                 .and_then(|s| Some(s.to_owned()));
+            // ProcessIdentifier をそのまま直列化したものの type_name には Container 名が付いている。二重に付けない (issue #775)
+            let type_name = container_name
+                .as_ref()
+                .and_then(|c| type_name.strip_suffix(&format!(":{c}")))
+                .map(|s| s.to_owned())
+                .unwrap_or(type_name);
             let namespace = namespace_from_manifest(value)?;
             let id = Self::new(broker_name, broker_type, type_name, container_name, name)
                 .with_namespace(&namespace);

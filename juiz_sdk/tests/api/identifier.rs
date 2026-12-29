@@ -240,6 +240,10 @@ fn process_identifier_from_value() -> JuizResult<()> {
     assert_eq!(p.name, "inc0");
 
     // 名前を省略すると type_name + "0" になり、ブローカーは core になる
+    // ContainerProcess の ID を直列化したものから戻しても、Container 名を二重に付けない (issue #775)
+    let id: ProcessIdentifier = "core://core/container_process/add0::add:c0".try_into()?;
+    assert_eq!(ProcessIdentifier::from_value(&serde_json::to_value(&id)?)?, id);
+
     let p = ProcessIdentifier::from_value(&jvalue!({"type_name": "inc"}))?;
     assert_eq!(p.name, "inc0");
     assert_eq!(p.broker_name, "core");

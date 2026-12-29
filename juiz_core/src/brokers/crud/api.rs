@@ -323,7 +323,10 @@ crud_api! {
     CONNECTION_LIST = Read "connection" / "list" {
         params: ["recursive"], args: [], returns: "Vec<String>" };
     CONNECTION_DESTROY = Delete "connection" / "destroy" {
-        params: ["identifier"], args: [], returns: "ConnectionProfile" };
+        params: [
+            "identifier",
+            "requester_system" = "別 System から回されたとき、その System の UUID。受けた System が持つ側だけを外す",
+        ], args: [], returns: "ConnectionProfile" };
 
     // ---- composite (issue #171) ----
     COMPOSITE_CREATE = Create "composite" / "create" {

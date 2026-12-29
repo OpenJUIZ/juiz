@@ -95,6 +95,14 @@ apply は下流の **読み出しロック** で行わなければならない�
 - 受け手の側の inlet には Apply の `SourceConnection` が入る。`collect_value` は Pull だけを pull するので、受け手は何もしない(今の push の受け手と同じ)。
 - 古い相手との組み合わせは §7.2。
 
+片端が別の System にある接続(push・apply)の作り方と外し方(#775):
+
+- 接続を作る System は、自分の端を `core` の ID のまま、`ConnectionManifest` の `requester_system` に自分の UUID を入れて相手に送る。受けた System は、その UUID の System(マスターシステム・サブシステム)へのブローカーの ID に直してから接続を作る。つながっていない System からならエラーにする。`requester_system` は juiz が付けるもので、profile には出さない。
+- 手元の側を先につなぐ。相手の側で失敗したら手元の側を外し、片側だけの接続を残さない。
+- `connection/destroy` は、手元の側を外してから、param `requester_system` を付けて相手の側にも回す。相手に届かないときは手元の側だけを外して成功とする。
+- 相手への問い合わせは CoreBroker のロックを外して行う。push は読み出しロックで受ける(System の間を行って戻る push で止まらないように)。
+- pull は §4.6 のとおりまだ動かないので、作るときにエラーにする。
+
 ## 4. 値なし(Step 2)
 
 ### 4.1 値なしになる条件
@@ -165,7 +173,7 @@ Process が invoke で引数を集めたとき(`collect_values`、push_by の `c
 - 値なしは、null の `Capsule` に印を付けて表す。印は `Capsule` の `option` のキー `juiz.none`(値 `"true"`)とする。null 以外に印を付けてはならない。
 - 受け手が「値なしか」を判定するときは、印を見る。印のない null は普通の null(void・型なしの Process の結果、§4.1)。
 - 本体関数に渡す引数(省略可能な引数に null として届くとき)からは印を外す。言語の側には印は見えない。
-- ブローカー越しの pull(相手の `invoke`)では、応答に印を載せて運ばなければならない。ただし Step 2 の時点で、ブローカー越しの pull はまだ無い(`ProcessProxy` の `invoke`・`is_updated` が未実装で、別の System の Process から pull する接続は作れても動かない)。印の運び方は、ブローカー越しの pull を作るときにブローカーの種類(http、ipc、C ABI のブローカー)ごとに決め、この節と broker-plugin-abi.md を直す(Step 2 の実装で決めた)。印を運ばない相手からは、null がそのまま届く(今と同じ動き)。
+- ブローカー越しの pull(相手の `invoke`)では、応答に印を載せて運ばなければならない。ただし Step 2 の時点で、ブローカー越しの pull はまだ無い(`ProcessProxy` の `invoke`・`is_updated` が未実装。別の System の Process から pull する接続は、受け側の実行が毎回失敗するので、#775 から作るときにエラーにする)。印の運び方は、ブローカー越しの pull を作るときにブローカーの種類(http、ipc、C ABI のブローカー)ごとに決め、この節と broker-plugin-abi.md を直す(Step 2 の実装で決めた)。印を運ばない相手からは、null がそのまま届く(今と同じ動き)。
 - ブローカー越しの push・apply の受け手が省略可能かどうか(§4.2)は、送り手が相手の profile(`process/profile`)を取って決める。新しいブローカー API は足さない。
 - HTTP などで Process を `invoke`・`execute` した応答(要求応答で、接続ではない)は、値なしなら null になる。
 - push・apply の送り手は値なしを送らないので、push・apply では印はブローカーを越えない(受け手が省略可能な引数のときに送る null にも印は付けない)。

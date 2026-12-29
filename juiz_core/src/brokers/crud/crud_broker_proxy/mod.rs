@@ -1056,9 +1056,18 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyAdapter {
     }
 
     fn connection_destroy(&mut self, id: &ConnectionIdentifier) -> JuizResult<ConnectionProfile> {
+        self.connection_destroy_from_system(id, None)
+    }
+
+    fn connection_destroy_from_system(
+        &mut self,
+        id: &ConnectionIdentifier,
+        requester_system: Option<&str>,
+    ) -> JuizResult<ConnectionProfile> {
+        let identifier: String = id.clone().into();
         Ok(serde_json::from_value(capsule_value(self.send_delete(
             &api::CONNECTION_DESTROY,
-            param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
+            param(&system_pairs(&identifier, "requester_system", requester_system)),
         )?)?)?)
     }
 }

@@ -756,6 +756,16 @@
               "nullable": true,
               "type": "string"
             }
+          },
+          {
+            "description": "別 System から回されたとき、その System の UUID。受けた System が持つ側だけを外す",
+            "in": "query",
+            "name": "requester_system",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
           }
         ],
         "responses": {

@@ -609,6 +609,14 @@ fn connection_manifest_conversions() -> JuizResult<()> {
     assert_eq!(back.source_process_id, pid("a"));
     assert_eq!(back.destination_process_id, pid("b"));
 
+    // 別の System から回された印は、書いたときだけ出て、読み戻せる (issue #775)
+    let mut forwarded = m.clone();
+    forwarded.requester_system = Some("uuid0".to_owned());
+    let v: Value = forwarded.into();
+    assert_eq!(v["requester_system"], jvalue!("uuid0"));
+    let back: ConnectionManifest = v.try_into()?;
+    assert_eq!(back.requester_system.as_deref(), Some("uuid0"));
+
     // connection_type 省略時は push、識別子はオブジェクトでもよい
     let m2: ConnectionManifest = jvalue!({
         "source_process_id": {"identifier": "core://core/process/a::t"},

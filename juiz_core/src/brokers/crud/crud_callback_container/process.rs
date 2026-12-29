@@ -212,7 +212,8 @@ pub(super) fn register_update(t: &mut CallbackTable) {
                 })
             })?
             .to_owned();
-        Ok(cb.lock_mut()?.process_push_by(&id, arg_name, value)?)
+        // 系をまたいで行って戻る push でも止まらないように、読み出しロックで受ける (issue #775)
+        Ok(cb.lock()?.process_push_by(&id, arg_name, value)?)
     });
 }
 

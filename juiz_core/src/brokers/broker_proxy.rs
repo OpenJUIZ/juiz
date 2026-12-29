@@ -385,6 +385,18 @@ pub trait ConnectionBrokerProxy {
         -> JuizResult<ConnectionProfile>;
 
     fn connection_destroy(&mut self, id: &ConnectionIdentifier) -> JuizResult<ConnectionProfile>;
+
+    /// 別 System `requester_system` (UUID) から回された [`Self::connection_destroy`] (issue #775)。
+    ///
+    /// `id` は回した System での ID (その System の端が `core`)。受けた System が持つ側だけを外す
+    fn connection_destroy_from_system(
+        &mut self,
+        id: &ConnectionIdentifier,
+        requester_system: Option<&str>,
+    ) -> JuizResult<ConnectionProfile> {
+        let _ = requester_system;
+        self.connection_destroy(id)
+    }
 }
 
 pub trait TopicBrokerProxy {

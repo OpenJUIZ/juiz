@@ -151,7 +151,13 @@ impl ProcessBrokerProxy for CoreBroker {
         arg_name: String,
         value: CapsulePtr,
     ) -> JuizResult<CapsulePtr> {
-        let p = self.local_process(Kind::Process, id)?;
+        // 別の System からの push は、ContainerProcess 宛てもこの API に届く (issue #775)
+        let kind = if id.class_name == "container_process" {
+            Kind::ContainerProcess
+        } else {
+            Kind::Process
+        };
+        let p = self.local_process(kind, id)?;
         let result = p.lock()?.push_by(arg_name.as_str(), value);
         result
     }
@@ -167,6 +173,9 @@ impl ProcessBrokerProxy for CoreBroker {
         let mut connection_manifest = connection_manifest_ref.clone();
         connection_manifest.source_process_id.broker_type_name = "core".to_owned();
         connection_manifest.source_process_id.broker_name = "core".to_owned();
+        if let Some(uuid) = connection_manifest.requester_system.take() {
+            self.localize_requester_end(&mut connection_manifest.destination_process_id, &uuid)?;
+        }
         let destination_process = self
             .worker_mut()
             .any_process_proxy(&connection_manifest.destination_process_id, true)?;
@@ -203,6 +212,9 @@ impl ProcessBrokerProxy for CoreBroker {
         let mut connection_manifest = connection_manifest_ref.clone();
         connection_manifest.destination_process_id.broker_type_name = "core".to_owned();
         connection_manifest.destination_process_id.broker_name = "core".to_owned();
+        if let Some(uuid) = connection_manifest.requester_system.take() {
+            self.localize_requester_end(&mut connection_manifest.source_process_id, &uuid)?;
+        }
         let source_process = self.worker_mut().any_process_proxy(&connection_manifest.source_process_id, true).or_else(|e|{
             log::error!("【process_notify_connected_from】any_process_proxy(source={:})が失敗しました。エラー({e})", connection_manifest.source_process_id);
             Err(e)

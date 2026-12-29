@@ -22,6 +22,11 @@ pub struct ConnectionManifest {
     /// 書いたときだけ JSON に出す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case: Option<String>,
+    /// 系をまたぐ接続で、別の System から回されたときに、その System の UUID。
+    /// 相手の側の端が `core://` で書かれているのを、受けた System がその System へのブローカーの ID に直すのに使う
+    /// (issue #775)。juiz が付けるもので、接続を作る人は書かない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requester_system: Option<String>,
 }
 
 impl Into<Value> for ConnectionManifest {
@@ -43,6 +48,9 @@ impl Into<Value> for ConnectionManifest {
         if let Some(case) = self.case {
             map.insert("case".to_owned(), case.into());
         }
+        if let Some(system) = self.requester_system {
+            map.insert("requester_system".to_owned(), system.into());
+        }
         map.into()
     }
 }
@@ -63,6 +71,7 @@ impl TryFrom<CapsuleMap> for ConnectionManifest {
             destination_process_id,
             arg_name: value.get_str("arg_name")?,
             case: value.get_str("case").ok(),
+            requester_system: value.get_str("requester_system").ok(),
         })
     }
 }
@@ -73,8 +82,8 @@ fn err_handle(value: Option<&Value>) -> anyhow::Error {
     })
 }
 
-/// `case` は省略可能な文字列。null は書いていないのと同じ
-fn case_from_value(value: Option<&Value>) -> JuizResult<Option<String>> {
+/// `case`・`requester_system` は省略可能な文字列。null は書いていないのと同じ
+fn optional_str_from_value(value: Option<&Value>) -> JuizResult<Option<String>> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
@@ -126,7 +135,8 @@ impl TryFrom<Value> for ConnectionManifest {
                         .as_str()
                         .ok_or_else(err_handle)?
                         .to_owned(),
-                    case: case_from_value(vobj.get("case"))?,
+                    case: optional_str_from_value(vobj.get("case"))?,
+                    requester_system: optional_str_from_value(vobj.get("requester_system"))?,
                 })
             }
             None => Err(err_handle()),
@@ -147,6 +157,7 @@ impl ConnectionManifest {
             destination_process_id,
             arg_name,
             case: None,
+            requester_system: None,
         }
     }
 

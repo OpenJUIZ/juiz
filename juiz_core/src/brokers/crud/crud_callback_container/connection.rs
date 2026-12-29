@@ -16,7 +16,7 @@ pub(super) fn register_create(t: &mut CallbackTable) {
             Ok(manifest) => manifest,
             Err(_) => value.try_into()?,
         };
-        let profile: ConnectionProfile = cb.lock_mut()?.connection_create(&manifest)?;
+        let profile: ConnectionProfile = cb.connection_create(&manifest)?;
         Ok(serde_json::to_value(profile)?.into())
     });
 }
@@ -66,7 +66,8 @@ pub(super) fn register_delete(t: &mut CallbackTable) {
             })?
             .clone()
             .try_into()?;
-        let profile: ConnectionProfile = cb.lock_mut()?.connection_destroy(&id)?;
+        let requester_system = args.get_param("requester_system").cloned();
+        let profile: ConnectionProfile = cb.connection_destroy(&id, requester_system.as_deref())?;
         Ok(serde_json::to_value(profile)?.into())
     });
 }

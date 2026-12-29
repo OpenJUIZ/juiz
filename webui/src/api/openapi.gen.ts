@@ -558,6 +558,8 @@ export interface paths {
             parameters: {
                 query?: {
                     identifier?: string | null;
+                    /** @description 別 System から回されたとき、その System の UUID。受けた System が持つ側だけを外す */
+                    requester_system?: string | null;
                 };
                 header?: never;
                 path?: never;

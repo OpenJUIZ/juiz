@@ -53,6 +53,8 @@ pub struct FullQuery {
     reference_system: Option<String>,
     /// 回された Transform の始点の System の UUID (`transform/*`、§19.2 の 7)
     source_system: Option<String>,
+    /// 系をまたぐ接続の削除を回した System の UUID (`connection/destroy`、issue #775)
+    requester_system: Option<String>,
     /// topic/request_subscribe・request_publish が通ってきた System の UUID (`,` 区切り、issue #449)
     via: Option<String>,
     /// `naming/resolve` の登録名、`naming/list` の死活の確かめ (docs/spec/naming.md §9.4)
@@ -65,7 +67,7 @@ pub struct FullQuery {
 }
 
 impl FullQuery {
-    /// Transformations の、そのまま param に渡す値 (§19)
+    /// Transformations (§19) と系をまたぐ接続の、そのまま param に渡す値
     pub(crate) fn transformations_params(&self) -> Vec<(&'static str, String)> {
         [
             ("since", &self.since),
@@ -75,6 +77,7 @@ impl FullQuery {
             ("timeout", &self.timeout),
             ("reference_system", &self.reference_system),
             ("source_system", &self.source_system),
+            ("requester_system", &self.requester_system),
         ]
         .into_iter()
         .filter_map(|(k, v)| v.clone().map(|v| (k, v)))
