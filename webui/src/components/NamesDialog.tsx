@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { JuizClient } from "../api/client.ts";
 import type { NameRegistration } from "../api/types.ts";
 import { registeredName, sortRegistrations, webUiUrl } from "../naming.ts";
+import { DialogFrame } from "./DialogFrame.tsx";
 
 interface Props {
   serverUrl: string;
@@ -29,7 +30,7 @@ export function NamesDialog({ serverUrl, currentUuid, onClose }: Props) {
   }, [serverUrl]);
 
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <DialogFrame onClose={onClose}>
       <div className="dialog names-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>このマシンで動いている系</h2>
         {error ? (
@@ -55,7 +56,7 @@ export function NamesDialog({ serverUrl, currentUuid, onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }
 

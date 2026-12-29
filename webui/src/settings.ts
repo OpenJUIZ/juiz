@@ -1,7 +1,9 @@
 // 画面の設定。ブラウザの localStorage に保存する(#111)。
 // localStorage はオリジン(host:port)ごとなので、juiz ごとに別の設定になる。
 
-export interface Settings {
+import { LOOKS, isColor, type Appearance } from "./look.ts";
+
+export interface Settings extends Appearance {
   /** 接続先。空なら画面と同じオリジン */
   serverUrl: string;
   /** 更新間隔(秒)。0 以下で自動更新なし */
@@ -11,6 +13,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   serverUrl: "",
   pollIntervalSec: 2,
+  look: "future",
+  accent: null,
 };
 
 /** 自動更新の間隔の下限(秒) */
@@ -35,6 +39,8 @@ export function loadSettings(): Settings {
         typeof v.pollIntervalSec === "number" && Number.isFinite(v.pollIntervalSec)
           ? v.pollIntervalSec
           : DEFAULT_SETTINGS.pollIntervalSec,
+      look: LOOKS.find((l) => l.key === v.look)?.key ?? DEFAULT_SETTINGS.look,
+      accent: isColor(v.accent) ? v.accent : DEFAULT_SETTINGS.accent,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -2,17 +2,16 @@
 :root {
   color-scheme: dark;
 
-  --bg: #000000;
-  --bg-pane: #05080a;
-  --bg-raised: #0b1115;
-  --line: #1d2a30;
-  --grid: rgba(255, 255, 255, 0.14);
-  --text: #e6f1f4;
-  --text-dim: #8aa0a8;
-  --accent: #3ee6ff;
+  /* --bg・--text・--accent などの基本の色は miralume が決める(<html> の data-theme。look.ts) */
+  --bg-pane: var(--surface);
+  --bg-raised: #0f1a30;
+  --line: var(--border);
+  --grid-minor: #0c1730;
+  --grid-major: #142647;
+  --text-dim: var(--muted);
 
   --kind-process: #39ff88;
-  --kind-container: #3ee6ff;
+  --kind-container: #4d9bff;
   --kind-ec: #ffe14d;
   --kind-topic: #ff3ef0;
   --kind-publish: #ff4d6a;
@@ -23,6 +22,40 @@
   --error: #ff4d6a;
 
   --glow: 0 0 6px currentColor;
+}
+
+/* juiz の元の見た目。miralume の部品が使う基本の色もここで決める */
+:root[data-theme="classic"] {
+  --bg: #000000;
+  --surface: #05080a;
+  --text: #e6f1f4;
+  --muted: #8aa0a8;
+  --border: #1d2a30;
+  --accent: #3ee6ff;
+  --accent-text: #000000;
+  --danger: var(--error);
+  --neon: var(--accent);
+
+  --bg-raised: #0b1115;
+  --grid: rgba(255, 255, 255, 0.14);
+  --kind-container: #3ee6ff;
+}
+
+/* 使う人が選んだ基調の色。枠・格子・薄い文字も同じ色みに寄せる。種類の色(--kind-*)と状態の色は変えない。
+   miralume の色の指定(:root[data-theme])より強くする */
+:root[data-theme][data-accent] {
+  --accent: var(--user-accent);
+  --neon: var(--user-accent);
+  --text: color-mix(in srgb, var(--user-accent) 14%, #eef3f5);
+  --muted: color-mix(in srgb, var(--user-accent) 30%, #87969d);
+  --border: color-mix(in srgb, var(--user-accent) 26%, var(--bg));
+  --bg-raised: color-mix(in srgb, var(--user-accent) 9%, var(--bg));
+  --grid-minor: color-mix(in srgb, var(--user-accent) 8%, var(--bg));
+  --grid-major: color-mix(in srgb, var(--user-accent) 17%, var(--bg));
+}
+
+:root[data-theme="future"][data-accent] {
+  --surface: color-mix(in srgb, var(--user-accent) 5%, #080c16);
 }
 
 html,

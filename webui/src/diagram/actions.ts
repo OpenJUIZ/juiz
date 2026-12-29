@@ -1,4 +1,4 @@
-// 照準の輪のメニューから図の外(ダイアログや API 呼び出し)へ頼む口。DiagramPane が用意する。
+// 照準のメニューから図の外(ダイアログや API 呼び出し)へ頼む口。DiagramPane が用意する。
 import { createContext } from "react";
 
 export interface DiagramActions {

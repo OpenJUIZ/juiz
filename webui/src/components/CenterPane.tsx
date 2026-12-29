@@ -21,13 +21,17 @@ function loadView(): View {
 interface Props {
   model: Model | null;
   serverUrl: string;
+  /** 見た目と基調の色。3D は色を初めに読むので、変わったら作り直す */
+  appearanceKey: string;
   selectedKey: string | null;
   onSelect: (key: string | null) => void;
   /** 図の上で接続を作った・外した後に、系の様子を取り直す */
   onChanged: () => void;
+  /** 性質欄を開く。もう出ているときは無い */
+  onOpenDetails?: () => void;
 }
 
-export function CenterPane(props: Props) {
+export function CenterPane({ appearanceKey, ...props }: Props) {
   const [view, setView] = useState<View>(loadView);
   const choose = (v: View) => {
     setView(v);
@@ -43,7 +47,7 @@ export function CenterPane(props: Props) {
         <DiagramPane {...props} />
       ) : (
         <Suspense fallback={<div className="view-loading">3D 表示を読み込み中…</div>}>
-          <ModelView {...props} />
+          <ModelView key={appearanceKey} {...props} />
         </Suspense>
       )}
       <div className="view-tabs" role="tablist">
