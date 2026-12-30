@@ -40,6 +40,11 @@ impl Outlet {
 
     /// コネクションを外し、外したもののプロファイルを返す
     pub(crate) fn remove(&mut self, id: &ConnectionIdentifier) -> Option<ConnectionProfile> {
+        // 同じ名前の Process が別の System にもあることがあるので、まず ID が同じものを探す (issue #775)
+        let exact: String = id.clone().into();
+        if let Some(c) = self.destination_connections.remove(&exact) {
+            return Some(c.profile());
+        }
         let key = self
             .destination_connections
             .iter()

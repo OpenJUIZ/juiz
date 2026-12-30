@@ -1033,6 +1033,7 @@ pub fn juiz_core::prelude::CoreBroker::composite_profile_full(&self, &str) -> ju
 impl juiz_core::prelude::ConnectionBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::connection_create(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::connection_destroy(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::CoreBroker::connection_destroy_from_system(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::connection_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::connection::ConnectionIdentifier>>
 pub fn juiz_core::prelude::CoreBroker::connection_profile(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::connection_profile_full(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
@@ -1081,12 +1082,14 @@ pub fn juiz_core::prelude::CoreBroker::process_call_partial(&self, &juiz_sdk::id
 pub fn juiz_core::prelude::CoreBroker::process_create(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_destroy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_execute(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::CoreBroker::process_is_updated(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::prelude::CoreBroker::process_list(&self, bool, core::option::Option<juiz_sdk::value::value::Value>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::prelude::CoreBroker::process_notify_connected_from(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::process_openapi_spec(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::process_p_apply(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::prelude::CoreBroker::process_pull(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_push_by(&self, &juiz_sdk::identifier::process::ProcessIdentifier, alloc::string::String, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_try_connect_to(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 impl juiz_core::prelude::SystemBrokerProxy for juiz_core::prelude::CoreBroker
@@ -1133,6 +1136,9 @@ impl juiz_core::prelude::TypeBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::type_list(&self) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_core::types::TypeEntry>>
 pub fn juiz_core::prelude::CoreBroker::type_schema(&self, &str) -> juiz_sdk::result::result::JuizResult<juiz_types::type_schema::TypeSchema>
 pub struct juiz_core::prelude::CoreBrokerPtr
+impl juiz_core::prelude::CoreBrokerPtr
+pub fn juiz_core::prelude::CoreBrokerPtr::connection_create(&self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::CoreBrokerPtr::connection_destroy(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 impl juiz_core::prelude::CoreBrokerPtr
 pub fn juiz_core::prelude::CoreBrokerPtr::leave_connected_systems(&self) -> juiz_sdk::result::result::JuizResult<()>
 pub fn juiz_core::prelude::CoreBrokerPtr::system_add_mastersystem(&self, juiz_sdk::value::value::Value) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
@@ -1545,18 +1551,21 @@ pub fn juiz_core::prelude::Connection::profile(&self) -> juiz_sdk::connections::
 pub trait juiz_core::prelude::ConnectionBrokerProxy
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_create(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_destroy(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_destroy_from_system(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::connection::ConnectionIdentifier>>
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_profile(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::ConnectionBrokerProxy::connection_profile_full(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 impl juiz_core::prelude::ConnectionBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_create(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_destroy(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::connection_destroy_from_system(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::connection::ConnectionIdentifier>>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_profile(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_profile_full(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 impl juiz_core::prelude::ConnectionBrokerProxy for juiz_core::prelude::CoreBroker
 pub fn juiz_core::prelude::CoreBroker::connection_create(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::connection_destroy(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::prelude::CoreBroker::connection_destroy_from_system(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::connection_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::connection::ConnectionIdentifier>>
 pub fn juiz_core::prelude::CoreBroker::connection_profile(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::connection_profile_full(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
@@ -1763,12 +1772,14 @@ pub fn juiz_core::prelude::ProcessBrokerProxy::process_call_partial(&self, &juiz
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_create(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_destroy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_execute(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::ProcessBrokerProxy::process_is_updated(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_list(&self, bool, core::option::Option<juiz_sdk::value::value::Value>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_notify_connected_from(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_openapi_spec(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_p_apply(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::prelude::ProcessBrokerProxy::process_pull(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_push_by(&self, &juiz_sdk::identifier::process::ProcessIdentifier, alloc::string::String, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::ProcessBrokerProxy::process_try_connect_to(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 impl juiz_core::prelude::ProcessBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
@@ -1777,12 +1788,14 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::process_call_partial(&self, &juiz_sdk:
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_create(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> core::result::Result<juiz_sdk::manifests::process_profile::ProcessProfile, anyhow::Error>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_destroy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> core::result::Result<juiz_sdk::manifests::process_profile::ProcessProfile, anyhow::Error>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_execute(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::CRUDBrokerProxyAdapter::process_is_updated(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_list(&self, bool, core::option::Option<juiz_sdk::value::value::Value>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_notify_connected_from(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> core::result::Result<juiz_sdk::connections::connection_profile::ConnectionProfile, anyhow::Error>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_openapi_spec(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_p_apply(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::process_pull(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_push_by(&self, &juiz_sdk::identifier::process::ProcessIdentifier, alloc::string::String, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_try_connect_to(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> core::result::Result<juiz_sdk::connections::connection_profile::ConnectionProfile, anyhow::Error>
 impl juiz_core::prelude::ProcessBrokerProxy for juiz_core::prelude::CoreBroker
@@ -1791,12 +1804,14 @@ pub fn juiz_core::prelude::CoreBroker::process_call_partial(&self, &juiz_sdk::id
 pub fn juiz_core::prelude::CoreBroker::process_create(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_destroy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_execute(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::prelude::CoreBroker::process_is_updated(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::prelude::CoreBroker::process_list(&self, bool, core::option::Option<juiz_sdk::value::value::Value>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::prelude::CoreBroker::process_notify_connected_from(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::prelude::CoreBroker::process_openapi_spec(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::prelude::CoreBroker::process_p_apply(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::prelude::CoreBroker::process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::prelude::CoreBroker::process_pull(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_push_by(&self, &juiz_sdk::identifier::process::ProcessIdentifier, alloc::string::String, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::prelude::CoreBroker::process_try_connect_to(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub trait juiz_core::prelude::ProcessFactory: juiz_core::prelude::JuizObject + 'static
@@ -2589,6 +2604,7 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::composite_profile_full(&self, &str) ->
 impl juiz_core::prelude::ConnectionBrokerProxy for juiz_core::CRUDBrokerProxyAdapter
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_create(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_destroy(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::connection_destroy_from_system(&mut self, &juiz_sdk::identifier::connection::ConnectionIdentifier, core::option::Option<&str>) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_list(&self, bool) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::connection::ConnectionIdentifier>>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_profile(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::connection_profile_full(&self, &juiz_sdk::identifier::connection::ConnectionIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::connections::connection_profile::ConnectionProfile>
@@ -2637,12 +2653,14 @@ pub fn juiz_core::CRUDBrokerProxyAdapter::process_call_partial(&self, &juiz_sdk:
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_create(&mut self, &juiz_sdk::manifests::process_manifest::ProcessManifest) -> core::result::Result<juiz_sdk::manifests::process_profile::ProcessProfile, anyhow::Error>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_destroy(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier) -> core::result::Result<juiz_sdk::manifests::process_profile::ProcessProfile, anyhow::Error>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_execute(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
+pub fn juiz_core::CRUDBrokerProxyAdapter::process_is_updated(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<bool>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_list(&self, bool, core::option::Option<juiz_sdk::value::value::Value>) -> juiz_sdk::result::result::JuizResult<alloc::vec::Vec<juiz_sdk::identifier::process::ProcessIdentifier>>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_notify_connected_from(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> core::result::Result<juiz_sdk::connections::connection_profile::ConnectionProfile, anyhow::Error>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_openapi_spec(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::value::Value>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_p_apply(&mut self, &juiz_sdk::identifier::process::ProcessIdentifier, &str, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_profile(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_profile_full(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::manifests::process_profile::ProcessProfile>
+pub fn juiz_core::CRUDBrokerProxyAdapter::process_pull(&self, &juiz_sdk::identifier::process::ProcessIdentifier) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_push_by(&self, &juiz_sdk::identifier::process::ProcessIdentifier, alloc::string::String, juiz_sdk::value::capsule_ptr::CapsulePtr) -> juiz_sdk::result::result::JuizResult<juiz_sdk::value::capsule_ptr::CapsulePtr>
 pub fn juiz_core::CRUDBrokerProxyAdapter::process_try_connect_to(&mut self, &juiz_sdk::connections::connection_manifest::ConnectionManifest) -> core::result::Result<juiz_sdk::connections::connection_profile::ConnectionProfile, anyhow::Error>
 impl juiz_core::prelude::SystemBrokerProxy for juiz_core::CRUDBrokerProxyAdapter

@@ -756,6 +756,16 @@
               "nullable": true,
               "type": "string"
             }
+          },
+          {
+            "description": "別 System から回されたとき、その System の UUID。受けた System が持つ側だけを外す",
+            "in": "query",
+            "name": "requester_system",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2307,6 +2317,31 @@
         ]
       }
     },
+    "/api/process/is_updated": {
+      "get": {
+        "description": "別の System の下流が pull する前に、出力が新しくなるかを尋ねる。ContainerProcess の ID も受ける",
+        "operationId": "process_is_updated",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "bool"
+          }
+        },
+        "tags": [
+          "universal.process"
+        ]
+      }
+    },
     "/api/process/list": {
       "get": {
         "operationId": "process_list",
@@ -2462,6 +2497,40 @@
         "responses": {
           "200": {
             "description": "ProcessProfile"
+          }
+        },
+        "tags": [
+          "universal.process"
+        ]
+      }
+    },
+    "/api/process/pull": {
+      "patch": {
+        "description": "別の System の下流が pull する。Process を invoke するが、出力側の接続には送らない。ContainerProcess の ID も受ける",
+        "operationId": "process_pull",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "identifier",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "description": "{}",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "CapsulePtr (出力)。値なしなら {\"juiz.none\": true}"
           }
         },
         "tags": [

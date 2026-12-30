@@ -4,6 +4,7 @@ pub mod connection_builder {
     use juiz_sdk::{
         anyhow::{anyhow, Context},
         connections::{ConnectionManifest, ConnectionProfile, ConnectionType},
+        identifier::ConnectionIdentifier,
     };
 
     ///
@@ -15,17 +16,17 @@ pub mod connection_builder {
             "connection_builder::create_connection(manifest={:?}) called",
             manifest
         );
-        let src = system
-            .core_broker()
-            .lock()?
-            .worker()
-            .any_process(&manifest.source_process_id, true)?;
-        let dst = system
-            .core_broker()
-            .lock()?
-            .worker()
-            .any_process(&manifest.destination_process_id, true)?;
-        connect(src, dst, manifest).context("connection_builder::connect()")
+        let (src, dst, manifest) = {
+            let cb = system.core_broker().lock()?;
+            let worker = cb.worker();
+            let manifest = worker.cross_system_manifest(manifest)?;
+            (
+                worker.any_process(&manifest.source_process_id, true)?,
+                worker.any_process(&manifest.destination_process_id, true)?,
+                manifest,
+            )
+        };
+        connect(src, dst, &manifest).context("connection_builder::connect()")
     }
 
     pub fn connect(
@@ -51,35 +52,55 @@ pub mod connection_builder {
         let mut manif_for_source = connection_manifest.clone();
         manif_for_source.source_process_id.broker_type_name = "core".to_owned();
         manif_for_source.source_process_id.broker_name = "core".to_owned();
-        log::debug!("【connect】出力側接点宣言変更。ブローカを'core'に変更。");
-        let _src_manifest = match src
-            .lock_mut()?
-            .try_connect_to(dst.clone(), &manif_for_source)
-        {
-            Ok(manif) => {
-                log::debug!("【connect】出力側接点接続完了");
-                Ok(manif)
-            }
-            Err(e) => {
-                log::error!("【connect】Process(src).try_connect_to() failed. Error({e})");
-                Err(anyhow!(e))
-            }
-        }?;
-
         let mut manif_for_dest = connection_manifest.clone();
         manif_for_dest.destination_process_id.broker_type_name = "core".to_owned();
         manif_for_dest.destination_process_id.broker_name = "core".to_owned();
-        manif_for_dest.source_process_id = connection_manifest.source_process_id.clone();
-        log::debug!("【connect】入力側接点宣言変更。ブローカを'core'に変更。");
-        match dst.lock_mut()?.notify_connected_from(src, &manif_for_dest) {
-            Ok(result) => {
-                log::trace!("destination_connection, connected!");
-                Ok(result.into())
-            }
-            Err(e) => {
-                log::error!("Process(dist).notify_connected_from() failed. Error({e})");
-                Err(anyhow!(e))
-            }
+
+        let connect_source = || {
+            src.lock_mut()?
+                .try_connect_to(dst.clone(), &manif_for_source)
+                .map_err(|e| {
+                    log::error!("【connect】Process(src).try_connect_to() failed. Error({e})");
+                    e
+                })
+        };
+        let connect_destination = || {
+            dst.lock_mut()?
+                .notify_connected_from(src.clone(), &manif_for_dest)
+                .map_err(|e| {
+                    log::error!("【connect】Process(dst).notify_connected_from() failed. Error({e})");
+                    e
+                })
+        };
+        // 後の側で失敗したら先の側を外す。外すのが相手への問い合わせにならないように、
+        // 片端だけが別の System にあるときは手元の側を先につなぐ (issue #775)
+        let source_is_remote = connection_manifest.source_process_id.broker_type_name != "core";
+        let destination_is_local =
+            connection_manifest.destination_process_id.broker_type_name == "core";
+        if source_is_remote && destination_is_local {
+            let connected = connect_destination()?;
+            connect_source().map_err(|e| {
+                undo(&dst, &connected);
+                e
+            })?;
+            Ok(connected)
+        } else {
+            let connected = connect_source()?;
+            let result = connect_destination().map_err(|e| {
+                undo(&src, &connected);
+                e
+            })?;
+            // 相手の System から見た ID ではなく、この System の接続を返す
+            Ok(if destination_is_local { result } else { connected })
+        }
+    }
+
+    /// 片側だけつながった接続を外す。外せなくても、元のエラーを返せるようにログだけ出す
+    fn undo(process: &ProcessPtr, connected: &ConnectionProfile) {
+        let id: ConnectionIdentifier = connected.clone().into();
+        match process.lock_mut().and_then(|mut p| p.disconnect(&id)) {
+            Ok(_) => log::debug!("【connect】片側だけの接続 ({id}) を外しました。"),
+            Err(e) => log::error!("【connect】片側だけの接続 ({id}) を外せませんでした。Error({e})"),
         }
     }
 

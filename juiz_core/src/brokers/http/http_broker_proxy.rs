@@ -7,6 +7,7 @@ use std::{
 use juiz_sdk::anyhow;
 use juiz_sdk::identifier::ConnectionIdentifier;
 
+use crate::brokers::crud::localize_identifier::is_same_broker;
 use crate::brokers::{create_broker_proxy_factory_impl, BrokerProxy, BrokerProxyFactory};
 use crate::{core::CoreWorker, prelude::*};
 
@@ -96,24 +97,30 @@ fn new_client(host: &str) -> JuizResult<reqwest::blocking::Client> {
     Ok(builder.build()?)
 }
 
-fn construct_param(key: &String, value: &String) -> String {
-    if key == "identifier" && value.starts_with("connection://") {
-        // コネクションの識別子は両端のプロセスの識別子をそれぞれ書き換える (issue #19)
-        match ConnectionIdentifier::try_from(value.clone()) {
-            Ok(mut con_id) => {
-                for id in [
-                    &mut con_id.source_identifier,
-                    &mut con_id.destination_identifier,
-                ] {
-                    id.broker_type_name = "core".to_owned();
-                    id.broker_name = "core".to_owned();
-                }
-                let new_id: String = con_id.into();
-                key.clone() + "=" + new_id.as_str()
-            }
-            Err(_) => key.clone() + "=" + value.as_str(),
+/// コネクションの識別子の、送り先の System を指す端を core にする (issue #19)。
+///
+/// 系をまたぐ接続では片端が別の System の Process なので、送り先を指さない端は残す (issue #775)。
+/// 両端が同じブローカーを指すときは、住所の書き方 (ホスト名と IP など) が違っても送り先のものとみなす
+fn localize_connection_identifier(value: &str, server: &str) -> String {
+    let Ok(mut id) = ConnectionIdentifier::try_from(value.to_owned()) else {
+        return value.to_owned();
+    };
+    let same_broker = id.source_identifier.broker_type_name
+        == id.destination_identifier.broker_type_name
+        && id.source_identifier.broker_name == id.destination_identifier.broker_name;
+    for end in [&mut id.source_identifier, &mut id.destination_identifier] {
+        if same_broker
+            || (end.broker_type_name == "http" && is_same_broker(&end.broker_name, server))
+        {
+            end.broker_type_name = "core".to_owned();
+            end.broker_name = "core".to_owned();
         }
-    } else if key == "identifier"
+    }
+    id.into()
+}
+
+fn construct_param(key: &String, value: &String) -> String {
+    if key == "identifier"
         && (value.starts_with("transform://") || value.starts_with("pose_listener://"))
     {
         // Transform・Pose 通知の ID は中に core の ID を持つので、そのまま送る (issue #370)
@@ -153,6 +160,16 @@ fn construct_url(
     let m = param.iter().map(|(k, v)| {
         if keep_identifier && k == "identifier" {
             k.clone() + "=" + v.as_str()
+        } else if k == "identifier" && v.starts_with("connection://") {
+            // 別の System から回す ID は、回す側の System での ID のまま送る (issue #775)
+            if param.contains_key("requester_system") {
+                k.clone() + "=" + v.as_str()
+            } else {
+                let server = base_url
+                    .trim_start_matches("http://")
+                    .trim_end_matches("/api");
+                k.clone() + "=" + localize_connection_identifier(v, server).as_str()
+            }
         } else {
             construct_param(k, v)
         }
@@ -507,5 +524,31 @@ mod name_tests {
         assert!(name_to_host_and_port(&"[::1".to_owned()).is_err());
         assert!(name_to_host_and_port(&"[::1]8000".to_owned()).is_err());
         assert!(name_to_host_and_port(&"localhost:x".to_owned()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::localize_connection_identifier;
+
+    #[test]
+    fn connection_identifier_keeps_end_of_other_system() {
+        let localize = |id: &str| localize_connection_identifier(id, "127.0.0.1:8000");
+        // 送り先を指す端だけを core にする
+        assert_eq!(
+            localize("connection://http://localhost:8000/process/a::t|x|http://localhost:8001/process/b::t"),
+            "connection://core://core/process/a::t|x|http://localhost:8001/process/b::t"
+        );
+        assert_eq!(
+            localize("connection://http://localhost:8001/process/b::t|x|core://core/process/a::t"),
+            "connection://http://localhost:8001/process/b::t|x|core://core/process/a::t"
+        );
+        // 両端が同じブローカーなら、住所の書き方が違っても送り先のもの
+        assert_eq!(
+            localize("connection://http://robot:8000/process/a::t|x|http://robot:8000/process/b::t"),
+            "connection://core://core/process/a::t|x|core://core/process/b::t"
+        );
+        // 解析できないものはそのまま送り、サーバー側でエラーにする
+        assert_eq!(localize("connection://broken"), "connection://broken");
     }
 }

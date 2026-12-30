@@ -90,17 +90,24 @@ impl CoreBroker {
 
     /// UUID の System (マスターシステム・サブシステム) へのブローカーの (種類, 名前) (§19.2 の 5)
     fn broker_of_system(&self, uuid: &str) -> JuizResult<(String, String)> {
+        self.find_broker_of_system(uuid)?.ok_or_else(|| {
+            cross_error(format!(
+                "the System (uuid={uuid}) is not connected to this System \
+                 (neither the mastersystem nor a subsystem)."
+            ))
+        })
+    }
+
+    /// UUID の System へのブローカーの (種類, 名前)。つながっていなければ None
+    pub(super) fn find_broker_of_system(&self, uuid: &str) -> JuizResult<Option<(String, String)>> {
         for ssp in self.connected_systems() {
             if ssp.uuid().to_string() == uuid {
                 let bp = ssp.broker_proxy();
                 let b = juiz_borrow(&bp)?;
-                return Ok((b.type_name().to_owned(), b.name().to_owned()));
+                return Ok(Some((b.type_name().to_owned(), b.name().to_owned())));
             }
         }
-        Err(cross_error(format!(
-            "the System (uuid={uuid}) is not connected to this System \
-             (neither the mastersystem nor a subsystem)."
-        )))
+        Ok(None)
     }
 
     /// 別 System `uuid` から回された、その System での core の ID を、その System へのブローカー付きの ID にする

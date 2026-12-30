@@ -488,6 +488,7 @@ pub juiz_sdk::connections::ConnectionManifest::arg_name: alloc::string::String
 pub juiz_sdk::connections::ConnectionManifest::case: core::option::Option<alloc::string::String>
 pub juiz_sdk::connections::ConnectionManifest::connection_type: juiz_sdk::connections::ConnectionType
 pub juiz_sdk::connections::ConnectionManifest::destination_process_id: juiz_sdk::identifier::ProcessIdentifier
+pub juiz_sdk::connections::ConnectionManifest::requester_system: core::option::Option<alloc::string::String>
 pub juiz_sdk::connections::ConnectionManifest::source_process_id: juiz_sdk::identifier::ProcessIdentifier
 impl juiz_sdk::connections::ConnectionManifest
 pub fn juiz_sdk::connections::ConnectionManifest::new(juiz_sdk::connections::ConnectionType, juiz_sdk::identifier::ProcessIdentifier, alloc::string::String, juiz_sdk::identifier::ProcessIdentifier) -> Self
@@ -3210,6 +3211,7 @@ pub juiz_sdk::prelude::ConnectionManifest::arg_name: alloc::string::String
 pub juiz_sdk::prelude::ConnectionManifest::case: core::option::Option<alloc::string::String>
 pub juiz_sdk::prelude::ConnectionManifest::connection_type: juiz_sdk::connections::ConnectionType
 pub juiz_sdk::prelude::ConnectionManifest::destination_process_id: juiz_sdk::identifier::ProcessIdentifier
+pub juiz_sdk::prelude::ConnectionManifest::requester_system: core::option::Option<alloc::string::String>
 pub juiz_sdk::prelude::ConnectionManifest::source_process_id: juiz_sdk::identifier::ProcessIdentifier
 impl juiz_sdk::connections::ConnectionManifest
 pub fn juiz_sdk::connections::ConnectionManifest::new(juiz_sdk::connections::ConnectionType, juiz_sdk::identifier::ProcessIdentifier, alloc::string::String, juiz_sdk::identifier::ProcessIdentifier) -> Self

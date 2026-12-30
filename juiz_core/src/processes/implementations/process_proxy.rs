@@ -6,7 +6,7 @@ use juiz_sdk::{
     anyhow,
     connections::{ConnectionManifest, ConnectionProfile},
     manifests::ProcessProfile,
-    identifier::ProcessIdentifier,
+    identifier::{ConnectionIdentifier, ProcessIdentifier},
 };
 use std::sync::{Arc, RwLock};
 
@@ -71,15 +71,16 @@ impl Process for ProcessProxy {
     }
 
     fn is_updated(&self) -> JuizResult<bool> {
-        Err(unsupported_by_proxy("ProcessProxy::is_updated"))
+        juiz_borrow(&self.broker_proxy)?.process_is_updated(&self.identifier())
     }
 
     fn profile(&self) -> JuizResult<ProcessProfile> {
         juiz_borrow(&self.broker_proxy)?.any_process_profile(&self.identifier())
     }
 
+    /// 相手の System の Process を invoke する (系をまたぐ pull、docs/spec/conditional-dataflow.md §3.5)
     fn invoke<'b>(&self) -> JuizResult<ResponsePtr> {
-        Err(unsupported_by_proxy("ProcessProxy::invoke"))
+        juiz_borrow(&self.broker_proxy)?.process_pull(&self.identifier())
     }
 
     fn execute(&self) -> JuizResult<ResponsePtr> {
@@ -169,6 +170,16 @@ impl Process for ProcessProxy {
     fn destination_connections(&self) -> JuizResult<Vec<&Box<dyn DestinationConnection>>> {
         log::trace!("【呼出】ProcessProxy::destination_connections()");
         Err(unsupported_by_proxy("ProcessProxy::destination_connections"))
+    }
+
+    /// 相手の System の接続を外す。`connection_identifier` は相手の System での ID
+    fn disconnect(
+        &mut self,
+        connection_identifier: &ConnectionIdentifier,
+    ) -> JuizResult<Option<ConnectionProfile>> {
+        juiz_write(&self.broker_proxy)?
+            .connection_destroy(connection_identifier)
+            .map(Some)
     }
 
     fn p_apply(&mut self, arg_name: &str, value: CapsulePtr) -> JuizResult<CapsulePtr> {

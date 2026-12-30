@@ -611,6 +611,28 @@ impl ProcessBrokerProxy for CRUDBrokerProxyAdapter {
         )
     }
 
+    fn process_is_updated(&self, id: &ProcessIdentifier) -> JuizResult<bool> {
+        self.send_read(
+            &api::PROCESS_IS_UPDATED,
+            param(&[("identifier", id.to_string().as_str())]),
+        )?
+        .lock_as_value(|v| v.as_bool())?
+        .ok_or_else(|| {
+            anyhow!(JuizError::InvalidValueError {
+                message: "process/is_updated must return bool".to_owned()
+            })
+        })
+    }
+
+    fn process_pull(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
+        self.send_update(
+            &api::PROCESS_PULL,
+            CapsuleMap::new(),
+            param(&[("identifier", id.to_string().as_str())]),
+        )
+        .map(super::none_mark::decode)
+    }
+
     fn process_try_connect_to(
         &mut self,
         connection_manifest: &ConnectionManifest,
@@ -1056,9 +1078,18 @@ impl ConnectionBrokerProxy for CRUDBrokerProxyAdapter {
     }
 
     fn connection_destroy(&mut self, id: &ConnectionIdentifier) -> JuizResult<ConnectionProfile> {
+        self.connection_destroy_from_system(id, None)
+    }
+
+    fn connection_destroy_from_system(
+        &mut self,
+        id: &ConnectionIdentifier,
+        requester_system: Option<&str>,
+    ) -> JuizResult<ConnectionProfile> {
+        let identifier: String = id.clone().into();
         Ok(serde_json::from_value(capsule_value(self.send_delete(
             &api::CONNECTION_DESTROY,
-            param(&[("identifier", Into::<String>::into(id.clone()).as_str())]),
+            param(&system_pairs(&identifier, "requester_system", requester_system)),
         )?)?)?)
     }
 }

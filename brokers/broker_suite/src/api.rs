@@ -106,6 +106,11 @@ pub fn check_processes(bp: &mut dyn BrokerProxy, fx: &Fixture, expect: &Expect) 
         // 送った値は __value__ で包まれずに引数へ入る (issue #36)
         bp.process_p_apply(id, "arg1", jvalue!(30).into())?;
         assert_eq!(int_of(bp.process_execute(id)), 31, "{name}");
+        // 別の System の下流が使う pull。値は execute と同じで、下流には送らない (issue #775)
+        assert!(bp.process_pull(id).is_ok(), "{name}");
+        bp.process_p_apply(id, "arg1", jvalue!(35).into())?;
+        assert!(bp.process_is_updated(id)?, "{name}");
+        assert_eq!(int_of(bp.process_pull(id)), 36, "{name}");
         // 2回目以降の p_apply も反映される
         bp.process_p_apply(id, "arg1", jvalue!(40).into())?;
         assert_eq!(int_of(bp.process_execute(id)), 41, "{name}");

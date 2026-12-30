@@ -21,6 +21,17 @@ impl CoreBroker {
         }
     }
 
+    /// 別の System との接続の、手元の端。接続の API (push_by・is_updated・pull) には
+    /// ContainerProcess 宛ても届く (issue #775)
+    pub(crate) fn connected_process(&self, id: &ProcessIdentifier) -> JuizResult<ProcessPtr> {
+        let kind = if id.class_name == "container_process" {
+            Kind::ContainerProcess
+        } else {
+            Kind::Process
+        };
+        self.local_process(kind, id)
+    }
+
     /// 呼び出す相手と、手元のものか。手元のものだけ呼び出し時の型検査をする
     fn call_target(&self, kind: Kind, id: &ProcessIdentifier) -> JuizResult<(ProcessPtr, bool)> {
         if id.broker_type_name == "core" {
@@ -151,8 +162,20 @@ impl ProcessBrokerProxy for CoreBroker {
         arg_name: String,
         value: CapsulePtr,
     ) -> JuizResult<CapsulePtr> {
-        let p = self.local_process(Kind::Process, id)?;
+        let p = self.connected_process(id)?;
         let result = p.lock()?.push_by(arg_name.as_str(), value);
+        result
+    }
+
+    fn process_is_updated(&self, id: &ProcessIdentifier) -> JuizResult<bool> {
+        let p = self.connected_process(id)?;
+        let result = p.lock()?.is_updated();
+        result
+    }
+
+    fn process_pull(&self, id: &ProcessIdentifier) -> JuizResult<CapsulePtr> {
+        let p = self.connected_process(id)?;
+        let result = p.lock()?.invoke();
         result
     }
 
@@ -167,6 +190,9 @@ impl ProcessBrokerProxy for CoreBroker {
         let mut connection_manifest = connection_manifest_ref.clone();
         connection_manifest.source_process_id.broker_type_name = "core".to_owned();
         connection_manifest.source_process_id.broker_name = "core".to_owned();
+        if let Some(uuid) = connection_manifest.requester_system.take() {
+            self.localize_requester_end(&mut connection_manifest.destination_process_id, &uuid)?;
+        }
         let destination_process = self
             .worker_mut()
             .any_process_proxy(&connection_manifest.destination_process_id, true)?;
@@ -203,6 +229,9 @@ impl ProcessBrokerProxy for CoreBroker {
         let mut connection_manifest = connection_manifest_ref.clone();
         connection_manifest.destination_process_id.broker_type_name = "core".to_owned();
         connection_manifest.destination_process_id.broker_name = "core".to_owned();
+        if let Some(uuid) = connection_manifest.requester_system.take() {
+            self.localize_requester_end(&mut connection_manifest.source_process_id, &uuid)?;
+        }
         let source_process = self.worker_mut().any_process_proxy(&connection_manifest.source_process_id, true).or_else(|e|{
             log::error!("【process_notify_connected_from】any_process_proxy(source={:})が失敗しました。エラー({e})", connection_manifest.source_process_id);
             Err(e)

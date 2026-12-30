@@ -93,7 +93,11 @@ impl Client {
 }
 
 fn wait_for(client: &Client, robot: &Daemon, id: &str) {
-    robot.wait_until(id, || client.list("process", &[]).contains(id));
+    // 立ち上がるまではつながらずに失敗するので、成功したことは確かめない
+    robot.wait_until(id, || {
+        let out = client.run_raw(&["process", "list"]);
+        String::from_utf8_lossy(&out.stdout).contains(id)
+    });
 }
 
 #[test]

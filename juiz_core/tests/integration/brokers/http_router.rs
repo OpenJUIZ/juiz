@@ -207,6 +207,8 @@ fn check_missing_identifier(c: &Http) -> JuizResult<()> {
         (Method::PATCH, "process/execute"),
         (Method::PATCH, "process/p_apply"),
         (Method::PATCH, "process/push_by"),
+        (Method::GET, "process/is_updated"),
+        (Method::PATCH, "process/pull"),
         (Method::DELETE, "process/destroy"),
         (Method::POST, "container_process/create"),
         (Method::GET, "container_process/profile"),

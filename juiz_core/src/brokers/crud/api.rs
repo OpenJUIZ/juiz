@@ -198,6 +198,13 @@ crud_api! {
         params: [], args: ["*"], returns: "ConnectionProfile" };
     PROCESS_PUSH_BY = Update "process" / "push_by" {
         params: ["identifier"], args: ["arg_name", "value"], returns: "CapsulePtr" };
+    /// 別の System の下流が pull する前に、出力が新しくなるかを尋ねる。ContainerProcess の ID も受ける
+    PROCESS_IS_UPDATED = Read "process" / "is_updated" {
+        params: ["identifier"], args: [], returns: "bool" };
+    /// 別の System の下流が pull する。Process を invoke するが、出力側の接続には送らない。ContainerProcess の ID も受ける
+    PROCESS_PULL = Update "process" / "pull" {
+        params: ["identifier"], args: [],
+        returns: "CapsulePtr (出力)。値なしなら {\"juiz.none\": true}" };
     PROCESS_DESTROY = Delete "process" / "destroy" {
         params: ["identifier"], args: [], returns: "ProcessProfile" };
 
@@ -323,7 +330,10 @@ crud_api! {
     CONNECTION_LIST = Read "connection" / "list" {
         params: ["recursive"], args: [], returns: "Vec<String>" };
     CONNECTION_DESTROY = Delete "connection" / "destroy" {
-        params: ["identifier"], args: [], returns: "ConnectionProfile" };
+        params: [
+            "identifier",
+            "requester_system" = "別 System から回されたとき、その System の UUID。受けた System が持つ側だけを外す",
+        ], args: [], returns: "ConnectionProfile" };
 
     // ---- composite (issue #171) ----
     COMPOSITE_CREATE = Create "composite" / "create" {

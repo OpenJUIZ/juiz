@@ -25,6 +25,7 @@ use juiz_sdk::{
 };
 use uuid::Uuid;
 
+use crate::brokers::crud::localize_identifier::is_same_broker;
 use super::{composites, connections, core_store::CoreStore};
 use crate::{
     connections::connection_builder::connection_builder,
@@ -599,6 +600,11 @@ impl CoreWorker {
     }
 }
 
+/// 片端だけが別の System にあるか
+pub(crate) fn is_cross_system(source: &ProcessIdentifier, destination: &ProcessIdentifier) -> bool {
+    (source.broker_type_name == "core") != (destination.broker_type_name == "core")
+}
+
 /// 接続
 impl CoreWorker {
     pub fn create_connection(
@@ -606,25 +612,70 @@ impl CoreWorker {
         connection_manifest: &ConnectionManifest,
     ) -> JuizResult<ConnectionProfile> {
         log::trace!("【呼出】create_connection({connection_manifest})");
+        let (source, destination, manifest) = self.prepare_connection(connection_manifest)?;
+        connection_builder::connect(source, destination, &manifest)
+    }
+
+    /// 接続を作る準備。両端の Process (別の System のものは Proxy) と、つなぐときに使う manifest を返す。
+    /// 相手の System には問い合わせない
+    pub(crate) fn prepare_connection(
+        &mut self,
+        connection_manifest: &ConnectionManifest,
+    ) -> JuizResult<(ProcessPtr, ProcessPtr, ConnectionManifest)> {
+        let manifest = self.cross_system_manifest(connection_manifest)?;
         let source = self
-            .any_process_proxy(&connection_manifest.source_process_id, true)
+            .any_process_proxy(&manifest.source_process_id, true)
             .map_err(|e| {
                 e.context(format!(
                     "search or create source process({})",
-                    &connection_manifest.source_process_id
+                    &manifest.source_process_id
                 ))
             })?;
         let destination = self
-            .any_process_proxy(&connection_manifest.destination_process_id, true)
+            .any_process_proxy(&manifest.destination_process_id, true)
             .map_err(|e| {
                 e.context(format!(
                     "search or create destination process({})",
-                    &connection_manifest.destination_process_id
+                    &manifest.destination_process_id
                 ))
             })?;
-        connection_builder::connect(source, destination, connection_manifest)
+        Ok((source, destination, manifest))
     }
 
+    /// 片端だけが別の System にある接続なら、相手がこちらの端を見つけられるように自分の UUID を付ける (issue #775)
+    pub(crate) fn cross_system_manifest(
+        &self,
+        connection_manifest: &ConnectionManifest,
+    ) -> JuizResult<ConnectionManifest> {
+        let mut manifest = connection_manifest.clone();
+        manifest.requester_system = None;
+        self.localize_own_broker(&mut manifest.source_process_id);
+        self.localize_own_broker(&mut manifest.destination_process_id);
+        if is_cross_system(
+            &manifest.source_process_id,
+            &manifest.destination_process_id,
+        ) {
+            manifest.requester_system = Some(self.system_uuid.to_string());
+        }
+        Ok(manifest)
+    }
+
+    /// この System 自身のブローカーを指す ID を core の ID にする。
+    /// そのままだと自分への Proxy を作り、自分に要求を送って応答を待つことになる (issue #756、#775)
+    pub(crate) fn localize_own_broker(&self, id: &mut ProcessIdentifier) {
+        let is_own = id.broker_type_name == "local"
+            || self.store.brokers_profile_full().is_ok_and(|brokers| {
+                brokers.iter().any(|b| {
+                    b.type_name == id.broker_type_name && is_same_broker(&id.broker_name, &b.name)
+                })
+            });
+        if is_own {
+            id.broker_type_name = "core".to_owned();
+            id.broker_name = "core".to_owned();
+        }
+    }
+
+    /// この System の Process が持つ接続を外す。別の System にある端は触らない
     pub fn destroy_connection(
         &mut self,
         connection_identifier: &ConnectionIdentifier,
@@ -638,7 +689,7 @@ impl CoreWorker {
         ] {
             // 片端が別の System にあると、HTTP 越しの削除ではその端も core:// に書き換わって届く。
             // 手元に無い端は探さずに飛ばす (探すと ObjectCollection::get が ERROR を出す、issue #479)
-            if process_id.broker_type_name == "core" && !self.has_local_process(process_id) {
+            if process_id.broker_type_name != "core" || !self.has_local_process(process_id) {
                 continue;
             }
             let Ok(process) = self.any_process(process_id, false) else {
